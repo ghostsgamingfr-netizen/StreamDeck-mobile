@@ -92,7 +92,7 @@ en place, et les téléphones restent connectés. Impossible depuis un télépho
 **Quitter**, copie le dossier `StreamDeck-mobile` du zip **par-dessus l'ancien** en acceptant de remplacer les fichiers,
 puis relance. Ne supprime pas l'ancien dossier : tes réglages sont dans `data/`.
 
-**Donner le programme à quelqu'un** : lance `python app/outils/paquet.py`. Il crée `dist/StreamDeck-mobile-AAAA-MM-JJ.zip`
+**Donner le programme à quelqu'un** : lance `python app/outils/paquet.py`. Il crée `dist/StreamDeck-mobile-V….zip`
 avec le programme et la doc, **sans** ton dossier `data/`, et vérifie qu'aucune de tes infos (mot de passe, code d'accès,
 IP, compte Twitch, pont Hue) n'est dedans. La personne aura une configuration de départ neutre à régler dans ⚙️.
 Au passage, il met à jour la version de Python que `Lancer.bat` propose d'installer : la **dernière version stable**
@@ -187,12 +187,32 @@ Dans l'éditeur, choisis **Plusieurs actions à la suite**, puis **＋ Ajouter u
 changer de scène, couper le micro, lampes en bleu, message dans le chat. ↑ ↓ changent l'ordre et **⏳ Attendre** ajoute une
 pause (60 s maximum). Si une action échoue, les suivantes ne sont pas lancées et le téléphone affiche laquelle a échoué.
 
-### 🎵 Soundboard
+### 🎵 Soundboard (bêta)
+
+Cette partie est encore en test : essaie-la avant ton live, surtout la sortie « Dans OBS ».
 
 Action **Jouer un son** : ajoute un fichier MP3 ou WAV (20 Mo maximum), même depuis le téléphone, et règle son volume.
-Le son sort **sur le PC du Stream Deck** (Windows). Pour que tes viewers l'entendent, le son de ce PC doit arriver dans ton
-logiciel de stream. Le bouton reste allumé pendant la lecture ; **Arrêter tous les sons** coupe tout. Pour écouter ou
+**21 sons sont inclus** (applaudissements, ba dum tss, trombone triste, corne de stade, criquets, buzzer…), créés pour le
+Stream Deck et libres de droits. Pour les avoir tous d'un coup : ⚙️ → Personnalisation → Sons du soundboard → **Créer une
+page « Sons »**. Le bouton reste allumé pendant la lecture ; **Arrêter tous les sons** coupe tout. Pour écouter ou
 supprimer des sons : ⚙️ → Personnalisation → Sons du soundboard.
+
+#### Où sortent les sons, et comment les garder hors de la VOD
+
+Dans ⚙️ → Personnalisation → Sons du soundboard :
+
+- **Sur ce PC** (par défaut, Windows) : mélangés au son du PC du Stream Deck. OBS ne peut pas les séparer : ils sont aussi
+  dans la VOD.
+- **Dans OBS** (OBS Studio) : le Stream Deck ajoute une source « Soundboard (Stream Deck) » à tes scènes et OBS joue les sons
+  lui-même, même s'il est sur un autre PC. Tu choisis leurs **pistes audio** (la 6 au départ).
+
+Pour des sons **dans le live mais pas dans la VOD** : coche la piste de ton live et pas celle de ta VOD. Le Stream Deck lit ces
+pistes dans OBS et te prévient si quelque chose ne va pas. Dans OBS, il faut une piste à part pour la VOD : Paramètres ›
+Sortie (mode avancé) › Streaming › **Piste VOD Twitch**.
+
+À savoir : OBS joue un seul son à la fois. Règle le volume dans le Stream Deck plutôt que dans le mixeur d'OBS. Si les sons ne
+partent pas, autorise Python dans le pare-feu de ce PC (réseau privé). « Jouer aussi sur ce PC » te permet de t'entendre, mais
+si OBS capte le son de ce PC, les sons reviennent dans la VOD. **Retirer d'OBS** enlève la source.
 
 Chaque modification réécrit config.json ; la version précédente est gardée dans **config.sauvegarde.json**
 (elle contient aussi le mot de passe OBS : ne la partage pas).

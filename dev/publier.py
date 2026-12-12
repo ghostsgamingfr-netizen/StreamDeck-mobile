@@ -2,6 +2,7 @@
 Publie une nouvelle version sur GitHub (pour la personne qui développe le Stream Deck, pas dans le paquet distribué).
 
   python dev/publier.py "Ce qui change"          → prépare et montre ce qui SERAIT publié, n'envoie rien
+  python dev/publier.py "Ce qui change" --numero 1.4   → change d'abord le numéro montré aux gens (app/numero.txt)
   python dev/publier.py "Ce qui change" --oui    → envoie le code et crée la version : les gens reçoivent la mise à jour
 
 Il faut git et gh (GitHub CLI) installés et connectés (gh auth login), et REPO rempli dans app/maj.py.
@@ -57,7 +58,15 @@ def check_staged():
 
 
 def main():
-    notes = " ".join(a for a in sys.argv[1:] if not a.startswith("--")).strip()
+    args = sys.argv[1:]
+    new = ""
+    if "--numero" in args:
+        i = args.index("--numero")
+        new = maj.number((args[i + 1:i + 2] or [""])[0].lstrip("vV"))
+        if not new:
+            sys.exit("numéro invalide (ex. --numero 1.4)")
+        del args[i:i + 2]
+    notes = " ".join(a for a in args if not a.startswith("--")).strip()
     if not notes:
         sys.exit(__doc__)
     if not re.match(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", maj.REPO):
@@ -72,6 +81,16 @@ def main():
     run(GIT, "config", "user.email", f"{me['id']}+{me['login']}@users.noreply.github.com")
     run(GIT, "config", "credential.https://github.com.helper", f'!"{GH.replace(os.sep, "/")}" auth git-credential')
 
+    if new:
+        with open(os.path.join(ROOT, "app", "numero.txt"), "w", encoding="utf-8", newline="") as f:
+            f.write(new + "\n")
+    num = maj.number()
+    if not num:
+        sys.exit("app/numero.txt doit contenir le numéro de version (ex. 1.4)")
+    title = f"Stream Deck mobile V{num}"
+    names = [r["name"] for r in json.loads(run(GH, "release", "list", "--repo", maj.REPO, "--limit", "100", "--json", "name", check=False) or "[]")]
+    if title in names:
+        sys.exit(f"La V{num} est déjà publiée : choisis un nouveau numéro avec --numero")
     paquet.main()
     ver = maj.version()
     zips = sorted(glob.glob(os.path.join(ROOT, "dist", "*.zip")), key=os.path.getmtime)
@@ -81,18 +100,18 @@ def main():
     tag = "v" + ver.replace("-", ".").replace(" ", "-").replace(":", "")
     run(GIT, "add", "-A")
     files = check_staged()
-    print(f"\nDépôt   : https://github.com/{maj.REPO}\nVersion : {ver} ({tag})\nNotes   : {notes}\n{len(files)} fichiers publics. Changements :")
+    print(f"\nDépôt   : https://github.com/{maj.REPO}\nVersion : V{num} ({tag})\nNotes   : {notes}\n{len(files)} fichiers publics. Changements :")
     print(run(GIT, "-c", "core.quotepath=off", "diff", "--cached", "--stat") or "  (aucun)")
     if "--oui" not in sys.argv:
         print("\nRien n'a été envoyé. Pour publier : même commande avec --oui")
         return
-    run(GIT, "commit", "--allow-empty", "-m", f"{ver} : {notes}")
+    run(GIT, "commit", "--allow-empty", "-m", f"V{num} : {notes}")
     if '"name"' not in run(GH, "repo", "view", maj.REPO, "--json", "name", check=False):
         run(GH, "repo", "create", maj.REPO, "--public", "--description",
             "Transforme ton téléphone en Stream Deck pour OBS Studio et Streamlabs (Windows)")
     run(GIT, "push", "-u", "origin", "main")
     print(run(GH, "release", "create", tag, zips[-1], "--repo", maj.REPO, "--target", "main",
-              "--title", f"Stream Deck mobile {ver}", "--notes", notes))
+              "--title", title, "--notes", notes))
     print("Publié : les Stream Deck installés proposeront cette version dans les 6 heures (ou au prochain démarrage).")
 
 

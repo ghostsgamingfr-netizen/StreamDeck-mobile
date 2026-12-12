@@ -11,6 +11,15 @@ EXT = (".mp3", ".wav")
 MAX_FILE = 20 * 1024 * 1024
 MAX_TOTAL = 300 * 1024 * 1024
 MAX_PLAYING = 8
+BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sons")  # sons inclus (créés par dev/sons_inclus.py)
+LOOK = {  # icône et couleur des boutons créés pour les sons inclus
+    "Applaudissements": ("👏", "#30a46c"), "Ba dum tss": ("🥁", "#f76b15"), "Roulement de tambour": ("🥁", "#8e4ec6"),
+    "Fanfare": ("🎉", "#ffc53d"), "Trombone triste": ("🎺", "#3e63dd"), "Corne de stade": ("📯", "#e5484d"),
+    "Suspense": ("😱", "#8e4ec6"), "Criquets": ("🦗", "#30a46c"), "Ding": ("✅", "#30a46c"), "Buzzer": ("❌", "#e5484d"),
+    "Piece": ("🪙", "#ffc53d"), "Level up": ("⬆️", "#0090ff"), "Game over": ("💀", "#3a3f4b"), "Alerte": ("🚨", "#e5484d"),
+    "Boing": ("🤪", "#d6409f"), "Laser": ("🔫", "#12a594"), "Explosion": ("💥", "#f76b15"), "Gong": ("🔔", "#ffc53d"),
+    "Whoosh": ("💨", "#12a594"), "Scratch": ("💿", "#3e63dd"), "Battement de coeur": ("💓", "#d6409f")}
+SHORT = {"Applaudissements": "Bravo", "Piece": "Pièce", "Roulement de tambour": "Roulement", "Battement de coeur": "Cœur"}  # noms des boutons
 NAME_RE = re.compile(r"^[\w\-()'&!+, .]{1,70}\.(mp3|wav)$", re.I | re.U)
 
 
@@ -40,7 +49,7 @@ def clean(a, folder):
     if a.get("do") == "stop":
         return {"type": "sound", "do": "stop"}
     name = str(a.get("file") or "")
-    if not valid_name(name) or not os.path.isfile(os.path.join(folder, name)):
+    if not valid_name(name) or not any(os.path.isfile(os.path.join(d, name)) for d in (folder, BASE)):
         raise ValueError("choisis un son (ou ajoute-le d'abord)")
     try:
         vol = int(float(a.get("volume") if a.get("volume") not in (None, "") else 100))
@@ -58,17 +67,22 @@ class Sounds:
         self.lock = threading.Lock()
 
     # ---- Fichiers ----
-    def list(self):
+    def list(self, folder=None):
+        """Sons ajoutés par la personne (dans data/sons)."""
         try:
-            return sorted((n for n in os.listdir(self.folder) if valid_name(n)), key=str.lower)
+            return sorted((n for n in os.listdir(folder or self.folder) if valid_name(n)), key=str.lower)
         except OSError:
             return []
 
+    def included(self):
+        mine = {n.lower() for n in self.list()}
+        return [n for n in self.list(BASE) if n.lower() not in mine]
+
     def path(self, name):
-        p = os.path.join(self.folder, str(name or ""))
-        if not valid_name(name) or not os.path.isfile(p):
-            raise ValueError(f"son introuvable : {name}")
-        return p
+        for d in (self.folder, BASE):
+            if valid_name(name) and os.path.isfile(os.path.join(d, name)):
+                return os.path.join(d, name)
+        raise ValueError(f"son introuvable : {name}")
 
     def add(self, name, data):
         name = clean_name(name)
@@ -83,7 +97,7 @@ class Sounds:
             raise ValueError("il y a déjà trop de sons : supprimes-en (300 Mo maximum)")
         base, ext = os.path.splitext(name)
         n = 2
-        while os.path.exists(os.path.join(self.folder, name)):  # ne remplace jamais un son existant
+        while any(os.path.exists(os.path.join(d, name)) for d in (self.folder, BASE)):  # ne remplace jamais un son existant
             name = f"{base} ({n}){ext}"
             n += 1
         tmp = os.path.join(self.folder, name + ".tmp")
@@ -94,6 +108,8 @@ class Sounds:
 
     def delete(self, name):
         p = self.path(name)
+        if os.path.dirname(p) != self.folder:
+            raise ValueError("les sons inclus ne peuvent pas être supprimés")
         if name in self.playing:
             self._order("stop")
         os.remove(p)

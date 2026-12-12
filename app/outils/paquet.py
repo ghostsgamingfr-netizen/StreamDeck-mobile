@@ -1,5 +1,5 @@
 """
-Prépare une version à donner : dist/StreamDeck-mobile-AAAA-MM-JJ.zip
+Prépare une version à donner : dist/StreamDeck-mobile-V1.3.zip (numéro lu dans app/numero.txt)
 Contient le programme (app/), les lanceurs et la doc, mais JAMAIS le dossier data/ (ta config, ton mot de passe OBS,
 ton code d'accès, ton compte Twitch). Par sécurité, le script vérifie aussi qu'aucun de tes secrets ne s'est glissé
 dans les fichiers du paquet.
@@ -134,12 +134,22 @@ def update_launcher_python():
         print(f"Version de Python proposée par Lancer.bat : {m.group(1).decode()} → {ver} (dernière stable).")
 
 
+def number():
+    """Numéro montré aux gens (app/numero.txt, à changer à la main ou avec publier.py --numero)."""
+    try:
+        with open(os.path.join(APP, "numero.txt"), encoding="utf-8") as f:
+            n = f.read().strip()
+    except OSError:
+        return ""
+    return n if re.fullmatch(r"\d{1,3}(\.\d{1,3}){1,2}", n) else ""
+
+
 def write_version():
-    """Numéro de version = date du paquet. Sert à ⚙️ › Mise à jour chez les gens qui ont déjà le programme."""
+    """Repère technique = date du paquet. Sert à ⚙️ › Mise à jour chez les gens qui ont déjà le programme."""
     ver = time.strftime("%Y-%m-%d %H:%M")
     with open(os.path.join(APP, "version.txt"), "w", encoding="utf-8") as f:
         f.write(ver + "\n")
-    print(f"Version : {ver}")
+    print(f"Version : V{number() or '?'} ({ver})")
 
 
 def main():
@@ -164,7 +174,7 @@ def main():
             print("  -", p)
         sys.exit(1)
     os.makedirs(DIST, exist_ok=True)
-    out = os.path.join(DIST, f"StreamDeck-mobile-{time.strftime('%Y-%m-%d')}.zip")
+    out = os.path.join(DIST, f"StreamDeck-mobile-{'V' + number() if number() else time.strftime('%Y-%m-%d')}.zip")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for full, rel in entries:
             z.write(full, "StreamDeck-mobile/" + rel)

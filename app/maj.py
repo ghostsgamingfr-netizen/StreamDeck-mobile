@@ -31,6 +31,7 @@ MAX_ZIP = 50 * 1024 * 1024        # taille du zip
 MAX_TOTAL = 200 * 1024 * 1024     # taille une fois décompressé
 NEEDED = ("app/server.py", "app/maj.py", "app/version.txt", "app/web/index.html", "app/config.exemple.json")
 VERSION_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+NUMBER_RE = re.compile(r"^\d{1,3}(\.\d{1,3}){1,2}$")
 PART_RE = re.compile(r"^[^\\/:*?\"<>|\x00-\x1f]+(?<![. ])$")
 KEEP = 3                          # nombre de sauvegardes gardées
 REPO = "ghostsgamingfr-netizen/StreamDeck-mobile"                         # dépôt GitHub des mises à jour, « compte/depot » ("" = pas de mise à jour en ligne)
@@ -50,6 +51,18 @@ def version():
         with open(os.path.join(APP, "version.txt"), encoding="utf-8") as f:
             v = f.read().strip()
         return v if VERSION_RE.match(v) else ""
+    except (OSError, ValueError):
+        return ""
+
+
+def number(text=None):
+    """Numéro montré aux gens (« 1.3 », dans app/numero.txt), "" si absent. La date de version.txt reste le repère technique :
+    c'est elle que comparent toutes les versions déjà installées."""
+    try:
+        if text is None:
+            with open(os.path.join(APP, "numero.txt"), encoding="utf-8") as f:
+                text = f.read()
+        return text.strip() if NUMBER_RE.match(text.strip()) else ""
     except (OSError, ValueError):
         return ""
 
@@ -243,7 +256,8 @@ class Online:
                       and str(a.get("name")).endswith(".zip") and str(a.get("browser_download_url", "")).startswith(base)), None)
         m = re.match(r"^sha256:([0-9a-f]{64})$", str((asset or {}).get("digest") or ""))
         if ver and asset and m and ver > self.current:
-            self.latest = {"version": ver, "notes": str(d.get("body") or "").strip()[:2000],
+            n = re.search(r"\bV(\d{1,3}(?:\.\d{1,3}){1,2})\b", str(d.get("name") or ""))
+            self.latest = {"version": ver, "number": n.group(1) if n else "", "notes": str(d.get("body") or "").strip()[:2000],
                            "url": asset["browser_download_url"], "sha256": m.group(1)}
         else:
             self.latest = None
@@ -264,7 +278,7 @@ class Online:
     def view(self):
         n = self.latest
         return {"online": bool(self.repo), "auto": bool(self.enabled()),
-                "version": n["version"] if n else None, "notes": n["notes"] if n else ""}
+                "version": n["version"] if n else None, "number": n["number"] if n else "", "notes": n["notes"] if n else ""}
 
     def watch(self, on_new):
         """Recherche automatique en arrière-plan ; on_new(version) une seule fois par version."""
@@ -296,7 +310,7 @@ class Updater:
         ver = check_files(files)
         with self.lock:
             self.pending = (ver, files)
-        return {"version": ver, "current": current,
+        return {"version": ver, "number": number(files.get("app/numero.txt", b"").decode("utf-8", "replace")), "current": current,
                 "kind": "new" if not current or ver > current else "same" if ver == current else "old"}
 
     def apply(self, ver):

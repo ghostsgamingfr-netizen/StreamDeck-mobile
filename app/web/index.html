@@ -415,6 +415,7 @@
   .sec > summary .nm { flex: 1; min-width: 0; }
   .sec > summary .st { font-size: 12px; font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; text-align: right; }
   .sec > summary .st:empty { display: none; }
+  .beta { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; padding: 2px 6px; border-radius: 99px; background: var(--accent); color: #fff; vertical-align: 2px; }
   .sec .in { padding: 0 14px 14px; }
   .dot.warn { background: #ffc53d; }
   .bkl { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
@@ -1669,7 +1670,7 @@
           <div class="srow"><span class="hint">Modèles :</span><button class="sb" data-pre="tabsChat">Onglets + chat</button><button class="sb" data-pre="stackChat">Stream / Audio + chat</button><button class="sb" data-pre="allChat">Toutes les pages + chat</button></div>
           <div id="plist"></div>
           <div class="srow"><button class="sb" id="cAdd">+ Ajouter une colonne</button></div>`)}
-        ${sec("snd", "🎵 Sons du soundboard", `<div id="sndBox"></div>`)}
+        ${sec("snd", `🎵 Sons du soundboard <span class="beta">bêta</span>`, `<div id="sndBox"></div>`)}
         <p class="hint">L'affichage est enregistré automatiquement sur le PC : tu le retrouves sur tous tes appareils. Seul le choix « Disposition » reste propre à chacun.</p>
         <button class="sb danger" id="sReset">Réinitialiser l'affichage</button>
       </div>`;
@@ -1840,7 +1841,7 @@
   }
 
   // ---- Sons : joués par le PC quand on appuie sur un bouton ; ici on les ajoute, écoute et supprime ----
-  let SND = [], player = null;
+  let SND = [], SINC = [], SOUT = null, player = null;
   function pickSound() {   // choisit un fichier et l'envoie au PC ; renvoie son nom (ou null)
     return new Promise((res) => {
       const i = el("input"); i.type = "file"; i.accept = ".mp3,.wav,audio/mpeg,audio/wav";
@@ -1868,13 +1869,62 @@
       await player.play();
     } catch { player = null; toast("Impossible d'écouter ce son ici"); }
   }
+  // Sortie des sons : ce PC, ou une source à part dans OBS avec ses propres pistes (pour les garder hors de la VOD)
+  function paintSoundOut(msg = "") {
+    const box = $("sndOut"), o = SOUT;
+    if (!box || !o) return;
+    const obs = o.mode === "obs" && o.app === "obs", t = o.tracks;
+    const send = async (body, ok) => {
+      box.querySelectorAll("button, input").forEach((x) => { x.disabled = true; });
+      try { SOUT = (await api("/api/sound/output", { method: "POST", body: JSON.stringify(body) })).output; toast(ok, true); paintSoundOut(); }
+      catch (e) { paintSoundOut(`<div class="det err">${esc(e.message)}</div>`); }
+    };
+    let info = "";
+    if (obs && !o.error && o.live) {
+      const list = t.join(" et ");
+      if (!t.includes(o.live)) info += `<div class="det err">⚠️ D'après OBS, ton live utilise la <b>piste ${o.live}</b> : avec la piste ${list} seule, tes viewers n'entendront pas les sons en direct.<div class="srow"><button class="sb" data-addt="${o.live}">Ajouter la piste ${o.live}</button></div></div>`;
+      if (!o.vod) info += `<div class="det err">⚠️ OBS n'a pas de piste à part pour la VOD : elle aura le même son que le live. Dans OBS : Paramètres › Sortie › Streaming (mode avancé), coche <b>Piste VOD Twitch</b> et choisis-en une sans les sons.</div>`;
+      else if (t.includes(o.vod)) info += `<div class="det err">⚠️ La <b>piste ${o.vod}</b> est celle de ta VOD : les sons y seront. Décoche-la.</div>`;
+      else if (t.includes(o.live)) info += `<div class="det">✓ Sons dans le live (piste ${o.live}), absents de la VOD (piste ${o.vod}).</div>`;
+    }
+    box.innerHTML = `<p class="hint"><b>Où jouer les sons ?</b></p>
+      <div class="cards"><button type="button" data-out="pc" class="${obs ? "" : "sel"}">🖥️ Sur ce PC<small>Mélangés au son du PC du Stream Deck, donc aussi dans la VOD</small></button>
+      <button type="button" data-out="obs" class="${obs ? "sel" : ""}"${o.app === "obs" ? "" : " disabled"}>🎬 Dans OBS<small>${o.app === "obs" ? "Source à part : tu choisis ses pistes audio" : "Avec OBS Studio uniquement"}</small></button></div>
+      ${obs ? `<p class="hint">Pistes audio des sons dans OBS :</p><div class="seg">${[1, 2, 3, 4, 5, 6].map((n) => `<button type="button" data-tr="${n}" class="${t.includes(n) ? "sel" : ""}" aria-pressed="${t.includes(n)}">${t.includes(n) ? "✓ " : ""}${n}</button>`).join("")}</div>` : ""}
+      ${msg}${o.error && o.app === "obs" ? `<div class="det err">${esc(o.error)}</div>` : ""}${obs && o.problem ? `<div class="det err">${esc(o.problem)}</div>` : ""}
+      ${obs && !o.error && !o.installed ? `<div class="det err">La source Soundboard n'est pas dans OBS.</div>` : ""}${info}
+      ${obs ? `<label class="chk"><input type="checkbox" id="sndBoth"${o.both ? " checked" : ""}> Jouer aussi sur ce PC, pour m'entendre</label>
+        <p class="hint">⚠️ Si OBS capte le son de ce PC, les sons seront alors aussi sur les pistes de cette capture (et dans la VOD).</p>
+        <div class="srow"><button class="sb" data-out="obs">🔧 Installer / réparer dans OBS</button><button class="sb danger" id="sndRm">Retirer d'OBS</button></div>
+        <p class="hint">Ajoute la source « Soundboard (Stream Deck) » à chacune de tes scènes. Un seul son à la fois.</p>` : ""}
+      <div class="srow"><label for="sndVol">Volume général des sons</label><span class="v" id="sndVolV">${o.volume} %</span></div><input type="range" id="sndVol" min="5" max="100" step="5" value="${o.volume}">`;
+    box.querySelectorAll("[data-out]").forEach((b) => { b.onclick = () => send({ mode: b.dataset.out }, b.dataset.out === "obs" ? "Source installée dans OBS ✓" : "Sons joués sur ce PC ✓"); });
+    const toggle = (n) => { const x = t.includes(n) ? t.filter((v) => v !== n) : [...t, n]; if (!x.length) return toast("Garde au moins une piste"); send({ tracks: x }, "Pistes enregistrées ✓"); };
+    box.querySelectorAll("[data-tr]").forEach((b) => { b.onclick = () => toggle(+b.dataset.tr); });
+    box.querySelectorAll("[data-addt]").forEach((b) => { b.onclick = () => toggle(+b.dataset.addt); });
+    if ($("sndBoth")) $("sndBoth").onchange = (e) => send({ both: e.target.checked }, "Enregistré ✓");
+    if ($("sndRm")) $("sndRm").onclick = () => send({ mode: "pc", remove: true }, "Source retirée d'OBS ✓");
+    $("sndVol").oninput = (e) => { $("sndVolV").textContent = e.target.value + " %"; };
+    $("sndVol").onchange = (e) => send({ volume: +e.target.value }, "Volume enregistré ✓");
+  }
   async function buildSounds(fresh = true) {
     const box = $("sndBox");
     if (!box) return;
-    if (fresh) try { SND = (await api("/api/sounds")).sounds; } catch {}
-    box.innerHTML = `<p class="hint">Des boutons qui jouent un son (MP3 ou WAV) <b>sur le PC du Stream Deck</b>. Pour l'entendre en live, le son de ce PC doit arriver dans ton logiciel de stream. Crée le bouton avec ✏️ › ＋ Ajouter › « Jouer un son ».</p>
+    if (fresh) try { const r = await api("/api/sounds"); SND = r.sounds; SINC = r.included || []; SOUT = r.output; } catch {}
+    box.innerHTML = `<p class="hint">🧪 Le soundboard est en <b>bêta</b> : essaie-le avant ton live, surtout la sortie « Dans OBS ».</p><div id="sndOut"></div>
+      <p class="hint">Crée un bouton avec ✏️ › ＋ Ajouter › « Jouer un son », ou tous d'un coup :</p>
+      <div class="srow"><button class="sb" id="sndPage">🎛️ Créer une page « Sons » (${SINC.length} sons inclus)</button></div>
+      <p class="hint"><b>Mes sons</b> (MP3 ou WAV)</p>
       <div class="srow"><button class="sb primary" id="sndAdd">＋ Ajouter un son</button></div>
-      ${SND.map((n) => `<div class="bkl"><span>${esc(n)}</span><button class="sb" data-play="${esc(n)}" title="Écouter sur cet appareil">▶</button><button class="sb danger" data-rm="${esc(n)}">Supprimer</button></div>`).join("") || `<p class="hint">Aucun son pour l'instant.</p>`}`;
+      ${SND.map((n) => `<div class="bkl"><span>${esc(n)}</span><button class="sb" data-play="${esc(n)}" title="Écouter sur cet appareil">▶</button><button class="sb danger" data-rm="${esc(n)}">Supprimer</button></div>`).join("") || `<p class="hint">Aucun son ajouté pour l'instant.</p>`}
+      <p class="hint"><b>Sons inclus</b> (créés pour le Stream Deck, libres de droits). ▶ les joue sur cet appareil seulement.</p>
+      ${SINC.map((n) => `<div class="bkl"><span>${esc(n.replace(/\.\w+$/, ""))}</span><button class="sb" data-play="${esc(n)}" title="Écouter sur cet appareil">▶</button></div>`).join("")}`;
+    paintSoundOut();
+    $("sndPage").onclick = async (e) => {
+      e.target.disabled = true;
+      if (await editOp({ op: "soundPage" }, "Page « Sons » créée ✓")) buildPages();
+      e.target.disabled = false;
+    };
     $("sndAdd").onclick = async () => { if (await pickSound()) buildSounds(false); };
     box.querySelectorAll("[data-play]").forEach((b) => { b.onclick = () => listen(b.dataset.play); });
     box.querySelectorAll("[data-rm]").forEach((b) => { b.onclick = async () => {
@@ -1886,13 +1936,13 @@
   }
 
   // ---- Mise à jour depuis un zip (seulement sur le PC du serveur) : les réglages de data/ ne sont pas touchés ----
-  const verText = (v) => { const m = /^(\d+)-(\d+)-(\d+) (\S+)$/.exec(v || ""); return m ? `${m[3]}/${m[2]}/${m[1]} à ${m[4]}` : "inconnue"; };
+  const verText = (v, num) => { if (num) return "V" + num; const m = /^(\d+)-(\d+)-(\d+) (\S+)$/.exec(v || ""); return m ? `${m[3]}/${m[2]}/${m[1]} à ${m[4]}` : "inconnue"; };
   function buildMaj() {
     const box = $("majBox");
     if (!box) return;
     const u = config?.update || {};
-    const cur = `<p class="hint">Version installée : <b>${esc(verText(config?.version))}</b></p>` +
-      (u.version ? `<div class="det"><b>🎉 Nouvelle version du ${esc(verText(u.version))} disponible</b>${u.notes ? `<div class="notes">${esc(u.notes)}</div>` : ""}</div>` : "");
+    const cur = `<p class="hint">Version installée : <b>${esc(verText(config?.version, config?.number))}</b></p>` +
+      (u.version ? `<div class="det"><b>🎉 Nouvelle version disponible : ${esc(verText(u.version, u.number))}</b>${u.notes ? `<div class="notes">${esc(u.notes)}</div>` : ""}</div>` : "");
     if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
       box.innerHTML = cur + `<p class="hint">La mise à jour se fait depuis le PC : clic sur l'icône Stream Deck près de l'horloge, puis ⚙️.</p>`;
       return;
@@ -1942,7 +1992,7 @@
       if (!$("majPick")) return;
       lock(false);
       const title = { new: "Nouvelle version prête ✓", same: "C'est la version déjà installée", old: "⚠️ Version plus ancienne que la tienne" }[r.kind];
-      msg(`<div class="det${r.kind === "old" ? " err" : ""}"><b>${title}</b><br>Version du ${esc(verText(r.version))}. Le Stream Deck redémarre tout seul (quelques secondes).${warn()}</div>
+      msg(`<div class="det${r.kind === "old" ? " err" : ""}"><b>${title}</b><br>Version : ${esc(verText(r.version, r.number))}. Le Stream Deck redémarre tout seul (quelques secondes).${warn()}</div>
         <div class="srow"><button class="sb primary" id="majGo">${r.kind === "new" ? "Mettre à jour maintenant" : "Installer quand même"}</button></div>`);
       $("majGo").onclick = async () => {
         lock(true);
@@ -2638,7 +2688,7 @@
     ["Lampes Philips Hue (pont associé dans ⚙️)", [["hue:toggle", "💡 Allumer / éteindre"], ["hue:on", "Allumer"], ["hue:off", "Éteindre"],
       ["hue:scene", "🌅 Scène Hue"], ["hue:color", "🎨 Couleur"], ["hue:white", "🤍 Blanc (chaud, neutre, froid)"], ["hue:bri", "🔆 Luminosité précise"],
       ["hue:blink", "🚨 Clignoter 15 s (alerte)"], ["hue:loop", "🌈 Arc-en-ciel : activer / arrêter"]]],
-    ["Sons (joués sur le PC)", [["sound:play", "🎵 Jouer un son"], ["sound:stop", "⏹️ Arrêter tous les sons"]]],
+    ["Soundboard (bêta)", [["sound:play", "🎵 Jouer un son"], ["sound:stop", "⏹️ Arrêter tous les sons"]]],
     ["PC", [["hotkey", "⌨️ Raccourci clavier"], ["url", "🌐 Ouvrir un lien"], ["launch", "🚀 Lancer un programme"], ["cmd", "💻 Commande"]]],
   ];
   const ICONS = ["🔴", "⏺️", "✂️", "🎙️", "🔇", "🔊", "🎮", "💬", "☕", "🏁", "🎬", "🎵", "📷", "🎧", "⭐", "❤️", "🔥", "🎉", "👋", "🚀", "📢", "⏯️", "⏭️", "🌐", "💡", "🌈", "🧩", "🥁", "👏", "😂"];
@@ -2735,11 +2785,12 @@
     }).join("")}</optgroup>`).join("");
   }
   function soundFields(a) {
-    const list = editInfo.sounds || [];
-    return fld("Son", `<select data-k="file">${a.file ? (list.includes(a.file) ? "" : opt(a.file, a.file + " (introuvable)", true)) : opt("", "Choisis…", true)}${list.map((n) => opt(n, n, n === a.file)).join("")}</select>`) +
+    const mine = editInfo.sounds || [], inc = editInfo.soundsInc || [], list = [...mine, ...inc];
+    const grp = (t, l) => l.length ? `<optgroup label="${t}">${l.map((n) => opt(n, n.replace(/\.\w+$/, ""), n === a.file)).join("")}</optgroup>` : "";
+    return fld("Son", `<select data-k="file">${a.file ? (list.includes(a.file) ? "" : opt(a.file, a.file + " (introuvable)", true)) : opt("", "Choisis…", true)}${grp("Mes sons", mine)}${grp("Sons inclus", inc)}</select>`) +
       `<div class="srow"><button type="button" class="sb" data-sndadd>＋ Ajouter un son (MP3, WAV)</button><button type="button" class="sb" data-sndplay${a.file ? "" : " disabled"}>▶ Écouter ici</button></div>` +
       fld("Volume", `<select data-k="volume">${[...new Set([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, +a.volume || 100])].sort((x, y) => x - y).map((v) => opt(v, v + " %", (+a.volume || 100) === v)).join("")}</select>`) +
-      `<p class="hint">Le son sort sur le PC du Stream Deck. Appuyer à nouveau le reprend au début.</p>`;
+      `<p class="hint">Appuyer à nouveau le reprend au début. Pour choisir où il sort (PC ou piste d'OBS) : ⚙️ › Personnalisation › Sons.</p>`;
   }
   function actFields(a) {
     const av = actVal(a);

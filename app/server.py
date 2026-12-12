@@ -55,6 +55,7 @@ import hue  # noqa: E402
 import maj  # noqa: E402
 import sauvegarde  # noqa: E402
 import sons  # noqa: E402
+import sons_obs  # noqa: E402
 import twitch  # noqa: E402
 
 # app/  = le programme (remplaçable par une nouvelle version)
@@ -555,6 +556,7 @@ UPDATER = None
 ONLINE = None  # recherche de nouvelles versions sur GitHub
 RESTART = None  # fonction qui relance le serveur (définie dans main)
 VERSION = maj.version()  # version qui TOURNE (lue une seule fois)
+NUMBER = maj.number()  # son numéro, ex. "1.3"
 TWITCH_TOGGLES = {"slow": "slow_mode", "emote_only": "emote_mode", "sub_only": "subscriber_mode",
                   "followers_only": "follower_mode", "unique": "unique_chat_mode"}
 TWITCH_DO = ("marker", "commercial", "clear", "raid", "unraid", "say", "announce") + tuple(TWITCH_TOGGLES)
@@ -578,6 +580,38 @@ def twitch_action(a, cfg):
     return TWITCH.do(req)
 
 
+def obs_view_url():
+    """Adresse de ce serveur vue depuis le PC d'OBS : celle de notre côté de la connexion à OBS."""
+    try:
+        ip = OBS.sock.getsockname()[0]
+    except (AttributeError, OSError):
+        ip = lan_ip()
+    return f"http://{ip}:{CONFIG.get().get('port', 8765)}"
+
+
+OBS_SOUNDS = sons_obs.ObsSounds(lambda t, d=None: OBS.request(t, d), obs_view_url)
+
+
+def stop_sounds():
+    if SOUNDS.playing:
+        SOUNDS.do({"do": "stop"})
+    OBS_SOUNDS.stop()
+
+
+def sound_action(action, cfg):
+    if action.get("do") == "stop":
+        return stop_sounds()
+    s = sons_obs.settings(cfg)
+    vol = action.get("volume")
+    vol = (100 if vol is None else float(vol)) * s["volume"] / 100
+    SOUNDS.path(action.get("file"))  # message clair si le fichier a disparu
+    in_obs = s["sortie"] == "obs" and current_app(cfg) == "obs"
+    if in_obs:
+        OBS_SOUNDS.play(action["file"], vol)
+    if not in_obs or s["pc_aussi"]:
+        SOUNDS.do({**action, "volume": vol})
+
+
 def run_action(action, cfg):
     t = action.get("type")
     if t == "stream":
@@ -598,8 +632,8 @@ def run_action(action, cfg):
         return twitch_action(action, cfg)
     elif t == "hue":  # lampes Philips Hue (pont associé dans ⚙️)
         HUE.do(action)
-    elif t == "sound":  # son joué par ce PC (data/sons)
-        SOUNDS.do(action)
+    elif t == "sound":  # soundboard : joué par OBS ou par ce PC
+        sound_action(action, cfg)
     elif t == "later":
         schedule(action, cfg)
     elif t == "cancel":
@@ -711,8 +745,8 @@ def get_state(cfg):
     with TIMERS_LOCK:
         state["timers"] = [{"id": k, "label": v[2], "left": max(0, round(v[1] - time.time()))}
                            for k, v in TIMERS.items()]
-    if SOUNDS.playing:
-        state["sounds"] = list(SOUNDS.playing)
+    if SOUNDS.playing or OBS_SOUNDS.playing:
+        state["sounds"] = list({**SOUNDS.playing, **OBS_SOUNDS.playing})
     targets = hue_targets(cfg)
     if targets:
         state["hue"] = HUE.state(targets)
@@ -1055,6 +1089,16 @@ def apply_edit(cfg, req, local):
         dst.insert(len(dst) if to is None else max(0, min(len(dst), int(to))), b)
     elif op == "addPage":
         pages.append({"name": _required(req.get("name"), "le nom de la page", 30), "buttons": []})
+    elif op == "soundPage":  # page avec un bouton par son inclus
+        names = [os.path.splitext(n)[0] for n in SOUNDS.included()]
+        if not names:
+            raise ValueError("aucun son inclus")
+        order = list(sons.LOOK)
+        names.sort(key=lambda n: order.index(n) if n in order else 99)
+        btns = [{"label": sons.SHORT.get(n, n), "icon": sons.LOOK.get(n, ("🎵", ""))[0], "color": sons.LOOK.get(n, ("", "#0090ff"))[1],
+                 "state": f"sound:{n}.wav", "action": {"type": "sound", "do": "play", "file": n + ".wav", "volume": 100}} for n in names]
+        btns.append({"label": "Stop", "icon": "⏹️", "color": "#e5484d", "action": {"type": "sound", "do": "stop"}})
+        pages.append({"name": "Sons", "buttons": btns})
     elif op == "renamePage":
         page(req.get("page"))["name"] = _required(req.get("name"), "le nom de la page", 30)
     elif op == "deletePage":
@@ -1075,7 +1119,7 @@ def public_config(cfg):
     return {"columns": cfg.get("columns", 4), "title": cfg.get("title", "Stream Deck"),
             "twitch": str(cfg.get("twitch") or "").strip().lstrip("#").lower(),
             "pages": pages, "ui": load_ui(), "setup": bool(cfg.get("premier_lancement")),
-            "version": VERSION, "update": ONLINE.view()}
+            "version": VERSION, "number": NUMBER, "update": ONLINE.view()}
 
 
 SCENE_ICONS = [(r"jeu|game|gaming|play", "🎮"), (r"chat|tchat|discu|talk|just", "💬"), (r"pause|brb|back|afk", "☕"),
@@ -1262,6 +1306,46 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
         ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
 
 
+def sound_output(cfg):
+    """Où sortent les sons du soundboard, et les pistes du live et de la VOD dans OBS."""
+    s = sons_obs.settings(cfg)
+    out = {"mode": s["sortie"], "tracks": s["pistes"], "volume": s["volume"], "both": s["pc_aussi"],
+           "app": current_app(cfg), "problem": OBS_SOUNDS.problem}
+    if out["app"] == "obs":
+        try:
+            out["installed"] = OBS_SOUNDS.installed()
+            out.update(OBS_SOUNDS.profile())
+        except StreamError as e:
+            out["error"] = str(e)
+    return out
+
+
+def save_sound_output(req):
+    cfg = CONFIG.get()
+    s = sons_obs.settings(cfg)
+    if "volume" in req:
+        s["volume"] = req["volume"]
+    if "both" in req:
+        s["pc_aussi"] = req["both"]
+    if "tracks" in req:
+        s["pistes"] = req["tracks"]
+        if not isinstance(req["tracks"], list) or not req["tracks"]:
+            raise ValueError("choisis au moins une piste")
+    if req.get("mode") in ("pc", "obs"):
+        s["sortie"] = req["mode"]
+    s = sons_obs.settings({"soundboard": s})  # valeurs vérifiées
+    if req.get("mode") == "obs":
+        if current_app(cfg) != "obs":
+            raise ValueError("choisir une piste n'est possible qu'avec OBS Studio")
+        OBS_SOUNDS.install(s["pistes"])
+    elif req.get("mode") == "pc":
+        if req.get("remove"):
+            OBS_SOUNDS.uninstall()
+    elif "tracks" in req and s["sortie"] == "obs":
+        OBS_SOUNDS.set_tracks(s["pistes"])
+    edit_config(lambda data: data.__setitem__("soundboard", s))
+
+
 def lan_ip():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -1320,6 +1404,18 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/":
             return self._static("index.html")
+        if path.startswith("/son/"):  # OBS vient chercher le son à jouer : lien aléatoire de quelques secondes, sans code d'accès
+            name = OBS_SOUNDS.file_for(path[5:].rsplit(".", 1)[0])
+            try:
+                with open(SOUNDS.path(name), "rb") as f:
+                    body = f.read()
+            except (ValueError, OSError):
+                return self._json({"error": "introuvable"}, 404)
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav" if name.lower().endswith(".wav") else "audio/mpeg")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self._send(body)
         if path == "/pair":
             if not self._is_local():
                 return self._json({"error": "page disponible uniquement sur le PC"}, 403)
@@ -1340,6 +1436,7 @@ class Handler(BaseHTTPRequestHandler):
                 info["detected"] = describe(cfg)
                 info["hue"] = HUE.inventory()
                 info["sounds"] = SOUNDS.list()
+                info["soundsInc"] = SOUNDS.included()
                 return self._json(info)
             if path == "/api/state":
                 return self._json(get_state(cfg))
@@ -1367,7 +1464,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return self._send(body)
             if path == "/api/sounds":
-                return self._json({"sounds": SOUNDS.list()})
+                return self._json({"sounds": SOUNDS.list(), "included": SOUNDS.included(), "output": sound_output(cfg)})
             if path == "/api/backup":
                 if not self._is_local():
                     return self._json({"local": False, "files": []})
@@ -1428,17 +1525,20 @@ class Handler(BaseHTTPRequestHandler):
         return self.rfile.read(length)
 
     def _sound(self, op):
-        """Sons du soundboard : ajouter (depuis n'importe quel appareil connecté) et supprimer. Pour en jouer un : un bouton."""
+        """Sons du soundboard : ajouter, supprimer, choisir où ils sortent. Pour en jouer un : un bouton."""
         try:
             if op == "upload":
                 name = parse_qs(urlparse(self.path).query).get("name", [""])[0]
                 name = SOUNDS.add(name, self._raw(sons.MAX_FILE))
                 self.log_message("son ajouté : %s", name)
                 return self._json({"ok": True, "name": name, "sounds": SOUNDS.list()})
+            if op == "output":
+                save_sound_output(self._body(1000))
+                return self._json({"ok": True, "output": sound_output(CONFIG.get())})
             if op == "delete":
                 SOUNDS.delete(self._body(1000).get("name"))
                 return self._json({"ok": True, "sounds": SOUNDS.list()})
-        except ValueError as e:
+        except (ValueError, StreamError) as e:
             return self._json({"ok": False, "error": str(e)}, 400)
         except OSError as e:
             return self._json({"ok": False, "error": f"fichier inaccessible : {e}"}, 500)
@@ -1522,6 +1622,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": True, "update": ONLINE.view()})
             if op == "apply":
                 ver = str(self._body(1000).get("version") or "")
+                if SOUNDS.playing:  # un son inclus en cours verrouille son fichier
+                    SOUNDS.do({"do": "stop"})
                 with WRITE_LOCK:  # pas de réglage en cours d'écriture pendant la sauvegarde
                     UPDATER.apply(ver)
                 self.log_message("mise à jour installée : %s, redémarrage", ver)
