@@ -403,6 +403,58 @@
   .cpk { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; font-size: 13px; }
   .cpk input { width: 30px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; flex: none; }
   .seg { flex-wrap: wrap; }
+
+  /* ---- Réglages : deux onglets, sections repliables avec voyant ---- */
+  .mtabs { position: sticky; top: 38px; z-index: 1; margin: 0 0 12px; flex-wrap: nowrap; box-shadow: 0 0 0 6px var(--panel); }
+  .mtabs button { padding: 10px 6px; }
+  .sec { border: 1px solid var(--line); border-radius: 14px; margin: 8px 0; background: var(--panel2); }
+  .sec > summary { display: flex; align-items: center; gap: 10px; padding: 13px 14px; cursor: pointer; font-weight: 650; list-style: none; }
+  .sec > summary::-webkit-details-marker { display: none; }
+  .sec > summary::after { content: "›"; color: var(--muted); font-size: 20px; line-height: 1; transition: rotate .15s; }
+  .sec[open] > summary::after { rotate: 90deg; }
+  .sec > summary .nm { flex: 1; min-width: 0; }
+  .sec > summary .st { font-size: 12px; font-weight: 600; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; text-align: right; }
+  .sec > summary .st:empty { display: none; }
+  .sec .in { padding: 0 14px 14px; }
+  .dot.warn { background: #ffc53d; }
+  .bkl { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .bkl span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .bkl .sb { padding: 5px 9px; font-size: 13px; }
+
+  /* ---- Bouton à plusieurs actions ---- */
+  .step { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin: 8px 0; background: var(--panel2); }
+  .step .sthead { display: flex; align-items: center; gap: 6px; }
+  .step .sthead b { width: 20px; text-align: center; color: var(--muted); flex: none; }
+  .step .sthead select { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .step .sthead .sb { padding: 6px 8px; }
+  .step .fld { margin: 8px 0 2px; }
+  .edfoot { flex-wrap: wrap; }
+  nav button.drop, .ptabs button.drop { outline: 3px solid var(--accent); outline-offset: -2px; color: var(--text); }
+
+  /* ---- Téléphone : boutons et chat sur le même écran ---- */
+  .split { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+  .split-top { flex: 1 1 0; min-height: 90px; min-width: 0; overflow-y: auto; padding: 4px; margin: -4px -4px 0; }
+  .split-chat { flex: 0 0 var(--ch, 40%); min-height: 130px; min-width: 0; position: relative; display: flex; flex-direction: column; gap: 6px; }
+  .split-chat .chat-area { background: var(--panel); border: 1px solid var(--line); border-radius: calc(var(--br) * .7); overflow: hidden; }
+  .split-chat .chat-log { padding: 4px 9px 6px; }
+  .split-chat .chat-send { padding: 5px; }
+  .split-chat .chat-in { padding: 7px 10px; }
+  .split-chat .emopick { height: min(230px, 34vh); }
+  .split:has(.emopick:not(.hidden)) .split-chat { flex-basis: 75%; }
+  .split.top { flex-direction: column-reverse; }
+  .split-bar { flex: none; height: 18px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
+  .split-bar::before { content: ""; width: 46px; height: 5px; border-radius: 9px; background: var(--line2); }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .split, .split.top { flex-direction: row; } .split.top { flex-direction: row-reverse; }
+    .split-bar { height: auto; width: 18px; cursor: ew-resize; } .split-bar::before { width: 5px; height: 46px; }
+    body.phone .split .grid:not(.auto) { grid-template-columns: repeat(var(--cols, 4), 1fr); }
+  }
+
+  /* ---- Alerte pendant le live ---- */
+  #alert { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 10px 10px 10px 14px; border-radius: 12px; flex: none;
+    background: var(--err); color: #fff; font-weight: 650; animation: pulse .7s 8 alternate; }
+  #alert span { flex: 1; }
+  #alert button { font: inherit; font-size: 13px; border: 0; border-radius: 9px; padding: 8px 12px; background: rgba(0,0,0,.28); color: #fff; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -418,17 +470,18 @@
     <button class="hbtn" id="fsBtn" title="Plein écran (F)" aria-label="Plein écran"></button>
     <button class="hbtn" id="qrBtn" title="QR code et infos de connexion" aria-label="QR code et infos de connexion">📱</button>
     <button class="hbtn" id="editBtn" title="Modifier les boutons" aria-label="Modifier les boutons">✏️</button>
-    <button class="hbtn" id="setBtn" title="Personnaliser l'affichage" aria-label="Personnaliser">⚙️</button>
+    <button class="hbtn" id="setBtn" title="Réglages : configuration et personnalisation" aria-label="Réglages">⚙️</button>
   </header>
-  <div id="editBar" class="hidden"><span>✏️ <b>Mode édition</b> : glisse un bouton pour le déplacer (appui long sur téléphone), touche-le pour le modifier, ou « ＋ » pour en ajouter.</span><button class="sb primary" id="editDone">Terminé</button></div>
+  <div id="editBar" class="hidden"><span>✏️ <b>Mode édition</b> : glisse un bouton pour le déplacer (appui long sur téléphone), lâche-le sur un onglet pour le changer de page, touche-le pour le modifier, ou « ＋ » pour en ajouter.</span><button class="sb primary" id="editDone">Terminé</button></div>
+  <div id="alert" class="hidden" role="alert"><span id="alertT"></span><button id="alertX">OK</button></div>
   <main id="work"></main>
   <nav id="tabs"></nav>
 </div>
 <div id="toast"></div>
 
 <div id="settings" class="hidden">
-  <div class="sheet" role="dialog" aria-label="Personnaliser">
-    <div class="sheet-top"><h2>Personnaliser</h2><button class="hbtn" id="setClose" aria-label="Fermer">✕</button></div>
+  <div class="sheet" role="dialog" aria-label="Réglages">
+    <div class="sheet-top"><h2>Réglages</h2><button class="hbtn" id="setClose" aria-label="Fermer">✕</button></div>
     <div id="setBody"></div>
   </div>
 </div>
@@ -476,7 +529,8 @@
 
   // ---- Réglages d'affichage : sauvegardés sur le PC (affichage.json) ----------
   // Seul le choix de disposition (auto / téléphone / ordinateur) reste propre à chaque appareil.
-  const DEF = { zoomPc: 1, zoomPhone: 1, bs: 110, channel: "", chatFont: 14, chatTime: false, chatTab: true, columns: null, theme: null };
+  const DEF = { zoomPc: 1, zoomPhone: 1, bs: 110, channel: "", chatFont: 14, chatTime: false, chatTab: true, columns: null, theme: null,
+    chatSplit: false, chatSize: 40, chatPos: "bottom", alerts: null };
   let L = { ...DEF };
   try { Object.assign(L, JSON.parse(store.get("sd_ui") || "{}")); } catch {}
   let mode = store.get("sd_mode") || "auto";
@@ -596,6 +650,7 @@
 
   function isActive(st) {
     if (st?.startsWith("hue:")) return state.hue?.items?.[st.slice(4)]?.on ?? null;  // ne dépend pas d'OBS
+    if (st?.startsWith("sound:")) return (state.sounds || []).includes(st.slice(6));
     if (!st || !state.obs) return null;
     if (st === "streaming") return !!state.streaming;
     if (st === "recording") return !!state.recording;
@@ -614,7 +669,7 @@
     document.body.classList.toggle("phone", !desk);
     const work = $("work"), tabs = $("tabs");
     const scrolls = [...work.querySelectorAll(".pb")].map((e) => e.scrollTop);
-    const mainScroll = work.scrollTop;
+    const mainScroll = work.scrollTop, splitScroll = work.querySelector(".split-top")?.scrollTop || 0;
     work.innerHTML = ""; tabs.innerHTML = "";
 
     if (desk) {
@@ -632,12 +687,14 @@
       if (L.chatTab && phonePage === n) {
         work.appendChild(phoneChat());
       } else {
-        work.appendChild(pageGrid(phonePage, config.columns || 4));
+        const grid = pageGrid(phonePage, config.columns || 4);
+        work.appendChild(L.chatSplit && !editing ? splitView(grid) : grid);  // en mode édition, les boutons ont toute la place
       }
       const names = config.pages.map((p) => p.name);
       if (L.chatTab) names.push("💬 Chat");
       names.forEach((name, i) => {
         const t = el("button", i === phonePage ? "sel" : "", name);
+        if (i < n) t.dataset.tab = i;
         t.onclick = () => { phonePage = i; store.set("sd_page", i); buzz(8); render(); };
         tabs.appendChild(t);
       });
@@ -646,6 +703,7 @@
     gcChats();
     // Garde la position de défilement après un réaffichage (utile en mode édition)
     work.scrollTop = mainScroll;
+    if (splitScroll && work.querySelector(".split-top")) work.querySelector(".split-top").scrollTop = splitScroll;
     work.querySelectorAll(".pb").forEach((e, k) => { if (scrolls[k]) e.scrollTop = scrolls[k]; });
     requestAnimationFrame(() => chats.forEach((c) => c.root.isConnected && c.toBottom()));
     paintState();
@@ -700,6 +758,7 @@
       const tabs = el("div", "ptabs");
       config.pages.forEach((pg, i) => {
         const t = el("button", i === p.page ? "sel" : "", pg.name);
+        t.dataset.tab = i;
         t.onclick = () => { p.page = i; saveL(); render(); };
         tabs.appendChild(t);
       });
@@ -777,6 +836,7 @@
       e.classList.toggle("dim", a === true && st.startsWith("muted:") || a === false && st.startsWith("unmuted:"));
     });
     $("setBtn").classList.toggle("new", !!state.update);
+    paintStats();
     $("obsDot").className = "dot " + (state.obs ? "on" : "off");
     const app = state.app || "OBS";
     $("appName").textContent = app;
@@ -858,7 +918,7 @@
 
   // ---- Compte Twitch : écrire et modérer (le jeton reste sur le PC, le navigateur demande des actions) ----
   let TW = { logged: false };
-  function paintTw() { document.body.classList.toggle("twlog", !!TW.logged); chats.forEach((c) => c.paintSend()); }
+  function paintTw() { paintStats(); document.body.classList.toggle("twlog", !!TW.logged); chats.forEach((c) => c.paintSend()); }
   async function loadTw() {
     try { TW = await api("/api/twitch"); } catch { TW = { logged: false }; }
     paintTw();
@@ -1402,7 +1462,7 @@
   function gcChats() {
     // On garde le chat de l'onglet téléphone en vie (pour ne pas perdre l'historique en changeant d'onglet).
     const keep = new Set();
-    if (!desk && L.chatTab) keep.add(L.channel || config.twitch || "");
+    if (!desk && (L.chatTab || L.chatSplit)) keep.add(L.channel || config.twitch || "");
     for (const [k, c] of chats) if (!c.root.isConnected && !keep.has(k)) { c.close(); chats.delete(k); }
   }
 
@@ -1438,9 +1498,44 @@
     const ch = L.channel || config.twitch || "";
     const [bar, area] = chatParts(ch, (v) => { L.channel = v; saveL(); render(); });
     const v = el("div", "chatv"), b = el("div", "chatbar");
-    b.append(...bar);
+    const both = el("button", "sb" + (L.chatSplit ? " on" : ""), "🎛️ + 💬");
+    both.title = "Afficher le chat et les boutons sur le même écran";
+    both.onclick = () => {
+      L.chatSplit = !L.chatSplit; saveL();
+      if (L.chatSplit) { phonePage = 0; store.set("sd_page", 0); toast("Le chat s'affiche avec tes boutons. Glisse la barre pour régler sa taille.", true); }
+      render();
+    };
+    b.append(...bar, both);
     v.append(b, area);
     return v;
+  }
+
+  // Téléphone : boutons et petit chat sur le même écran, séparés par une barre à glisser
+  function splitView(grid) {
+    const ch = L.channel || config.twitch || "";
+    const box = el("div", "split" + (L.chatPos === "top" ? " top" : "")), top = el("div", "split-top"), bar = el("div", "split-bar"), chat = el("div", "split-chat");
+    const size = (v) => { L.chatSize = Math.round(clamp(v, 20, 75)); box.style.setProperty("--ch", L.chatSize + "%"); };
+    size(+L.chatSize || 40);
+    const [head, area] = chatParts(ch, (v) => { L.channel = v; saveL(); render(); });
+    if (!ch) { const b = el("div", "chatbar"); b.append(...head); chat.appendChild(b); }
+    chat.appendChild(area);
+    top.appendChild(grid);
+    box.append(top, bar, chat);
+    bar.title = "Glisse pour régler la taille du chat";
+    bar.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      bar.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const q = box.getBoundingClientRect(), side = getComputedStyle(box).flexDirection.startsWith("row");
+        const k = side ? (ev.clientX - q.left) / q.width : (ev.clientY - q.top) / q.height;
+        size((L.chatPos === "top" ? k : 1 - k) * 100);
+      };
+      const up = () => { bar.removeEventListener("pointermove", move); saveL(); chats.forEach((c) => c.root.isConnected && c.toBottom()); };
+      bar.addEventListener("pointermove", move);
+      bar.addEventListener("pointerup", up, { once: true });
+      bar.addEventListener("pointercancel", up, { once: true });
+    });
+    return box;
   }
 
   // ---- Zoom et plein écran --------------------------------------------------
@@ -1479,14 +1574,47 @@
   document.addEventListener("webkitfullscreenchange", paintFs);
   paintFs();
 
-  // ---- Panneau « Personnaliser » ----------------------------------------------
+  // ---- Panneau « Réglages » ----------------------------------------------
   const apply = () => { saveL(); applyLook(); render(); };
   const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(t)}</option>`;
 
+  // Deux onglets (configuration / personnalisation), sections repliables. Les sections ouvertes sont mémorisées.
+  let setTab = "conf";
+  const secOpen = new Set();
+  function showTab(t) {
+    setTab = t;
+    document.querySelectorAll(".mtabs button").forEach((b) => b.classList.toggle("sel", b.dataset.mt === t));
+    document.querySelectorAll("#setBody [data-pane]").forEach((d) => d.classList.toggle("hidden", d.dataset.pane !== t));
+  }
   function openSettings(target) {
     closePop();
     buildSettings(); $("settings").classList.remove("hidden");
-    if (typeof target === "string") setTimeout(() => $(target)?.previousElementSibling?.scrollIntoView({ block: "start" }), 60);
+    if (typeof target !== "string") return;
+    const sec = $(target)?.closest("details");
+    if (!sec) return;
+    showTab(sec.closest("[data-pane]").dataset.pane);
+    sec.open = true;
+    setTimeout(() => sec.scrollIntoView({ block: "center" }), 60);
+  }
+  const sec = (id, title, body, st = "") => `<details class="sec" data-sec="${id}"${secOpen.has(id) ? " open" : ""}><summary><span class="nm">${title}</span><span class="st"${st ? ` id="${st}"` : ""}></span></summary><div class="in">${body}</div></details>`;
+  const wait = (id) => `<div id="${id}"><p class="hint">Chargement…</p></div>`;
+
+  // Voyants : vert = connecté, rouge = problème, gris = pas utilisé
+  let HV = null;  // dernier état connu du pont Hue
+  function setStat(id, dot, text) {
+    const e = $(id);
+    if (e && e.dataset.v !== dot + text) { e.dataset.v = dot + text; e.innerHTML = text ? `<i class="dot ${dot}"></i>${esc(text)}` : ""; }
+  }
+  function paintStats() {
+    if (!$("stObs")) return;
+    const bad = /mot de passe|token/i.test(state.obsError || "");
+    setStat("stObs", state.obs ? "on" : "off", state.obs ? "Connecté" : bad ? "Mot de passe refusé" : "Déconnecté");
+    setStat("stTw", TW.logged ? (TW.missing?.length ? "warn" : "on") : "", TW.logged ? TW.name || TW.login : "Non connecté");
+    const he = state.hue?.error || HV?.error;
+    setStat("stHue", !HV ? "" : HV.paired ? (he ? "off" : "on") : "", !HV ? "…" : HV.paired ? (he ? "Injoignable" : "Associé") : "Non associé");
+    const al = AL();
+    setStat("stAl", al.obs || al.mic ? "on" : "", al.obs || al.mic ? "Activées" : "Désactivées");
+    setStat("stMaj", state.update ? "warn" : "", state.update ? "Nouvelle version" : "");
   }
   function closeSettings() { $("settings").classList.add("hidden"); clearTimeout(twPoll); clearTimeout(huePoll); }
   $("setBtn").onclick = openSettings;
@@ -1496,58 +1624,61 @@
   function buildSettings() {
     const z = Math.round(curZoom() * 100);
     $("setBody").innerHTML = `
-      <button class="sb" id="sWizard">🧭 Assistant de configuration (avec tuto OBS)</button>
-      ${onServerPc() ? `<button class="sb" id="sLnk">🖥️ Créer le raccourci sur le Bureau</button>` : ""}
+      <div class="seg mtabs"><button type="button" data-mt="conf">🔌 Configuration</button><button type="button" data-mt="look">🎨 Personnalisation</button></div>
 
-      <h3>Connexion au logiciel de stream</h3>
-      <div id="connBox"><p class="hint">Chargement…</p></div>
+      <div data-pane="conf">
+        ${sec("conn", "🎬 OBS / Streamlabs", wait("connBox"), "stObs")}
+        ${sec("tw", "💜 Compte Twitch", wait("twBox"), "stTw")}
+        ${sec("hue", "💡 Lampes Philips Hue", wait("hueBox"), "stHue")}
+        ${sec("al", "🔔 Alertes pendant le live", `<div id="alBox"></div>`, "stAl")}
+        ${sec("bk", "💾 Sauvegarder / restaurer", wait("bkBox"))}
+        ${sec("maj", "🔄 Mise à jour du Stream Deck", `<div id="majBox"></div>`, "stMaj")}
+        <div class="srow"><button class="sb" id="sWizard">🧭 Assistant de configuration (avec tuto OBS)</button>
+        ${onServerPc() ? `<button class="sb" id="sLnk">🖥️ Créer le raccourci sur le Bureau</button>` : ""}</div>
+      </div>
 
-      <h3>Affichage</h3>
-      <div class="srow"><label for="sMode">Disposition (propre à cet appareil)</label>
-        <select id="sMode">${opt("auto", "Automatique (selon la largeur)", mode === "auto")}${opt("phone", "Téléphone (onglets)", mode === "phone")}${opt("desk", "Ordinateur (colonnes)", mode === "desk")}</select></div>
-      <div class="srow"><label>Zoom (mode ${desk ? "ordinateur" : "téléphone"})</label>
-        <div class="zm"><button class="sb" id="zMinus" aria-label="Dézoomer">−</button><span id="zVal">${z} %</span><button class="sb" id="zPlus" aria-label="Zoomer">+</button><button class="sb" id="zReset">100 %</button></div></div>
-      <input type="range" id="sZoom" min="50" max="250" step="5" value="${z}" aria-label="Zoom">
-      ${fsSupported ? `<div class="srow"><label>Plein écran (masque le navigateur)</label><button class="sb" id="sFs">Activer</button></div>` : ""}
-      <div class="srow"><label for="sBs">Taille des boutons (colonnes « Auto »)</label><span class="v" id="bsVal">${L.bs} px</span></div>
-      <input type="range" id="sBs" min="70" max="260" step="5" value="${L.bs}">
-      <p class="hint">Clavier : <b>+</b> / <b>−</b> pour zoomer, <b>0</b> pour revenir à 100 %, <b>F</b> pour le plein écran.</p>
+      <div data-pane="look">
+        ${sec("look", "🎨 Apparence", `<div id="lookBox"></div>`)}
+        ${sec("disp", "🔍 Affichage et zoom", `
+          <div class="srow"><label for="sMode">Disposition (propre à cet appareil)</label>
+            <select id="sMode">${opt("auto", "Automatique (selon la largeur)", mode === "auto")}${opt("phone", "Téléphone (onglets)", mode === "phone")}${opt("desk", "Ordinateur (colonnes)", mode === "desk")}</select></div>
+          <div class="srow"><label>Zoom (mode ${desk ? "ordinateur" : "téléphone"})</label>
+            <div class="zm"><button class="sb" id="zMinus" aria-label="Dézoomer">−</button><span id="zVal">${z} %</span><button class="sb" id="zPlus" aria-label="Zoomer">+</button><button class="sb" id="zReset">100 %</button></div></div>
+          <input type="range" id="sZoom" min="50" max="250" step="5" value="${z}" aria-label="Zoom">
+          ${fsSupported ? `<div class="srow"><label>Plein écran (masque le navigateur)</label><button class="sb" id="sFs">Activer</button></div>` : ""}
+          <div class="srow"><label for="sBs">Taille des boutons (colonnes « Auto »)</label><span class="v" id="bsVal">${L.bs} px</span></div>
+          <input type="range" id="sBs" min="70" max="260" step="5" value="${L.bs}">
+          <p class="hint">Clavier : <b>+</b> / <b>−</b> pour zoomer, <b>0</b> pour revenir à 100 %, <b>F</b> pour le plein écran.</p>`)}
+        ${sec("chat", "💬 Chat", `
+          <div class="srow"><label for="sChan">Chaîne par défaut</label><input id="sChan" class="txt" spellcheck="false" autocomplete="off" placeholder="${esc(config?.twitch || "pseudo")}" value="${esc(L.channel)}"></div>
+          <div class="srow"><label for="sCf">Taille du texte</label><span class="v" id="cfVal">${L.chatFont} px</span></div>
+          <input type="range" id="sCf" min="11" max="26" value="${L.chatFont}">
+          <label class="chk"><input type="checkbox" id="sTime"${L.chatTime ? " checked" : ""}> Afficher l'heure des messages</label>
+          <p class="hint"><b>Sur téléphone</b></p>
+          <label class="chk"><input type="checkbox" id="sSplit"${L.chatSplit ? " checked" : ""}> Chat et boutons sur le même écran</label>
+          <div class="srow"><label for="sPos">Place du chat</label><select id="sPos">${opt("bottom", "En bas (à droite en paysage)", L.chatPos !== "top")}${opt("top", "En haut (à gauche en paysage)", L.chatPos === "top")}</select></div>
+          <p class="hint">Glisse la petite barre entre les deux pour régler la taille du chat.</p>
+          <label class="chk"><input type="checkbox" id="sTab"${L.chatTab ? " checked" : ""}> Onglet « Chat » en plein écran</label>
+          <p class="hint">Le bouton ↗ ouvre le chat dans un onglet Twitch. Pour écrire et modérer ici, connecte ton compte dans 🔌 Configuration.</p>`)}
+        ${sec("pages", "📑 Pages de boutons", `
+          <div id="pglist"></div>
+          <div class="pgrow"><input class="txt" id="pgNew" maxlength="30" placeholder="Nom de la nouvelle page"><button class="sb" id="pgAdd">+ Ajouter</button></div>
+          <p class="hint">Pour ajouter, déplacer ou modifier des boutons et des curseurs : bouton ✏️ en haut de l'écran.</p>`)}
+        ${sec("cols", "🧱 Colonnes et panneaux (ordinateur)", `
+          <p class="hint">Chaque colonne contient un ou plusieurs panneaux empilés (ex. Stream en haut, Audio en dessous, chat dans une 2e colonne). Les colonnes passent à la ligne si la fenêtre est trop étroite.</p>
+          <div class="srow"><span class="hint">Modèles :</span><button class="sb" data-pre="tabsChat">Onglets + chat</button><button class="sb" data-pre="stackChat">Stream / Audio + chat</button><button class="sb" data-pre="allChat">Toutes les pages + chat</button></div>
+          <div id="plist"></div>
+          <div class="srow"><button class="sb" id="cAdd">+ Ajouter une colonne</button></div>`)}
+        ${sec("snd", "🎵 Sons du soundboard", `<div id="sndBox"></div>`)}
+        <p class="hint">L'affichage est enregistré automatiquement sur le PC : tu le retrouves sur tous tes appareils. Seul le choix « Disposition » reste propre à chacun.</p>
+        <button class="sb danger" id="sReset">Réinitialiser l'affichage</button>
+      </div>`;
 
-      <h3>Apparence</h3>
-      <div id="lookBox"></div>
-
-      <h3>Colonnes et panneaux (mode ordinateur)</h3>
-      <p class="hint">Chaque colonne contient un ou plusieurs panneaux empilés (ex. Stream en haut, Audio en dessous, chat dans une 2e colonne). Les colonnes passent à la ligne si la fenêtre est trop étroite.</p>
-      <div class="srow"><span class="hint">Modèles :</span><button class="sb" data-pre="tabsChat">Onglets + chat</button><button class="sb" data-pre="stackChat">Stream / Audio + chat</button><button class="sb" data-pre="allChat">Toutes les pages + chat</button></div>
-      <div id="plist"></div>
-      <div class="srow"><button class="sb" id="cAdd">+ Ajouter une colonne</button></div>
-
-      <h3>Pages de boutons</h3>
-      <div id="pglist"></div>
-      <div class="pgrow"><input class="txt" id="pgNew" maxlength="30" placeholder="Nom de la nouvelle page"><button class="sb" id="pgAdd">+ Ajouter</button></div>
-      <p class="hint">Pour ajouter, déplacer ou modifier des boutons et des curseurs de volume : bouton ✏️ en haut de l'écran.</p>
-
-      <h3>Chat Twitch</h3>
-      <div class="srow"><label for="sChan">Chaîne par défaut</label><input id="sChan" class="txt" spellcheck="false" autocomplete="off" placeholder="${esc(config?.twitch || "pseudo")}" value="${esc(L.channel)}"></div>
-      <div class="srow"><label for="sCf">Taille du texte</label><span class="v" id="cfVal">${L.chatFont} px</span></div>
-      <input type="range" id="sCf" min="11" max="26" value="${L.chatFont}">
-      <label class="chk"><input type="checkbox" id="sTime"${L.chatTime ? " checked" : ""}> Afficher l'heure des messages</label>
-      <label class="chk"><input type="checkbox" id="sTab"${L.chatTab ? " checked" : ""}> Onglet « Chat » en mode téléphone</label>
-      <p class="hint">Le bouton ↗ ouvre le chat dans un onglet Twitch. Pour écrire et modérer directement ici, connecte ton compte ci-dessous.</p>
-
-      <h3>Compte Twitch (écrire et modérer)</h3>
-      <div id="twBox"><p class="hint">Chargement…</p></div>
-
-      <h3>Lampes Philips Hue</h3>
-      <div id="hueBox"><p class="hint">Chargement…</p></div>
-
-      <h3>Mise à jour du Stream Deck</h3>
-      <div id="majBox"></div>
-
-      <h3>Sauvegarde</h3>
-      <p class="hint">Tout est enregistré automatiquement sur le PC (fichier affichage.json) : tu retrouves ta disposition en rouvrant la page, même depuis un autre navigateur. Seul le choix « Disposition » reste propre à chaque appareil.</p>
-      <button class="sb danger" id="sReset">Réinitialiser l'affichage</button>`;
-
+    showTab(setTab);
+    $("setBody").querySelectorAll("[data-mt]").forEach((b) => { b.onclick = () => { showTab(b.dataset.mt); document.querySelector(".sheet").scrollTop = 0; }; });
+    $("setBody").querySelectorAll("details.sec").forEach((d) => { d.ontoggle = () => { if (d.open) secOpen.add(d.dataset.sec); else secOpen.delete(d.dataset.sec); }; });
+    $("sSplit").onchange = (e) => { L.chatSplit = e.target.checked; apply(); };
+    $("sPos").onchange = (e) => { L.chatPos = e.target.value; apply(); };
     $("sWizard").onclick = () => { closeSettings(); openSetup(); };
     if ($("sLnk")) $("sLnk").onclick = makeShortcut;
     $("sMode").onchange = (e) => { mode = e.target.value; store.set("sd_mode", mode); render(); buildSettings(); };
@@ -1577,7 +1708,7 @@
     $("pgNew").onkeydown = (e) => { if (e.key === "Enter") addPage(); };
     $("sReset").onclick = () => {
       if (!confirm("Remettre l'affichage par défaut (colonnes, zoom, chat) ?")) return;
-      L = { ...DEF }; saveL(); render(); buildSettings();
+      L = { ...DEF, alerts: L.alerts }; saveL(); render(); buildSettings();
       toast("Affichage réinitialisé", true);
     };
     paintFs();
@@ -1588,6 +1719,170 @@
     buildTw();
     buildHue();
     buildMaj();
+    buildAlerts();
+    buildBackup();
+    buildSounds();
+    paintStats();
+  }
+
+  // ---- Alertes pendant le live (page ouverte : un navigateur n'a pas le droit de notifier sans HTTPS) ----
+  const AL = () => ({ obs: true, mic: true, src: "", snd: false, ...(L.alerts || {}) });
+  const micName = () => { const names = Object.keys(state.muted || {}); return AL().src || names.find((n) => /mic/i.test(n)) || ""; };
+  let wasLive = false, beepCtx = null;
+  const alSince = {}, alOff = new Set();
+  let alShown = "";
+  document.addEventListener("pointerdown", () => {  // le son n'est permis qu'après un premier appui sur la page
+    if (!beepCtx && AL().snd) try { beepCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+  });
+  function beep() {
+    if (!beepCtx) return;
+    [0, .25, .5].forEach((t) => {
+      const o = beepCtx.createOscillator(), g = beepCtx.createGain(), at = beepCtx.currentTime + t;
+      o.frequency.value = 880; g.gain.setValueAtTime(.25, at); g.gain.exponentialRampToValueAtTime(.001, at + .18);
+      o.connect(g).connect(beepCtx.destination); o.start(at); o.stop(at + .2);
+    });
+  }
+  function checkAlerts() {
+    const al = AL(), ok = !!state.at, now = Date.now(), app = state.app || "OBS", mic = micName();
+    if (state.obs) wasLive = !!(state.streaming || state.recording);
+    const tests = {
+      pc: [al.obs && wasLive && !ok, 6000, "🔌 Le Stream Deck ne joint plus le PC"],
+      obs: [al.obs && wasLive && ok && !state.obs, 6000, `⚠️ ${app} s'est déconnecté pendant le live`],
+      mic: [al.mic && state.streaming && !!mic && state.muted?.[mic] === true, 10000, `🎙️ « ${mic} » est coupé depuis un moment`],
+    };
+    let show = "";
+    for (const [k, [on, delay]] of Object.entries(tests)) {
+      if (!on) { delete alSince[k]; alOff.delete(k); continue; }
+      alSince[k] = alSince[k] || now;
+      if (!show && !alOff.has(k) && now - alSince[k] >= delay) show = k;
+    }
+    if (show && show !== alShown) { $("alertT").textContent = tests[show][2]; buzz([200, 100, 200, 100, 400]); if (al.snd) beep(); }
+    alShown = show;
+    $("alert").classList.toggle("hidden", !show);
+  }
+  $("alertX").onclick = () => { if (alShown) alOff.add(alShown); if (alShown !== "mic") wasLive = false; alShown = ""; $("alert").classList.add("hidden"); };
+
+  function buildAlerts() {
+    const al = AL(), names = Object.keys(state.muted || {});
+    const set = (patch) => { L.alerts = { ...AL(), ...patch }; saveL(); paintStats(); };
+    $("alBox").innerHTML = `<p class="hint">Un bandeau rouge s'affiche en haut de l'écran et le téléphone vibre (Android). La page doit rester ouverte.</p>
+      <label class="chk"><input type="checkbox" id="alObs"${al.obs ? " checked" : ""}> Le logiciel de stream ou le PC ne répond plus pendant un live ou un enregistrement</label>
+      <label class="chk"><input type="checkbox" id="alMic"${al.mic ? " checked" : ""}> Micro coupé depuis plus de 10 secondes pendant le live</label>
+      <div class="srow"><label for="alSrc">Micro à surveiller</label><select id="alSrc">${opt("", names.find((n) => /mic/i.test(n)) ? `Automatique (${names.find((n) => /mic/i.test(n))})` : "Automatique", !al.src)}${[...new Set([...names, al.src].filter(Boolean))].map((n) => opt(n, n, n === al.src)).join("")}</select></div>
+      ${names.length ? "" : `<p class="hint">⚠️ Aucune source audio dans tes boutons : ajoute un bouton « couper une source » ou un curseur pour ton micro.</p>`}
+      <label class="chk"><input type="checkbox" id="alSnd"${al.snd ? " checked" : ""}> Jouer aussi un bip sur cet appareil</label>
+      <div class="srow"><button class="sb" id="alTest">Tester l'alerte</button></div>`;
+    $("alObs").onchange = (e) => set({ obs: e.target.checked });
+    $("alMic").onchange = (e) => set({ mic: e.target.checked });
+    $("alSrc").onchange = (e) => set({ src: e.target.value });
+    $("alSnd").onchange = (e) => set({ snd: e.target.checked });
+    $("alTest").onclick = () => {
+      if (AL().snd && !beepCtx) try { beepCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+      closeSettings(); $("alertT").textContent = "🔔 Ceci est un test"; $("alert").classList.remove("hidden");
+      buzz([200, 100, 200, 100, 400]); if (AL().snd) beep();
+      setTimeout(() => { if (!alShown) $("alert").classList.add("hidden"); }, 4000);
+    };
+  }
+
+  // ---- Sauvegarder / restaurer ses réglages (sur le PC du serveur uniquement) ----
+  const fileSize = (n) => n > 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(n / 1e3)) + " Ko";
+  async function buildBackup(r) {
+    const box = $("bkBox");
+    if (!box) return;
+    if (!r) try { r = await api("/api/backup"); } catch (e) { box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    if (r.local === false) {
+      box.innerHTML = `<p class="hint">Les sauvegardes se font depuis le PC : clic sur l'icône Stream Deck près de l'horloge, puis ⚙️.</p>`;
+      return;
+    }
+    const KIND = { "mes-reglages": "💾 Sauvegarde", "reglages": "🔄 Avant une mise à jour", "avant-restauration": "↩️ Avant une restauration" };
+    const kind = (n) => KIND[Object.keys(KIND).find((k) => n.startsWith(k + "-"))] || n;
+    box.innerHTML = `<p class="hint">Garde une copie de tes boutons, pages, apparence et sons, pour changer de PC ou revenir en arrière.</p>
+      <label class="chk"><input type="checkbox" id="bkSec"> Inclure mes connexions (mot de passe OBS, Twitch, Hue)</label>
+      <p class="hint">Coche seulement pour toi (changement de PC) : ce fichier contiendra tes mots de passe. Sans la case, tu peux le partager, mais il montre tes boutons, y compris les programmes et commandes.</p>
+      <div class="srow"><button class="sb primary" id="bkGo">💾 Sauvegarder</button><button class="sb" id="bkPick">📂 Restaurer un fichier</button><input type="file" id="bkFile" accept=".zip" hidden></div>
+      <div id="bkMsg"></div>
+      ${(r.files || []).map((f) => `<div class="bkl"><span><b>${esc(kind(f.name))}</b><br>${new Date(f.time * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} · ${fileSize(f.size)}</span><button class="sb" data-bk="${esc(f.name)}">Restaurer</button></div>`).join("")}`;
+    const msg = (h) => { if ($("bkMsg")) $("bkMsg").innerHTML = h; };
+    const bad = (e) => msg(`<div class="det err">${esc(e.message)}</div>`);
+    $("bkGo").onclick = async () => {
+      try {
+        const x = await api("/api/backup/create", { method: "POST", body: JSON.stringify({ secrets: $("bkSec").checked }) });
+        await buildBackup({ local: true, files: x.files });
+        msg(`<div class="det"><b>Sauvegardé ✓</b><br>Le dossier s'ouvre sur <b>${esc(x.name)}</b> : copie-le où tu veux (clé USB, cloud…).</div>`);
+      } catch (e) { bad(e); }
+    };
+    const ask = (x) => {
+      msg(`<div class="det${x.programs.length ? " err" : ""}"><b>Remplacer tes réglages actuels par cette sauvegarde ?</b><br>${x.buttons} boutons sur ${x.pages.length} page${x.pages.length > 1 ? "s" : ""} (${x.pages.map(esc).join(", ")})${x.sounds ? `, ${x.sounds} son${x.sounds > 1 ? "s" : ""}` : ""}.<br>${x.connections ? "Les connexions (OBS, Twitch, Hue) sont aussi remplacées." : "Tes connexions actuelles sont gardées."}
+          ${x.programs.length ? `<br><br>⚠️ Ces boutons lancent des programmes sur ton PC. Vérifie que tu les reconnais :<br>${x.programs.map((p) => "• " + esc(p)).join("<br>")}` : ""}</div>
+        <div class="srow"><button class="sb primary" id="bkYes">Restaurer</button><button class="sb" id="bkNo">Annuler</button></div>
+        <p class="hint">Tes réglages actuels sont sauvegardés juste avant : tu pourras revenir en arrière.</p>`);
+      $("bkNo").onclick = () => msg("");
+      $("bkYes").onclick = async () => {
+        try {
+          await api("/api/backup/apply", { method: "POST", body: JSON.stringify({ id: x.id }) });
+          clearTimeout(saveTimer); saveTimer = null;
+          toast("Réglages restaurés ✓", true);
+          setTimeout(() => location.reload(), 700);
+        } catch (e) { bad(e); }
+      };
+      $("bkMsg").scrollIntoView({ block: "center" });
+    };
+    $("bkPick").onclick = () => $("bkFile").click();
+    $("bkFile").onchange = async (e) => {
+      const f = e.target.files[0]; e.target.value = "";
+      if (!f) return;
+      msg(`<p class="hint">Lecture…</p>`);
+      try { ask(await api("/api/backup/check", { method: "POST", body: f })); } catch (err) { bad(err); }
+    };
+    box.querySelectorAll("[data-bk]").forEach((b) => { b.onclick = async () => {
+      try { ask(await api("/api/backup/open", { method: "POST", body: JSON.stringify({ name: b.dataset.bk }) })); } catch (err) { bad(err); }
+    }; });
+  }
+
+  // ---- Sons : joués par le PC quand on appuie sur un bouton ; ici on les ajoute, écoute et supprime ----
+  let SND = [], player = null;
+  function pickSound() {   // choisit un fichier et l'envoie au PC ; renvoie son nom (ou null)
+    return new Promise((res) => {
+      const i = el("input"); i.type = "file"; i.accept = ".mp3,.wav,audio/mpeg,audio/wav";
+      i.onchange = async () => {
+        const f = i.files[0];
+        if (!f) return res(null);
+        if (f.size > 20 * 1024 * 1024) { toast("Fichier trop gros (20 Mo maximum)"); return res(null); }
+        toast("Envoi du son…", true);
+        try {
+          const r = await api("/api/sound/upload?name=" + encodeURIComponent(f.name), { method: "POST", body: f });
+          SND = r.sounds; if (editInfo) editInfo.sounds = SND;
+          toast("Son ajouté ✓", true); res(r.name);
+        } catch (e) { toast(e.message); res(null); }
+      };
+      i.click();
+    });
+  }
+  async function listen(name, vol = 100) {  // écoute sur CET appareil, sans rien jouer sur le PC
+    try {
+      if (player) { player.pause(); const same = player.dataset.n === name; player = null; if (same) return; }
+      const b = await (await fetch("/api/sound?name=" + encodeURIComponent(name), { headers: { "X-Token": token } })).blob();
+      player = new Audio(URL.createObjectURL(b.slice(0, b.size, /wav$/i.test(name) ? "audio/wav" : "audio/mpeg")));
+      player.dataset.n = name; player.volume = clamp(vol, 1, 100) / 100;
+      player.onended = () => { player = null; };
+      await player.play();
+    } catch { player = null; toast("Impossible d'écouter ce son ici"); }
+  }
+  async function buildSounds(fresh = true) {
+    const box = $("sndBox");
+    if (!box) return;
+    if (fresh) try { SND = (await api("/api/sounds")).sounds; } catch {}
+    box.innerHTML = `<p class="hint">Des boutons qui jouent un son (MP3 ou WAV) <b>sur le PC du Stream Deck</b>. Pour l'entendre en live, le son de ce PC doit arriver dans ton logiciel de stream. Crée le bouton avec ✏️ › ＋ Ajouter › « Jouer un son ».</p>
+      <div class="srow"><button class="sb primary" id="sndAdd">＋ Ajouter un son</button></div>
+      ${SND.map((n) => `<div class="bkl"><span>${esc(n)}</span><button class="sb" data-play="${esc(n)}" title="Écouter sur cet appareil">▶</button><button class="sb danger" data-rm="${esc(n)}">Supprimer</button></div>`).join("") || `<p class="hint">Aucun son pour l'instant.</p>`}`;
+    $("sndAdd").onclick = async () => { if (await pickSound()) buildSounds(false); };
+    box.querySelectorAll("[data-play]").forEach((b) => { b.onclick = () => listen(b.dataset.play); });
+    box.querySelectorAll("[data-rm]").forEach((b) => { b.onclick = async () => {
+      if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Confirmer ?"; return; }
+      try { SND = (await api("/api/sound/delete", { method: "POST", body: JSON.stringify({ name: b.dataset.rm }) })).sounds; if (editInfo) editInfo.sounds = SND; }
+      catch (e) { toast(e.message); }
+      buildSounds(false);
+    }; });
   }
 
   // ---- Mise à jour depuis un zip (seulement sur le PC du serveur) : les réglages de data/ ne sont pas touchés ----
@@ -1674,6 +1969,7 @@
     if (!h) {
       try { h = await api("/api/hue"); } catch (e) { box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
     }
+    HV = h; paintStats();
     const post = (op, body = {}) => api("/api/hue/" + op, { method: "POST", body: JSON.stringify(body) });
     if (h.paired) {
       const n = (k, one, many) => `${(h[k] || []).length} ${(h[k] || []).length > 1 ? many : one}`;
@@ -1926,7 +2222,7 @@
   $("infoX").onclick = closeInfo;
   $("infoOk").onclick = closeInfo;
   $("info").addEventListener("click", (e) => { if (e.target.id === "info") closeInfo(); });
-  $("infoConn").onclick = () => { closeInfo(); openSettings(); $("setBody").parentElement.scrollTop = 0; };
+  $("infoConn").onclick = () => { closeInfo(); openSettings("connBox"); };
 
   // ---- Assistant de configuration : premier lancement (ou ⚙️ / menu de l'icône) ----
   let SU = null;
@@ -2289,6 +2585,7 @@
       if (!t || t.parentNode !== grid || e.button > 0) return;
       st = { t, id: e.pointerId, x: e.clientX, y: e.clientY, drag: false, from: tiles().indexOf(t), touch: e.pointerType !== "mouse" };
       if (st.touch) st.timer = setTimeout(() => st && !st.drag && begin(), 300);
+      else try { grid.setPointerCapture(st.id); } catch {}  // souris rapide : on garde le bouton même hors de la grille
     });
     grid.addEventListener("pointermove", (e) => {
       if (!st || e.pointerId !== st.id) return;
@@ -2299,7 +2596,11 @@
         begin();
       }
       e.preventDefault();
-      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-i]");
+      const under = document.elementFromPoint(e.clientX, e.clientY), tab = under?.closest("[data-tab]");
+      document.querySelectorAll("[data-tab].drop").forEach((x) => x !== tab && x.classList.remove("drop"));
+      st.tab = tab && +tab.dataset.tab !== p ? +tab.dataset.tab : null;  // lâché sur un autre onglet = change de page
+      if (st.tab != null) tab.classList.add("drop");
+      const over = under?.closest("[data-i]");
       if (over && over !== st.t && over.parentNode === grid) {
         const list = tiles(), a = list.indexOf(st.t), b = list.indexOf(over);
         grid.insertBefore(st.t, a < b ? over.nextSibling : over);
@@ -2311,6 +2612,8 @@
       end();
       if (s.drag) {
         s.t.classList.remove("dragging");
+        document.querySelectorAll("[data-tab].drop").forEach((x) => x.classList.remove("drop"));
+        if (s.tab != null) return editOp({ op: "move", page: p, index: s.from, toPage: s.tab }, `Déplacé vers « ${config.pages[s.tab]?.name} »`);
         const to = tiles().indexOf(s.t);
         if (to !== s.from) editOp({ op: "move", page: p, index: s.from, toPage: p, to });
       } else openEditor(p, +s.t.dataset.i);
@@ -2322,6 +2625,7 @@
 
   // ---- Fenêtre de modification d'un bouton ---------------------------------------
   const ACTIONS = [
+    ["Combiner", [["multi", "🧩 Plusieurs actions à la suite"]]],
     ["Stream", [["stream:toggle_stream", "🔴 Live : démarrer / arrêter"], ["stream:start_stream", "Démarrer le live"], ["stream:stop_stream", "Arrêter le live"],
       ["stream:toggle_record", "⏺️ Enregistrement : démarrer / arrêter"], ["stream:start_record", "Démarrer l'enregistrement"], ["stream:stop_record", "Arrêter l'enregistrement"],
       ["stream:save_replay", "✂️ Sauvegarder le replay (clip)"], ["stream:start_replay", "Démarrer le replay"], ["stream:stop_replay", "Arrêter le replay"]]],
@@ -2334,14 +2638,17 @@
     ["Lampes Philips Hue (pont associé dans ⚙️)", [["hue:toggle", "💡 Allumer / éteindre"], ["hue:on", "Allumer"], ["hue:off", "Éteindre"],
       ["hue:scene", "🌅 Scène Hue"], ["hue:color", "🎨 Couleur"], ["hue:white", "🤍 Blanc (chaud, neutre, froid)"], ["hue:bri", "🔆 Luminosité précise"],
       ["hue:blink", "🚨 Clignoter 15 s (alerte)"], ["hue:loop", "🌈 Arc-en-ciel : activer / arrêter"]]],
+    ["Sons (joués sur le PC)", [["sound:play", "🎵 Jouer un son"], ["sound:stop", "⏹️ Arrêter tous les sons"]]],
     ["PC", [["hotkey", "⌨️ Raccourci clavier"], ["url", "🌐 Ouvrir un lien"], ["launch", "🚀 Lancer un programme"], ["cmd", "💻 Commande"]]],
   ];
-  const ICONS = ["🔴", "⏺️", "✂️", "🎙️", "🔇", "🔊", "🎮", "💬", "☕", "🏁", "🎬", "🎵", "📷", "🎧", "⭐", "❤️", "🔥", "🎉", "👋", "🚀", "📢", "⏯️", "⏭️", "🌐", "💡", "🌈"];
+  const ICONS = ["🔴", "⏺️", "✂️", "🎙️", "🔇", "🔊", "🎮", "💬", "☕", "🏁", "🎬", "🎵", "📷", "🎧", "⭐", "❤️", "🔥", "🎉", "👋", "🚀", "📢", "⏯️", "⏭️", "🌐", "💡", "🌈", "🧩", "🥁", "👏", "😂"];
   const COLORS = ["#e5484d", "#f76b15", "#ffc53d", "#30a46c", "#12a594", "#0090ff", "#3e63dd", "#8e4ec6", "#d6409f", "#3a3f4b"];
   const fld = (label, html) => `<div class="fld"><span>${esc(label)}</span>${html}</div>`;
   const autoState = (d) => {
     const a = d.action || {};
     if (a.type === "hue") return /^(toggle|on)$/.test(a.do) && a.target ? "hue:" + a.target : "";
+    if (a.type === "sound") return a.do === "play" && a.file ? "sound:" + a.file : "";
+    if (a.type === "multi") return autoState({ action: (a.steps || []).find((x) => x.type === "stream" && x.do === "scene") });
     if (a.type !== "stream") return "";
     if (/_stream$/.test(a.do)) return "streaming";
     if (/_record$/.test(a.do)) return "recording";
@@ -2361,6 +2668,8 @@
     d.page = p;
     d.stateMode = !src ? "auto" : !d.state ? "none" : d.state === autoState(d) ? "auto" : "keep";
     ed = { p, i, d, orig: d.action, armed: false };
+    const clean = () => JSON.stringify({ ...d, page: 0 });
+    ed.clean = clean; ed.was = clean();
     drawEditor();
     $("editor").classList.remove("hidden");
   }
@@ -2408,36 +2717,71 @@
     return x + hueHint();
   }
 
-  function drawEditor() {
-    const { d, i } = ed, a = d.action, isHue = d.kind === "hue", isSl = d.kind === "slider" || isHue, local = !!editInfo.local;
-    const av = a.type === "stream" ? "stream:" + a.do : a.type === "twitch" ? "tw:" + a.do : a.type === "hue" ? "hue:" + a.do : a.type;
-    const det = editInfo.detected || {};
-    let acts = ACTIONS.map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(([v, t]) => {
-      const lock = (v === "launch" || v === "cmd") && !local;
+  // --- Une action : valeur du menu, changement de type et champs à remplir (bouton simple ou étape d'un multi) ---
+  const actVal = (a) => ({ stream: "stream:", twitch: "tw:", hue: "hue:", sound: "sound:" }[a.type] ? ({ twitch: "tw" }[a.type] || a.type) + ":" + a.do : a.type);
+  function newAct(v, a, d) {
+    if (v === "wait") return { type: "wait", ms: 1000 };
+    if (v.startsWith("stream:")) return { type: "stream", do: v.slice(7), scene: a.scene && a.type === "stream" ? a.scene : "", source: a.source || d.source || "" };
+    if (v.startsWith("hue:")) return { type: "hue", do: v.slice(4), target: a.target || d.hue || "" };
+    if (v.startsWith("sound:")) return { type: "sound", do: v.slice(6), file: a.file || "", volume: a.volume || 100 };
+    if (v.startsWith("tw:")) return { type: "twitch", do: v.slice(3) };
+    return { type: v };
+  }
+  function actOptions(av, inSteps) {
+    const groups = inSteps ? [["Entre deux actions", [["wait", "⏳ Attendre"]]], ...ACTIONS.slice(1)] : ACTIONS;
+    return groups.map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(([v, t]) => {
+      const lock = (v === "launch" || v === "cmd") && !editInfo.local;
       return `<option value="${v}"${v === av ? " selected" : ""}${lock ? " disabled" : ""}>${esc(t)}${lock ? " (depuis le PC uniquement)" : ""}</option>`;
     }).join("")}</optgroup>`).join("");
-    if (ed.orig.type === "advanced") acts = opt("advanced", `Action actuelle conservée (${ed.orig.kind}, voir config.json)`, av === "advanced") + acts;
+  }
+  function soundFields(a) {
+    const list = editInfo.sounds || [];
+    return fld("Son", `<select data-k="file">${a.file ? (list.includes(a.file) ? "" : opt(a.file, a.file + " (introuvable)", true)) : opt("", "Choisis…", true)}${list.map((n) => opt(n, n, n === a.file)).join("")}</select>`) +
+      `<div class="srow"><button type="button" class="sb" data-sndadd>＋ Ajouter un son (MP3, WAV)</button><button type="button" class="sb" data-sndplay${a.file ? "" : " disabled"}>▶ Écouter ici</button></div>` +
+      fld("Volume", `<select data-k="volume">${[...new Set([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, +a.volume || 100])].sort((x, y) => x - y).map((v) => opt(v, v + " %", (+a.volume || 100) === v)).join("")}</select>`) +
+      `<p class="hint">Le son sort sur le PC du Stream Deck. Appuyer à nouveau le reprend au début.</p>`;
+  }
+  function actFields(a) {
+    const av = actVal(a);
     let extra = "";
-    if (!isSl) {
-      if (av === "stream:scene") extra = fld("Scène", `<input data-k="scene" list="dlScenes" value="${esc(a.scene || "")}" placeholder="nom exact de la scène">`);
-      else if (/^stream:.*mute$/.test(av)) extra = fld("Source audio", `<input data-k="source" list="dlAudio" value="${esc(a.source || "")}" placeholder="nom exact de la source">`);
-      else if (av === "hotkey") extra = fld("Touches", `<input data-k="keys" value="${esc(a.keys || "")}" placeholder="ctrl+shift+f13">`) +
-        `<p class="hint">Séparées par « + ». Ex. : ctrl+shift+f13, media_play_pause, media_next, volume_up.</p>`;
-      else if (av === "url") extra = fld("Lien", `<input data-k="url" value="${esc(a.url || "")}" placeholder="https://…">`);
-      else if (av === "launch") extra = fld("Programme (chemin complet)", `<input data-k="path" value="${esc(a.path || "")}" placeholder="C:\\Program Files\\…\\programme.exe">`) +
-        fld("Arguments (facultatif)", `<input data-k="args" value="${esc(a.args || "")}">`);
-      else if (av === "cmd") extra = fld("Commande", `<input data-k="command" value="${esc(a.command || "")}">`);
-      else if (av === "tw:say" || av === "tw:announce") extra = fld("Message", `<input data-k="message" maxlength="500" value="${esc(a.message || "")}" placeholder="ex. Merci pour le follow !">`);
-      else if (av === "tw:raid") extra = fld("Chaîne à raid", `<input data-k="user" maxlength="25" value="${esc(a.user || "")}" placeholder="pseudo Twitch">`);
-      else if (av === "tw:marker") extra = fld("Description (facultatif)", `<input data-k="description" maxlength="140" value="${esc(a.description || "")}">`);
-      else if (av === "tw:commercial") {
-        if (!a.length) a.length = 30;
-        extra = fld("Durée de la pub", `<select data-k="length">${[30, 60, 90, 120, 150, 180].map((s) => opt(s, s + " secondes", +a.length === s)).join("")}</select>`);
-      }
-      else if (a.type === "hue") extra = hueFields(a);
-      if (av.startsWith("tw:")) extra += `<p class="hint">${TW.logged ? `Avec le compte ${esc(TW.name || TW.login)}.` : "⚠️ Connecte d'abord ton compte Twitch dans ⚙️."} Les actions de chat s'appliquent à ta chaîne.</p>`;
+    if (av === "stream:scene") extra = fld("Scène", `<input data-k="scene" list="dlScenes" value="${esc(a.scene || "")}" placeholder="nom exact de la scène">`);
+    else if (/^stream:.*mute$/.test(av)) extra = fld("Source audio", `<input data-k="source" list="dlAudio" value="${esc(a.source || "")}" placeholder="nom exact de la source">`);
+    else if (av === "hotkey") extra = fld("Touches", `<input data-k="keys" value="${esc(a.keys || "")}" placeholder="ctrl+shift+f13">`) +
+      `<p class="hint">Séparées par « + ». Ex. : ctrl+shift+f13, media_play_pause, media_next, volume_up.</p>`;
+    else if (av === "url") extra = fld("Lien", `<input data-k="url" value="${esc(a.url || "")}" placeholder="https://…">`);
+    else if (av === "launch") extra = fld("Programme (chemin complet)", `<input data-k="path" value="${esc(a.path || "")}" placeholder="C:\\Program Files\\…\\programme.exe">`) +
+      fld("Arguments (facultatif)", `<input data-k="args" value="${esc(a.args || "")}">`);
+    else if (av === "cmd") extra = fld("Commande", `<input data-k="command" value="${esc(a.command || "")}">`);
+    else if (av === "wait") extra = fld("Durée en secondes", `<input data-k="sec" type="number" min="0.1" max="60" step="0.1" value="${(+a.ms || 0) / 1000}">`);
+    else if (av === "tw:say" || av === "tw:announce") extra = fld("Message", `<input data-k="message" maxlength="500" value="${esc(a.message || "")}" placeholder="ex. Merci pour le follow !">`);
+    else if (av === "tw:raid") extra = fld("Chaîne à raid", `<input data-k="user" maxlength="25" value="${esc(a.user || "")}" placeholder="pseudo Twitch">`);
+    else if (av === "tw:marker") extra = fld("Description (facultatif)", `<input data-k="description" maxlength="140" value="${esc(a.description || "")}">`);
+    else if (av === "tw:commercial") {
+      if (!a.length) a.length = 30;
+      extra = fld("Durée de la pub", `<select data-k="length">${[30, 60, 90, 120, 150, 180].map((x) => opt(x, x + " secondes", +a.length === x)).join("")}</select>`);
     }
-    const needNames = d.kind === "slider" || /^stream:(scene|.*mute)$/.test(av);
+    else if (a.type === "hue") extra = hueFields(a);
+    else if (av === "sound:play") extra = soundFields(a);
+    if (av.startsWith("tw:")) extra += `<p class="hint">${TW.logged ? `Avec le compte ${esc(TW.name || TW.login)}.` : "⚠️ Connecte d'abord ton compte Twitch dans ⚙️."} Les actions de chat s'appliquent à ta chaîne.</p>`;
+    return extra;
+  }
+  const ADV = { later: "⏲️ Minuteur", cancel: "Annuler un minuteur", launch: "🚀 Programme", cmd: "💻 Commande", obs: "Requête OBS", streamlabs: "Requête Streamlabs", multi: "🧩 Groupe d'actions" };
+  function stepsHtml(a) {
+    return `<p class="hint">Les actions s'enchaînent de haut en bas. Si l'une échoue, les suivantes ne sont pas lancées.</p>` + a.steps.map((x, n) => `<div class="step" data-step="${n}">
+      <div class="sthead"><b>${n + 1}</b><select data-stepact>${x.type === "advanced" ? opt("advanced", `${ADV[x.kind] || x.kind}${x.info ? ` (${x.info})` : ""} – conservé`, true) : ""}${actOptions(actVal(x), true)}</select>
+        <button type="button" class="sb" data-up${n ? "" : " disabled"} aria-label="Monter">↑</button><button type="button" class="sb" data-down${n < a.steps.length - 1 ? "" : " disabled"} aria-label="Descendre">↓</button><button type="button" class="sb danger" data-del aria-label="Supprimer l'action">✕</button></div>
+      ${x.type === "advanced" ? "" : actFields(x)}</div>`).join("") +
+      `<button type="button" class="sb" id="stAdd"${a.steps.length >= 20 ? " disabled" : ""}>＋ Ajouter une action</button>`;
+  }
+
+  function drawEditor() {
+    const { d, i } = ed, a = d.action, isHue = d.kind === "hue", isSl = d.kind === "slider" || isHue;
+    const av = actVal(a), multi = !isSl && a.type === "multi";
+    const det = editInfo.detected || {};
+    let acts = actOptions(av, false);
+    if (ed.orig.type === "advanced") acts = opt("advanced", `Action actuelle conservée (${ed.orig.kind}, voir config.json)`, av === "advanced") + acts;
+    const extra = isSl ? "" : multi ? stepsHtml(a) : actFields(a);
+    const needNames = d.kind === "slider" || /^stream:(scene|.*mute)$/.test(av) || multi;
     const detHint = needNames && det.error ? `<p class="hint">⚠️ ${esc(det.error)} : tape les noms à la main.</p>` : "";
     const st = autoState(d);
     const box = $("editor").firstElementChild;
@@ -2453,12 +2797,15 @@
           `<label class="chk"><input type="checkbox" id="edConf"${d.confirm ? " checked" : ""}> Demander un double appui (sécurité)</label>` +
           fld("Bouton allumé selon l'état", `<select id="edState">${opt("auto", st ? "Automatique (" + st + ")" : "Automatique (rien pour cette action)", d.stateMode === "auto")}${opt("none", "Jamais", d.stateMode === "none")}${d.stateMode === "keep" ? opt("keep", "Actuel : " + d.state, true) : ""}</select>`)}
       ${fld(i == null ? "Ajouter à la page" : "Page", `<select id="edPage">${config.pages.map((pg, k) => opt(k, pg.name, k === d.page)).join("")}</select>`)}
-      <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button>`}<span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>`;
+      <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button><button class="sb" id="edDup" title="Copie le bouton enregistré sur la page choisie ci-dessus">📄 Dupliquer</button>`}<span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>`;
 
     box.querySelectorAll("[data-k]").forEach((inp) => inp.addEventListener("input", () => {
       const k = inp.dataset.k;
-      const target = ["label", "icon", "color", "hue"].includes(k) || (k === "source" && isSl) ? d : d.action;
-      target[k === "hcolor" ? "color" : k] = inp.value;
+      const stepEl = inp.closest("[data-step]");
+      const target = stepEl ? d.action.steps[+stepEl.dataset.step] : ["label", "icon", "color", "hue"].includes(k) || (k === "source" && isSl) ? d : d.action;
+      if (k === "sec") target.ms = Math.round((parseFloat(inp.value.replace(",", ".")) || 0) * 1000);
+      else target[k === "hcolor" ? "color" : k] = inp.value;
+      if (k === "file") { const b = (stepEl || box).querySelector("[data-sndplay]"); if (b) b.disabled = !inp.value; }
       if (k === "color") box.querySelectorAll(".sw").forEach((s) => s.classList.remove("sel"));
       const so = box.querySelector('#edState option[value="auto"]');
       if (so) { const s = autoState(d); so.textContent = s ? "Automatique (" + s + ")" : "Automatique (rien pour cette action)"; }
@@ -2483,14 +2830,39 @@
     if (act) act.onchange = () => {
       const v = act.value;
       if (v === "advanced") d.action = ed.orig;
-      else if (v.startsWith("stream:")) d.action = { type: "stream", do: v.slice(7), scene: a.scene || "", source: a.source || d.source || "" };
-      else if (v.startsWith("hue:")) {
-        d.action = { type: "hue", do: v.slice(4), target: a.target || d.hue || "" };
-        if (d.icon === "⭐") d.icon = "💡";
+      else if (v === "multi") {  // l'action actuelle devient la première de la liste
+        d.action = ed.orig.type === "multi" ? ed.orig : { type: "multi", steps: [a.type === "advanced" ? { ...a, keep: 0 } : a] };
+        if (d.icon === "⭐") d.icon = "🧩";
+      } else {
+        d.action = newAct(v, a, d);
+        if (d.icon === "⭐") d.icon = v.startsWith("hue:") ? "💡" : v.startsWith("sound:") ? "🎵" : d.icon;
       }
-      else if (v.startsWith("tw:")) d.action = { type: "twitch", do: v.slice(3) };
-      else d.action = { type: v };
       drawEditor();
+    };
+    const redraw = () => { const y = box.scrollTop; drawEditor(); box.scrollTop = y; };
+    const steps = d.action.steps;
+    if (multi) {
+      box.querySelectorAll("[data-step]").forEach((e) => {
+        const n = +e.dataset.step, q = (k) => e.querySelector(k);
+        q("[data-stepact]").onchange = (ev) => { if (ev.target.value !== "advanced") { steps[n] = newAct(ev.target.value, steps[n], d); redraw(); } };
+        q("[data-up]").onclick = () => { steps.splice(n - 1, 0, steps.splice(n, 1)[0]); redraw(); };
+        q("[data-down]").onclick = () => { steps.splice(n + 1, 0, steps.splice(n, 1)[0]); redraw(); };
+        q("[data-del]").onclick = () => { steps.splice(n, 1); redraw(); };
+      });
+      $("stAdd").onclick = () => { steps.push({ type: "stream", do: "scene", scene: "" }); redraw(); $("stAdd").scrollIntoView({ block: "nearest" }); };
+    }
+    const actOf = (e) => { const x = e.closest("[data-step]"); return x ? steps[+x.dataset.step] : d.action; };
+    box.querySelectorAll("[data-sndplay]").forEach((b) => { b.onclick = () => { const x = actOf(b); if (x.file) listen(x.file, +x.volume || 100); }; });
+    box.querySelectorAll("[data-sndadd]").forEach((b) => { b.onclick = async () => {
+      const x = actOf(b), name = await pickSound();
+      if (!name || !ed) return;
+      x.file = name;
+      if (!d.label && !multi) d.label = name.replace(/\.\w+$/, "").slice(0, 40);
+      redraw();
+    }; });
+    if ($("edDup")) $("edDup").onclick = async () => {
+      if (ed.clean() !== ed.was) return toast("Enregistre d'abord tes modifications, puis duplique le bouton");
+      if (await editOp({ op: "copy", page: ed.p, index: ed.i, toPage: d.page }, `Copié sur « ${config.pages[d.page]?.name} » ✓`)) closeEditor();
     };
     if ($("edConf")) $("edConf").onchange = (e) => { d.confirm = e.target.checked; };
     if ($("edState")) $("edState").onchange = (e) => { d.stateMode = e.target.value; };
@@ -2560,6 +2932,7 @@
       state = {}; $("pcDot").className = "dot off";
     }
     paintState();
+    checkAlerts();
     pollTimer = setTimeout(pollState, document.hidden ? 5000 : 1500);
   }
 

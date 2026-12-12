@@ -27,7 +27,7 @@ Ton téléphone devient une télécommande pour ton PC : lancer des logiciels, p
    Tu peux le relancer à tout moment : **⚙️ → 🧭 Assistant de configuration**, ou clic droit sur l'icône.
 4. Sur le téléphone, choisis *Ajouter à l'écran d'accueil* : la page s'ouvre alors en plein écran, comme une appli.
 
-Sans l'assistant : **⚙️ → Connexion au logiciel de stream** pour l'adresse / le mot de passe, et **📱** pour le QR code.
+Sans l'assistant : **⚙️ → 🔌 Configuration → OBS / Streamlabs** pour l'adresse / le mot de passe, et **📱** pour le QR code.
 
 ### 🔽 L'icône en bas à droite
 
@@ -51,7 +51,25 @@ Depuis un autre appareil que le PC du serveur, il faut retaper le mot de passe p
 | `Lancer.bat` | Lancer le serveur (et aider à installer Python s'il manque) |
 | `app/aide/installer-python.html` | Guide illustré pour installer Python |
 | `app/` | Le programme. **Remplacé en entier** lors d'une mise à jour. |
-| `data/` | **Tes fichiers à toi**, créés au premier lancement : `config.json` (boutons, connexion OBS, code d'accès), `affichage.json` (disposition, apparence), `twitch.json` (connexion à ton compte Twitch), `hue.json` (association avec ton pont Philips Hue), `config.sauvegarde.json`, `journal.log` (messages du serveur). Ne les partage pas. |
+| `data/` | **Tes fichiers à toi**, créés au premier lancement : `config.json` (boutons, connexion OBS, code d'accès), `affichage.json` (disposition, apparence), `twitch.json` (connexion à ton compte Twitch), `hue.json` (association avec ton pont Philips Hue), `config.sauvegarde.json`, `sons/` (sons du soundboard), `sauvegardes/`, `journal.log` (messages du serveur). Ne les partage pas. |
+
+### ⚙️ Le menu Réglages
+
+- **🔌 Configuration** : OBS / Streamlabs, compte Twitch, lampes Hue, alertes, sauvegarde, mise à jour. Un voyant montre
+  l'état de chaque connexion (vert = connecté, rouge = problème, gris = pas utilisé).
+- **🎨 Personnalisation** : apparence, zoom, chat, pages de boutons, colonnes, sons.
+
+Touche une section pour l'ouvrir.
+
+### 💾 Sauvegarder / restaurer ses réglages
+
+Sur le PC : **⚙️ → Configuration → Sauvegarder / restaurer**. Le bouton **Sauvegarder** crée un fichier `mes-reglages-….zip`
+(boutons, pages, apparence, sons) dans `data/sauvegardes/` et ouvre le dossier. **Restaurer un fichier** le remet en place,
+sur ce PC ou sur un autre ; tes réglages actuels sont d'abord sauvegardés.
+
+- **Inclure mes connexions** ajoute le mot de passe OBS et les connexions Twitch et Hue : garde ce fichier pour toi.
+- Sans cette case, il n'y a pas de connexions dedans, mais tes boutons y sont (programmes et commandes compris).
+- Ne restaure que des fichiers de confiance : des boutons peuvent lancer des programmes. Ils sont listés avant de valider.
 
 ### 🔄 Mettre à jour (sans rien reparamétrer)
 
@@ -150,16 +168,31 @@ Les touches F13 à F24 n'existent pas sur ton clavier, donc elles n'entrent jama
 Bouton **✏️** en haut à droite → mode édition :
 - **Déplacer** : glisse un bouton ou un curseur de volume (sur téléphone : appui long, puis glisse).
 - **Modifier** : touche un bouton → nom, icône, couleur, action, double appui, page.
+- **Changer de page** : lâche le bouton sur l'onglet d'une autre page.
+- **Dupliquer** : bouton 📄 dans la fenêtre du bouton (choisis la page avant pour le copier ailleurs).
 - **Ajouter** : tuile « ＋ Ajouter » à la fin de chaque page (bouton ou curseur de volume).
   Les scènes et sources d'OBS sont proposées automatiquement.
-- **Pages** : ajouter / renommer / supprimer dans ⚙️ Personnaliser.
+- **Pages** : ajouter / renommer / supprimer dans ⚙️ → Personnalisation.
 
 Actions disponibles dans l'éditeur : live, enregistrement, replay, scène, couper/rétablir une source, raccourci clavier,
-lien web. **Lancer un programme** et **commande** : uniquement depuis le navigateur du PC du serveur (sécurité).
+lien web, **son**, **plusieurs actions à la suite**. **Lancer un programme** et **commande** : uniquement depuis le navigateur du PC du serveur (sécurité).
 Lampes Philips Hue (pont associé) : voir « 💡 Lampes Philips Hue ».
 Actions Twitch (compte connecté) : marqueur, pub, vider le chat, modes du chat on/off, raid, message, annonce.
-Les actions avancées (multi, minuteurs, requêtes OBS brutes) se font toujours dans config.json ; l'éditeur les conserve
-quand tu changes juste le nom, l'icône ou la couleur.
+Les actions avancées (minuteurs, requêtes OBS brutes) se font toujours dans config.json ; l'éditeur les conserve, y compris
+au milieu d'un bouton à plusieurs actions.
+
+### 🧩 Plusieurs actions avec un seul bouton
+
+Dans l'éditeur, choisis **Plusieurs actions à la suite**, puis **＋ Ajouter une action** (20 maximum). Exemple « Be back » :
+changer de scène, couper le micro, lampes en bleu, message dans le chat. ↑ ↓ changent l'ordre et **⏳ Attendre** ajoute une
+pause (60 s maximum). Si une action échoue, les suivantes ne sont pas lancées et le téléphone affiche laquelle a échoué.
+
+### 🎵 Soundboard
+
+Action **Jouer un son** : ajoute un fichier MP3 ou WAV (20 Mo maximum), même depuis le téléphone, et règle son volume.
+Le son sort **sur le PC du Stream Deck** (Windows). Pour que tes viewers l'entendent, le son de ce PC doit arriver dans ton
+logiciel de stream. Le bouton reste allumé pendant la lecture ; **Arrêter tous les sons** coupe tout. Pour écouter ou
+supprimer des sons : ⚙️ → Personnalisation → Sons du soundboard.
 
 Chaque modification réécrit config.json ; la version précédente est gardée dans **config.sauvegarde.json**
 (elle contient aussi le mot de passe OBS : ne la partage pas).
@@ -170,7 +203,7 @@ La même adresse fonctionne dans un navigateur d'ordinateur. Au-delà de 900 px 
 automatiquement en **mode ordinateur** : des colonnes côte à côte, avec un ou plusieurs panneaux empilés dans chaque
 colonne (ex. Stream en haut, Audio en dessous, et le chat dans une 2e colonne).
 
-Bouton **⚙️ Personnaliser** (en haut à droite) :
+Bouton **⚙️** (en haut à droite) → **🎨 Personnalisation** :
 - **Disposition** : automatique, téléphone (onglets) ou ordinateur (colonnes).
 - **Zoom** de toute la page (50 à 250 %), réglé à part pour le mode téléphone et le mode ordinateur.
   Clavier : `+` / `-`, `0` pour revenir à 100 %.
@@ -191,6 +224,18 @@ Bouton **⚙️ Personnaliser** (en haut à droite) :
 
 Tout est **sauvegardé sur le PC** dans `affichage.json` : en rouvrant la page (même depuis un autre navigateur),
 tu retrouves ta disposition. Seul le choix « Disposition » reste propre à chaque appareil.
+
+### 📱 Chat et boutons ensemble sur le téléphone
+
+**⚙️ → Personnalisation → Chat → Chat et boutons sur le même écran** (ou le bouton « 🎛️ + 💬 » de l'onglet Chat). Glisse la
+petite barre pour régler la taille du chat. Il se place en bas ou en haut, et à côté des boutons en paysage.
+
+### 🔔 Alertes pendant le live
+
+Un bandeau rouge s'affiche et le téléphone vibre (Android) si OBS ou le PC ne répond plus pendant un live ou un
+enregistrement, ou si ton micro est coupé depuis plus de 10 secondes en live. Bip en option. Réglages et test :
+⚙️ → Configuration → Alertes pendant le live. La page doit rester ouverte, et le micro doit être utilisé par un bouton ou
+un curseur.
 
 ### 💬 Chat Twitch
 
@@ -251,7 +296,7 @@ Il faut un **pont Hue** branché sur la même box que le PC du serveur. Tout res
    - **Clignoter 15 s** (alerte) et **arc-en-ciel** ;
    - **Curseur de lampe** : fais glisser pour la luminosité (0 = éteint), touche l'icône pour allumer / éteindre.
 
-Pour changer les lampes en même temps que la scène OBS, utilise une action `multi` dans config.json :
+Pour changer les lampes en même temps que la scène OBS, choisis **Plusieurs actions à la suite** avec ✏️. Dans config.json :
 
 ```json
 { "type": "multi", "steps": [

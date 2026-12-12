@@ -8,6 +8,7 @@ Compatible OBS Studio et Streamlabs Desktop (champ "logiciel" de config.json).
 Puis ouvre sur ton téléphone l'adresse affichée dans la console (même Wi-Fi que le PC).
 """
 import base64
+import copy
 import hashlib
 import json
 import os
@@ -52,6 +53,8 @@ from urllib.parse import parse_qs, urlparse  # noqa: E402
 
 import hue  # noqa: E402
 import maj  # noqa: E402
+import sauvegarde  # noqa: E402
+import sons  # noqa: E402
 import twitch  # noqa: E402
 
 # app/  = le programme (remplaçable par une nouvelle version)
@@ -74,6 +77,7 @@ BACKUP_PATH = os.path.join(DATA_DIR, "config.sauvegarde.json")
 UI_PATH = os.path.join(DATA_DIR, "affichage.json")  # disposition de l'interface web (panneaux, zoom, chat…)
 TWITCH_PATH = os.path.join(DATA_DIR, "twitch.json")  # connexion au compte Twitch (secret : ne jamais partager)
 HUE_PATH = os.path.join(DATA_DIR, "hue.json")  # association avec le pont Philips Hue (clé secrète)
+SOUNDS_DIR = os.path.join(DATA_DIR, "sons")  # sons du soundboard
 EXAMPLE_PATH = os.path.join(APP_DIR, "config.exemple.json")
 WEB_DIR = os.path.join(APP_DIR, "web")
 USER_FILES = ("config.json", "affichage.json", "config.sauvegarde.json", "twitch.json")
@@ -545,6 +549,8 @@ def schedule(action, cfg):
 
 TWITCH = None
 HUE = None
+SOUNDS = sons.Sounds(SOUNDS_DIR)
+RESTORE = {}  # sauvegarde vérifiée, en attente de confirmation
 UPDATER = None
 ONLINE = None  # recherche de nouvelles versions sur GitHub
 RESTART = None  # fonction qui relance le serveur (définie dans main)
@@ -592,6 +598,8 @@ def run_action(action, cfg):
         return twitch_action(action, cfg)
     elif t == "hue":  # lampes Philips Hue (pont associé dans ⚙️)
         HUE.do(action)
+    elif t == "sound":  # son joué par ce PC (data/sons)
+        SOUNDS.do(action)
     elif t == "later":
         schedule(action, cfg)
     elif t == "cancel":
@@ -599,8 +607,11 @@ def run_action(action, cfg):
     elif t == "wait":
         time.sleep(float(action.get("ms", 500)) / 1000)
     elif t == "multi":
-        for step in action.get("steps", []):
-            run_action(step, cfg)
+        for n, step in enumerate(action.get("steps", []), start=1):
+            try:
+                run_action(step, cfg)
+            except Exception as e:  # on s'arrête là : la suite dépend souvent de ce qui a échoué
+                raise ValueError(f"action n° {n} : {e}") from e
     else:
         raise ValueError(f"type d'action inconnu : {t}")
     return None
@@ -700,6 +711,8 @@ def get_state(cfg):
     with TIMERS_LOCK:
         state["timers"] = [{"id": k, "label": v[2], "left": max(0, round(v[1] - time.time()))}
                            for k, v in TIMERS.items()]
+    if SOUNDS.playing:
+        state["sounds"] = list(SOUNDS.playing)
     targets = hue_targets(cfg)
     if targets:
         state["hue"] = HUE.state(targets)
@@ -795,7 +808,7 @@ def describe(cfg):
 WRITE_LOCK = threading.Lock()
 STREAM_DO = ("toggle_stream", "start_stream", "stop_stream", "toggle_record", "start_record", "stop_record",
              "save_replay", "start_replay", "stop_replay", "scene", "toggle_mute", "mute", "unmute")
-STATE_RE = re.compile(r"^(streaming|recording|(scene|muted|unmuted):.{1,100}|hue:(light|group):\d{1,6})$")
+STATE_RE = re.compile(r"^(streaming|recording|(scene|muted|unmuted):.{1,100}|hue:(light|group):\d{1,6}|sound:.{1,80})$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -843,12 +856,53 @@ def _required(value, what, limit=200):
     return v
 
 
-def clean_action(a, local):
+MAX_STEPS = 20
+
+
+def clean_steps(a, local, old):
+    """Bouton à plusieurs actions. Une étape que le navigateur ne peut pas modifier (minuteur, programme vu depuis un
+    téléphone…) revient sous la forme {"type": "advanced", "keep": n} : on reprend l'étape n d'origine telle quelle."""
+    steps = a.get("steps")
+    if not isinstance(steps, list) or not steps:
+        raise ValueError("ajoute au moins une action")
+    if len(steps) > MAX_STEPS:
+        raise ValueError(f"{MAX_STEPS} actions maximum par bouton")
+    if (old or {}).get("type") == "multi":
+        kept = old.get("steps") or []
+    else:
+        kept = [old] if old else []  # le bouton avait une seule action : c'est l'étape 0
+    out = []
+    for n, st in enumerate(steps, start=1):
+        try:
+            if not isinstance(st, dict) or st.get("type") == "multi":
+                raise ValueError("action invalide")
+            if st.get("type") == "advanced":
+                i = st.get("keep")
+                if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(kept):
+                    raise ValueError("action introuvable, rouvre l'éditeur")
+                out.append(copy.deepcopy(kept[i]))
+            elif st.get("type") == "wait":
+                ms = int(float(st.get("ms") or 0))
+                if not 1 <= ms <= 60000:
+                    raise ValueError("la pause doit durer entre 0,001 et 60 secondes")
+                out.append({"type": "wait", "ms": ms})
+            else:
+                out.append(clean_action(st, local))
+        except (ValueError, TypeError, OverflowError) as e:
+            raise ValueError(f"action n° {n} : {e}") from e
+    return {"type": "multi", "steps": out}
+
+
+def clean_action(a, local, old=None):
     """Seules ces actions peuvent être créées depuis le navigateur. Les programmes et commandes
-    uniquement depuis le PC lui-même ; le reste (multi, minuteurs…) se fait dans config.json."""
+    uniquement depuis le PC lui-même ; le reste (minuteurs, requêtes brutes…) se fait dans config.json."""
     if not isinstance(a, dict):
         raise ValueError("action invalide")
     t = a.get("type")
+    if t == "multi":
+        return clean_steps(a, local, old)
+    if t == "sound":
+        return sons.clean(a, SOUNDS_DIR)
     if t == "stream":
         do = a.get("do")
         if do not in STREAM_DO:
@@ -937,7 +991,7 @@ def build_button(old, data, local):
         for k in ("type", "source", "hue"):
             b.pop(k, None)
     if data.get("action") is not None:
-        b["action"] = clean_action(data["action"], local)
+        b["action"] = clean_action(data["action"], local, (old or {}).get("action"))
     elif not b.get("action"):
         raise ValueError("choisis une action pour ce bouton")
     if "confirm" in data:
@@ -988,6 +1042,11 @@ def apply_edit(cfg, req, local):
     elif op == "delete":
         lst = buttons(req.get("page"))
         lst.pop(index(lst, req.get("index")))
+    elif op == "copy":  # copie exacte, y compris les actions avancées ; juste après l'original si c'est la même page
+        src = buttons(req.get("page"))
+        i = index(src, req.get("index"))
+        dst = buttons(req.get("toPage", req.get("page")))
+        dst.insert(i + 1 if dst is src else len(dst), copy.deepcopy(src[i]))
     elif op == "move":
         src = buttons(req.get("page"))
         b = src.pop(index(src, req.get("index")))
@@ -1105,28 +1164,46 @@ def edit_view(b, local):
         v["kind"] = "hue" if b.get("hue") else "slider"
         return v
     v["kind"] = "button"
-    a = b.get("action") or {}
+    v["action"] = action_view(b.get("action") or {}, local)
+    return v
+
+
+def action_view(a, local):
+    """Action telle que l'éditeur la voit ; "advanced" = conservée mais pas modifiable d'ici."""
     t = a.get("type")
     if t == "stream" and a.get("do") in STREAM_DO:
-        v["action"] = {"type": "stream", "do": a.get("do"), "scene": a.get("scene"), "source": a.get("source")}
-    elif t == "hotkey":
+        return {"type": "stream", "do": a.get("do"), "scene": a.get("scene"), "source": a.get("source")}
+    if t == "hotkey":
         keys = a.get("keys")
-        v["action"] = {"type": "hotkey", "keys": "+".join(keys) if isinstance(keys, list) else keys}
-    elif t == "url":
-        v["action"] = {"type": "url", "url": a.get("url")}
-    elif t == "twitch" and a.get("do") in TWITCH_DO:
-        v["action"] = {k: a.get(k) for k in ("type", "do", "message", "user", "length", "description")}
-    elif t == "hue" and a.get("do") in hue.DO:
-        v["action"] = {k: a.get(k) for k in ("type", "do", "target", "scene", "color", "white", "bri")}
-    elif t == "launch" and local:
+        return {"type": "hotkey", "keys": "+".join(keys) if isinstance(keys, list) else keys}
+    if t == "url":
+        return {"type": "url", "url": a.get("url")}
+    if t == "twitch" and a.get("do") in TWITCH_DO:
+        return {k: a.get(k) for k in ("type", "do", "message", "user", "length", "description")}
+    if t == "hue" and a.get("do") in hue.DO:
+        return {k: a.get(k) for k in ("type", "do", "target", "scene", "color", "white", "bri")}
+    if t == "sound":
+        return {"type": "sound", "do": "stop"} if a.get("do") == "stop" else {
+            "type": "sound", "do": "play", "file": a.get("file"), "volume": a.get("volume", 100)}
+    if t == "launch" and local:
         args = a.get("args") or []
-        v["action"] = {"type": "launch", "path": a.get("path"), "cwd": a.get("cwd"),
-                       "args": " ".join(f'"{x}"' if " " in str(x) else str(x) for x in args)}
-    elif t == "cmd" and local:
-        v["action"] = {"type": "cmd", "command": a.get("command")}
-    else:
-        v["action"] = {"type": "advanced", "kind": t or "?"}
-    return v
+        return {"type": "launch", "path": a.get("path"), "cwd": a.get("cwd"),
+                "args": " ".join(f'"{x}"' if " " in str(x) else str(x) for x in args)}
+    if t == "cmd" and local:
+        return {"type": "cmd", "command": a.get("command")}
+    if t == "wait":
+        return {"type": "wait", "ms": a.get("ms", 500)}
+    if t == "multi" and all(isinstance(x, dict) for x in a.get("steps") or []):
+        steps = []
+        for i, st in enumerate(a.get("steps") or []):
+            x = action_view(st, local) if st.get("type") != "multi" else {"type": "advanced", "kind": "multi"}
+            if x["type"] == "advanced":
+                x["keep"] = i
+                if st.get("type") == "later":
+                    x["info"] = f"{st.get('label') or 'minuteur'}, après {round(float(st.get('ms') or 0) / 1000)} s"
+            steps.append(x)
+        return {"type": "multi", "steps": steps}
+    return {"type": "advanced", "kind": t or "?"}
 
 
 HOST_RE = re.compile(r"^[A-Za-z0-9.\-:\[\]]{1,253}$")
@@ -1262,6 +1339,7 @@ class Handler(BaseHTTPRequestHandler):
                 info = edit_info(cfg, self._is_same_pc())
                 info["detected"] = describe(cfg)
                 info["hue"] = HUE.inventory()
+                info["sounds"] = SOUNDS.list()
                 return self._json(info)
             if path == "/api/state":
                 return self._json(get_state(cfg))
@@ -1276,6 +1354,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(connection_view(cfg, self._is_same_pc()))
             if path == "/api/twitch":  # état du compte Twitch (jamais le jeton)
                 return self._json(TWITCH.status())
+            if path == "/api/sound":  # écouter un son dans le navigateur (éditeur)
+                try:
+                    with open(SOUNDS.path(parse_qs(urlparse(self.path).query).get("name", [""])[0]), "rb") as f:
+                        body = f.read()
+                except (ValueError, OSError):
+                    return self._json({"error": "son introuvable"}, 404)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                return self._send(body)
+            if path == "/api/sounds":
+                return self._json({"sounds": SOUNDS.list()})
+            if path == "/api/backup":
+                if not self._is_local():
+                    return self._json({"local": False, "files": []})
+                return self._json({"local": True, "files": sauvegarde.listing(DATA_DIR)})
             if path == "/api/hue":  # lampes, pièces et scènes Hue (jamais la clé du pont)
                 return self._json(HUE.inventory())
             return self._json({"error": "introuvable"}, 404)
@@ -1323,6 +1419,76 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": str(e)}, 400)
         except OSError as e:
             return self._json({"ok": False, "error": f"impossible d'écrire : {e}"}, 500)
+        return self._json({"error": "introuvable"}, 404)
+
+    def _raw(self, limit):
+        length = int(self.headers.get("Content-Length", 0))
+        if not 0 < length <= limit:
+            raise ValueError("fichier vide ou trop gros")
+        return self.rfile.read(length)
+
+    def _sound(self, op):
+        """Sons du soundboard : ajouter (depuis n'importe quel appareil connecté) et supprimer. Pour en jouer un : un bouton."""
+        try:
+            if op == "upload":
+                name = parse_qs(urlparse(self.path).query).get("name", [""])[0]
+                name = SOUNDS.add(name, self._raw(sons.MAX_FILE))
+                self.log_message("son ajouté : %s", name)
+                return self._json({"ok": True, "name": name, "sounds": SOUNDS.list()})
+            if op == "delete":
+                SOUNDS.delete(self._body(1000).get("name"))
+                return self._json({"ok": True, "sounds": SOUNDS.list()})
+        except ValueError as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        except OSError as e:
+            return self._json({"ok": False, "error": f"fichier inaccessible : {e}"}, 500)
+        return self._json({"error": "introuvable"}, 404)
+
+    def _backup(self, op):
+        """Sauvegarde / restauration des réglages. Une sauvegarde peut contenir des programmes à lancer et des mots de
+        passe : uniquement depuis le navigateur de ce PC."""
+        global TWITCH, HUE
+        if not self._is_local():
+            return self._json({"ok": False, "error": "uniquement depuis le navigateur du PC"}, 403)
+        try:
+            if op == "create":
+                path = sauvegarde.create(DATA_DIR, bool(self._body(1000).get("secrets")))
+                self.log_message("réglages sauvegardés : %s", os.path.basename(path))
+                if IS_WIN:
+                    subprocess.Popen(f'explorer /select,"{path}"')
+                return self._json({"ok": True, "name": os.path.basename(path), "files": sauvegarde.listing(DATA_DIR)})
+            if op in ("check", "open"):
+                if op == "open":  # une sauvegarde de la liste
+                    name = str(self._body(1000).get("name") or "")
+                    if not sauvegarde.FILE_RE.match(name):
+                        raise ValueError("sauvegarde introuvable")
+                    with open(os.path.join(sauvegarde.folder(DATA_DIR), name), "rb") as f:
+                        data = f.read()
+                else:
+                    data = self._raw(sauvegarde.MAX_ZIP)
+                content, info = sauvegarde.read(data)
+                info["id"] = secrets.token_hex(8)
+                RESTORE.clear()
+                RESTORE[info["id"]] = content
+                return self._json({"ok": True, **info})
+            if op == "apply":
+                content = RESTORE.pop(str(self._body(1000).get("id")), None)
+                if not content:
+                    raise ValueError("choisis d'abord la sauvegarde")
+                if SOUNDS.playing:  # un son en cours verrouille son fichier
+                    SOUNDS.do({"do": "stop"})
+                with WRITE_LOCK:
+                    sauvegarde.restore(DATA_DIR, content, _atomic_write)
+                if "twitch.json" in content[0]:
+                    TWITCH = new_twitch()
+                if "hue.json" in content[0]:
+                    HUE = hue.Hue(HUE_PATH, lan_ip)
+                self.log_message("réglages restaurés")
+                return self._json({"ok": True, "config": public_config(CONFIG.get())})
+        except (ValueError, TypeError, KeyError) as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        except OSError as e:
+            return self._json({"ok": False, "error": f"fichier inaccessible : {e}"}, 500)
         return self._json({"error": "introuvable"}, 404)
 
     def _update(self, op):
@@ -1394,7 +1560,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = CONFIG.get()
         path = urlparse(self.path).path
         if path not in ("/api/press", "/api/volume", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
-                        "/api/shortcut") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/update/")):
+                        "/api/shortcut") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/update/", "/api/sound/", "/api/backup/")):
             return self._json({"error": "introuvable"}, 404)
         if not self._authorized(cfg):
             return self._json({"error": "code d'accès invalide"}, 401)
@@ -1410,6 +1576,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True})
         if path.startswith("/api/twitch/"):
             return self._twitch(path[len("/api/twitch/"):])
+        if path.startswith("/api/sound/"):
+            return self._sound(path[len("/api/sound/"):])
+        if path.startswith("/api/backup/"):
+            return self._backup(path[len("/api/backup/"):])
         if path.startswith("/api/update/"):
             return self._update(path[len("/api/update/"):])
         if path.startswith("/api/hue/"):
@@ -1573,6 +1743,10 @@ class Server(ThreadingHTTPServer):
         super().server_bind()
 
 
+def new_twitch():
+    return twitch.Twitch(TWITCH_PATH, lambda: CONFIG.get().get("twitch_client_id", ""))
+
+
 def relaunch(httpd, use_tray):
     """Après une mise à jour : libère le port, relance le serveur avec les mêmes options puis s'arrête."""
     httpd.shutdown()
@@ -1609,7 +1783,7 @@ def main():
     print("=" * 60)
     prepare_data()
     CONFIG = Config(CONFIG_PATH)
-    TWITCH = twitch.Twitch(TWITCH_PATH, lambda: CONFIG.get().get("twitch_client_id", ""))
+    TWITCH = new_twitch()
     HUE = hue.Hue(HUE_PATH, lan_ip)
     UPDATER = maj.Updater(DATA_DIR)
     ONLINE = maj.Online(VERSION, lambda: CONFIG.get().get("maj_auto", True) is not False)

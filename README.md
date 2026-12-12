@@ -6,6 +6,9 @@ Transforme ton téléphone en Stream Deck : une page web servie par ton PC sur t
 - Live, enregistrement, scènes, clips, micro et curseurs de volume
 - Chat Twitch (émotes 7TV / BTTV / FFZ), écriture et modération
 - Lampes Philips Hue, raccourcis clavier, lancement de logiciels
+- Boutons à plusieurs actions, soundboard (MP3 / WAV), alertes pendant le live
+- Chat et boutons sur le même écran du téléphone
+- Sauvegarde et restauration des réglages
 - Boutons, thèmes et disposition modifiables depuis la page
 - Windows, Python 3.8+ (bibliothèque standard uniquement)
 
