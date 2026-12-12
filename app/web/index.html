@@ -1,0 +1,2600 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0e0f13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stream Deck">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Stream Deck</title>
+<style>
+  :root {
+    /* Couleurs de base (modifiables dans ⚙️ › Apparence) */
+    --bg: #0e0f13; --panel: #171920; --text: #eceef3; --accent: #0090ff; --btn: #3a3f4b;
+    --ok: #30a46c; --err: #e5484d; --live: #e5484d; --twitch: #9147ff;
+    /* Couleurs dérivées automatiquement des couleurs de base */
+    --panel2: color-mix(in srgb, var(--panel) 96%, var(--text));
+    --line: color-mix(in srgb, var(--panel) 92%, var(--text));
+    --line2: color-mix(in srgb, var(--panel) 82%, var(--text));
+    --sel: color-mix(in srgb, var(--panel) 91%, var(--text));
+    --track: color-mix(in srgb, var(--bg) 86%, var(--text));
+    --muted: color-mix(in srgb, var(--text) 56%, var(--bg));
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --br: 18px; --gap: 10px; --ics: 1; --lbs: 1; --bgimg: none;
+    --z: 1; --bs: 110px; --cf: 14px;
+  }
+  @supports not (color: color-mix(in srgb, red 50%, blue)) {
+    :root { --panel2: #1d2029; --line: #262933; --line2: #3a3f4b; --sel: #262a35; --track: #2c303b; --muted: #8a8f9c; }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 15px/1.3 var(--font); user-select: none; -webkit-user-select: none; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); overflow: hidden;
+    background-image: var(--bgimg); background-size: cover; background-position: center; background-repeat: no-repeat; }
+  /* Tout l'affichage est dans #app : le zoom s'applique à la page entière */
+  #app { zoom: var(--z); height: 100%; display: flex; flex-direction: column; min-height: 0; }
+
+  header { display: flex; align-items: center; gap: 8px; padding: 10px 14px 8px; flex: none; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: .2px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted);
+    background: var(--panel); border: 1px solid var(--line); padding: 4px 9px; border-radius: 99px; white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
+  .dot.on { background: var(--ok); } .dot.off { background: var(--err); }
+  .pill.live { color: #fff; background: var(--live); border-color: var(--live); font-weight: 650; }
+  .pill.live .dot { background: #fff; animation: blink 1s infinite; }
+  .pill.rec { color: #fff; background: #f76b15; border-color: #f76b15; font-weight: 650; }
+  .pill.viewers { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .pill.live { font-variant-numeric: tabular-nums; }
+  .pill.timer { color: #fff; background: #8e4ec6; border-color: #8e4ec6; font-weight: 650; font-variant-numeric: tabular-nums; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .hidden { display: none !important; }
+  .hbtn { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 16px; padding: 0; }
+  .hbtn:hover { background: var(--panel2); }
+  .hbtn svg { width: 18px; height: 18px; }
+
+  main { flex: 1; min-height: 0; overflow: auto; padding: 6px 12px 12px; }
+
+  /* ---- Grille de boutons ---- */
+  .grid { display: grid; gap: var(--gap); grid-template-columns: repeat(var(--cols, 4), 1fr); }
+  .grid.auto { grid-template-columns: repeat(auto-fill, minmax(var(--bs), 1fr)); }
+  .btn { position: relative; aspect-ratio: 1; border: 0; border-radius: var(--br); color: #fff; cursor: pointer; container-type: inline-size;
+    background: var(--c, var(--btn)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    padding: 6px; font: inherit; overflow: hidden; transition: transform .08s, filter .15s, box-shadow .2s;
+    box-shadow: inset 0 -3px 0 rgba(0,0,0,.25), 0 1px 0 rgba(255,255,255,.04); }
+  .btn::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.12), transparent 55%); pointer-events: none; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active, .btn.pressed { transform: scale(.94); filter: brightness(1.2); }
+  .btn .ic { font-size: clamp(14px, calc(36cqi * var(--ics)), 120px); line-height: 1; }
+  .btn .lb { font-size: clamp(9px, calc(13cqi * var(--lbs)), 34px); font-weight: 600; text-align: center; line-height: 1.15;
+    max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .btn.dim { filter: saturate(.25) brightness(.6); }
+  .btn.active { box-shadow: 0 0 0 3px var(--text), 0 0 22px var(--c, var(--btn)); }
+  .btn.ok::after, .btn.err::after { position: absolute; top: 6px; right: 8px; font-size: 14px; font-weight: 800; }
+  .btn.ok::after { content: "✓"; } .btn.err::after { content: "!"; color: #fff; background: var(--err); border-radius: 50%; width: 18px; height: 18px; display: grid; place-items: center; font-size: 12px; }
+  .btn.err { animation: shake .35s; }
+  .btn.confirm { animation: pulse .6s infinite alternate; }
+  .btn.confirm .lb::after { content: " ?"; }
+  @keyframes shake { 25% { translate: -4px 0; } 75% { translate: 4px 0; } }
+  @keyframes pulse { to { filter: brightness(1.45); } }
+  .btn.empty { background: transparent; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
+  .btn.empty::before { display: none; }
+
+  /* ---- Apparence des boutons (⚙️ › Apparence) ---- */
+  body.noic .btn:not(.add) .ic { display: none; }
+  body.noic .btn .lb { font-size: clamp(11px, calc(19cqi * var(--lbs)), 44px); -webkit-line-clamp: 3; }
+  body.nolbl .btn:not(.add) .lb { display: none; }
+  body.nolbl .btn .ic { font-size: clamp(18px, calc(48cqi * var(--ics)), 140px); }
+  body.upper .btn .lb, body.upper .sl-lb { text-transform: uppercase; letter-spacing: .4px; }
+  body.bst-flat .btn { box-shadow: none; }
+  body.bst-flat .btn::before, body.bst-outline .btn::before, body.bst-neon .btn::before { display: none; }
+  body.bst-grad .btn:not(.add):not(.empty) { background: linear-gradient(145deg, color-mix(in srgb, var(--c, var(--btn)) 85%, #fff), color-mix(in srgb, var(--c, var(--btn)) 55%, #000)); }
+  body.bst-outline .btn:not(.add):not(.empty) { background: color-mix(in srgb, var(--c, var(--btn)) 16%, var(--panel)); color: var(--text);
+    box-shadow: inset 0 0 0 2px var(--c, var(--btn)); }
+  body.bst-outline .btn .lb { text-shadow: none; }
+  body.bst-neon .btn:not(.add):not(.empty) { background: color-mix(in srgb, var(--c, var(--btn)) 18%, var(--bg));
+    box-shadow: inset 0 0 0 2px var(--c, var(--btn)), 0 0 16px color-mix(in srgb, var(--c, var(--btn)) 55%, transparent); }
+  body.bst-neon .btn .lb { text-shadow: 0 0 8px var(--c, var(--btn)); }
+  body.bst-outline .btn.active:not(.add):not(.empty), body.bst-neon .btn.active:not(.add):not(.empty) { box-shadow: inset 0 0 0 2px var(--c, var(--btn)), 0 0 0 3px var(--text), 0 0 22px var(--c, var(--btn)); }
+  body.glass .panel, body.glass .sl, body.glass header .pill:not(.live):not(.rec):not(.timer), body.glass nav button, body.glass .hbtn {
+    background-color: color-mix(in srgb, var(--panel) 62%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  body.glass .panel .sl { background-color: color-mix(in srgb, var(--panel2) 60%, transparent); }
+
+  /* ---- Curseurs de volume (une ligne entière) ---- */
+  .sl { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 10px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--br); }
+  .panel .sl { background: var(--panel2); }
+  .sl .sl-ic { width: 54px; height: 54px; flex: none; border: 0; border-radius: calc(var(--br) * .78); background: var(--c, var(--btn));
+    font-size: 26px; display: grid; place-items: center; cursor: pointer; position: relative; transition: transform .08s, filter .15s; }
+  .sl .sl-ic:active { transform: scale(.92); }
+  .sl.muted .sl-ic { filter: saturate(.2) brightness(.55); }
+  .sl.muted .sl-ic::after { content: ""; position: absolute; left: 10px; right: 10px; top: 50%; height: 3px; background: var(--err); rotate: -40deg; border-radius: 2px; }
+  .sl-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .sl-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .sl-lb { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sl-val { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sl.muted .sl-val { color: var(--err); }
+  .sl input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 34px; background: transparent; margin: 0; touch-action: none; }
+  .sl input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 99px;
+    background: linear-gradient(90deg, var(--c) var(--p, 0%), var(--track) var(--p, 0%)); }
+  .sl input[type=range]::-moz-range-track { height: 10px; border-radius: 99px; background: var(--track); }
+  .sl input[type=range]::-moz-range-progress { height: 10px; border-radius: 99px; background: var(--c); }
+  .sl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -9px; border-radius: 50%;
+    background: #fff; border: 0; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+  .sl input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+  .sl.muted input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(90deg, #555 var(--p, 0%), var(--track) var(--p, 0%)); }
+  .sl.muted input[type=range]::-moz-range-progress { background: #555; }
+  #setBtn { position: relative; }
+  #setBtn.new::after { content: ""; position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%; background: var(--ok); border: 2px solid var(--bg); }
+  .notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow-y: auto; margin-top: 6px; }
+  .sl.off .sl-ic { filter: saturate(.2) brightness(.55); }
+  .sl.err { animation: shake .35s; }
+
+  /* ---- Onglets du mode téléphone ---- */
+  nav { display: flex; gap: 6px; padding: 8px 12px 12px; overflow-x: auto; flex: none; }
+  nav button { flex: 1; min-width: 62px; border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+    padding: 11px 6px; border-radius: 12px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  nav button.sel { color: var(--text); background: var(--sel); border-color: var(--line2); }
+  @media (orientation: landscape) and (max-height: 500px) {
+    header { padding: 6px 14px 2px; } nav { padding: 4px 12px 6px; } nav button { padding: 7px; }
+    body.phone .grid:not(.auto) { grid-template-columns: repeat(calc(var(--cols, 4) * 2), 1fr); }
+  }
+
+  /* ---- Mode ordinateur : colonnes côte à côte, panneaux empilés dans chaque colonne ---- */
+  body.desk main { display: flex; flex-wrap: wrap; gap: 12px; align-content: stretch; align-items: stretch; padding: 2px 14px 14px; }
+  .col { flex: var(--w, 1) 1 calc(var(--w, 1) * 220px); min-width: min(100%, 240px); display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .panel { flex: 0 1 auto; min-height: 120px; display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--line); border-radius: calc(var(--br) * .9); overflow: hidden; }
+  .panel.fill { flex: var(--h, 1) 1 0; }
+  .panel.chatp { min-height: 300px; }
+  .ph { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 14px; border-bottom: 1px solid var(--line); min-height: 46px; flex: none; }
+  .ph .pt { font-weight: 650; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ptabs { display: flex; gap: 4px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+  .ptabs button { border: 1px solid var(--line); background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 99px;
+    font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .ptabs button:hover { color: var(--text); }
+  .ptabs button.sel { color: var(--text); background: var(--sel); border-color: var(--line2); }
+  .pb { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+  .pb.chatb { padding: 0; position: relative; min-height: 250px; }
+
+  /* ---- Mode édition ---- */
+  #editBar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 12px 8px; padding: 8px 10px 8px 14px; border-radius: 12px;
+    background: rgba(0,144,255,.14); border: 1px solid rgba(0,144,255,.45); font-size: 13px; flex: none; }
+  #editBar span { flex: 1; min-width: 180px; }
+  #editBtn.on { background: var(--accent); border-color: var(--accent); }
+  body.editing .grid > [data-i] { outline: 2px dashed rgba(255,255,255,.35); outline-offset: -2px; cursor: grab; }
+  body.editing .grid > .btn[data-i]::after { content: "✎"; position: absolute; top: 5px; right: 8px; font-size: 13px; opacity: .85; }
+  body.editing .sl input, body.editing .sl .sl-ic { pointer-events: none; }
+  body.editing .btn:active { transform: none; }
+  .grid > .dragging { opacity: .55; pointer-events: none; outline-color: var(--text) !important; transform: scale(1.04); z-index: 2; }
+  body.dragmode, body.dragmode * { cursor: grabbing !important; }
+  .btn.add { background: transparent; box-shadow: inset 0 0 0 2px var(--line); color: var(--muted); }
+  .btn.add::before { display: none; }
+  .btn.add:hover { color: var(--text); box-shadow: inset 0 0 0 2px var(--line2); }
+
+  /* ---- Fenêtre QR code / infos ---- */
+  #info { position: fixed; inset: 0; z-index: 26; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .infobox { width: min(440px, 100%); }
+  #qr { background: #fff; padding: 14px; border-radius: 14px; width: max-content; margin: 10px auto 14px; }
+  #qr img, #qr canvas { display: block; }
+  .kv { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
+  .kv span { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+  .kv code { padding: 8px 10px; background: var(--bg); border-radius: 9px; font-size: 14px; word-break: break-all; color: var(--text); user-select: all; -webkit-user-select: all; }
+  .det { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #12261b; color: #bfe8cf; font-size: 13px; line-height: 1.5; }
+  .det.err { background: #2a1416; color: #ffd7d8; }
+  @media (max-width: 480px) {
+    header { gap: 5px; padding-left: 10px; padding-right: 10px; }
+    .hbtn { width: 30px; height: 30px; font-size: 14px; }
+    .hbtn svg { width: 16px; height: 16px; }
+    .pill { padding: 4px 7px; gap: 5px; }
+  }
+
+  /* ---- Assistant de configuration (premier lancement) ---- */
+  #setup { position: fixed; inset: 0; z-index: 27; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .setbox { width: min(640px, 100%); }
+  .sudots { display: flex; gap: 6px; margin: 2px 0 14px; }
+  .sudots i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+  .sudots i.on { background: var(--accent); }
+  .setbox h2 { margin: 0 0 6px; font-size: 20px; }
+  .setbox p { line-height: 1.45; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 14px; }
+  .cards button { padding: 12px 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--text);
+    font: inherit; font-weight: 650; cursor: pointer; text-align: left; }
+  .cards button.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+  .cards small { display: block; color: var(--muted); font-weight: 400; margin-top: 4px; font-size: 12.5px; }
+  .tuto { padding-left: 22px; margin: 8px 0; } .tuto li { margin: 8px 0; line-height: 1.45; }
+  .tuto b { color: var(--text); }
+  .mock { font: 12.5px/1.35 system-ui, "Segoe UI", sans-serif; color: #e4e6eb; background: #272a33; border: 1px solid #3c404d;
+    border-radius: 8px; margin: 10px 0; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+  .mock-title { background: #1d1f26; padding: 6px 10px; font-weight: 600; color: #cfd2da; display: flex; justify-content: space-between; }
+  .mock-body { padding: 4px 12px 8px; }
+  .mock-foot { display: flex; justify-content: flex-end; gap: 6px; padding: 8px 12px; border-top: 1px solid #3c404d; }
+  .mock fieldset { border: 1px solid #3c404d; border-radius: 6px; margin: 8px 0; padding: 4px 10px 8px; }
+  .mock legend { color: #a9adbb; padding: 0 4px; }
+  .mock label, .mock .mrow { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; width: fit-content; }
+  .mock .cb { width: 13px; height: 13px; border: 1px solid #8a8f9c; border-radius: 3px; background: #1b1d23; display: inline-grid; place-items: center; font-size: 10px; }
+  .mock .cb.on { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+  .mock .cb.on::after { content: "✓"; }
+  .mock .inp { background: #1b1d23; border: 1px solid #454a57; padding: 2px 8px; border-radius: 3px; min-width: 90px; }
+  .mock .mbtn { border: 1px solid #555a66; background: #3a3e4a; padding: 3px 9px; border-radius: 4px; }
+  .mock .hl { outline: 2px solid #ffc53d; outline-offset: 3px; border-radius: 4px; animation: hlp 1s infinite alternate; }
+  .mock .tag { background: #ffc53d; color: #000; border-radius: 99px; padding: 0 6px; font-size: 11px; font-weight: 700; }
+  .mock-bar { display: flex; gap: 12px; padding: 5px 10px; background: #1d1f26; color: #cfd2da; }
+  .mock-bar .hl { padding: 0 4px; }
+  .mock-menu { margin: 0 0 8px 150px; width: 270px; background: #2f323c; border: 1px solid #454a57; border-radius: 4px; padding: 4px 0; }
+  .mock-menu div { padding: 4px 12px; color: #9a9fab; }
+  .mock-menu div.hl { color: #fff; background: #3b82f6; outline-offset: 1px; }
+  @keyframes hlp { to { outline-color: rgba(255,197,61,.35); } }
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 2px 10px; max-height: 210px; overflow-y: auto;
+    padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+  .checks .chk { margin: 4px 0; font-size: 14px; }
+  .setbox .det ul { margin: 6px 0 0; padding-left: 18px; }
+  @media (max-width: 560px) { .cards { grid-template-columns: 1fr; } .mock-menu { margin-left: 30px; } }
+
+  /* ---- Fenêtre de modification d'un bouton ---- */
+  #editor { position: fixed; inset: 0; z-index: 25; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .edbox { width: min(480px, 100%); max-height: 100%; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+    padding: 16px 18px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  .edhead { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .edhead h2 { margin: 0; font-size: 18px; flex: 1; }
+  .edprev { width: 74px; flex: none; }
+  .edprev .sl { padding: 6px; } .edprev .sl .sl-ic { width: 60px; height: 60px; }
+  .seg { display: flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 12px; border: 1px solid var(--line); }
+  .seg button { flex: 1; border: 0; background: transparent; color: var(--muted); padding: 8px; border-radius: 9px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .seg button.sel { background: var(--sel); color: var(--text); }
+  .fld { display: flex; flex-direction: column; gap: 5px; margin: 12px 0; }
+  .fld > span { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .fld input:not([type=checkbox]):not([type=color]), .fld select { font: inherit; font-size: 15px; padding: 9px 11px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); width: 100%; user-select: text; -webkit-user-select: text; }
+  .fld .two { display: flex; gap: 8px; align-items: flex-start; }
+  .picks { display: flex; flex-wrap: wrap; gap: 4px; }
+  .picks button { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); font-size: 18px; cursor: pointer; padding: 0; }
+  .picks button.sw { border: 2px solid transparent; }
+  .picks button.sw.sel { border-color: var(--text); }
+  .picks input[type=color] { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); padding: 2px; cursor: pointer; }
+  .edfoot { display: flex; gap: 8px; margin-top: 18px; }
+  .edfoot .grow { flex: 1; }
+  .sb.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .sb.danger.armed { background: var(--err); color: #fff; border-color: var(--err); }
+  .colbox { border: 1px solid var(--line); border-radius: 14px; padding: 10px; margin: 10px 0; }
+  .colbox > .pl-top b { font-size: 15px; }
+  .pgrow { display: flex; gap: 6px; margin: 6px 0; }
+  .pgrow .txt { flex: 1; min-width: 0; }
+
+  /* ---- Chat Twitch ---- */
+  .chatv { height: 100%; display: flex; flex-direction: column; gap: 8px; }
+  .chatbar { display: flex; align-items: center; gap: 8px; flex: none; }
+  .chatbar .chan { flex: 1; }
+  .chat-area { position: relative; flex: 1; min-height: 0; }
+  .chatv .chat-area { background: var(--panel); border: 1px solid var(--line); border-radius: calc(var(--br) * .9); overflow: hidden; }
+  .chatb > .chat-area { position: absolute; inset: 0; }
+  .chan { font: inherit; font-size: 13px; width: 100%; max-width: 220px; min-width: 90px; padding: 7px 10px; border-radius: 9px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--text); user-select: text; -webkit-user-select: text; }
+  .chatv .chan { max-width: none; font-size: 15px; padding: 9px 12px; }
+  .chan:focus { outline: 2px solid var(--twitch); outline-offset: -1px; }
+  .tw { color: var(--twitch); font-size: 17px; flex: none; }
+  .chat { position: absolute; inset: 0; display: flex; flex-direction: column; font-size: var(--cf); }
+  .chat-box { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .chat-send { flex: none; border-top: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .chat-row { display: flex; gap: 6px; align-items: center; }
+  .chat-in { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); user-select: text; -webkit-user-select: text; }
+  .chat-in:focus { outline: 2px solid var(--twitch); outline-offset: -1px; }
+  .chat-send .send { background: var(--twitch); border-color: var(--twitch); color: #fff; }
+  .chat-login { font: inherit; font-size: 13px; padding: 8px; border-radius: 10px; border: 1px dashed var(--line2); background: transparent;
+    color: var(--muted); cursor: pointer; }
+  .chat-login:hover { color: var(--text); border-color: var(--twitch); }
+  .chat-reply { font-size: 12px; color: var(--muted); padding: 0 4px; }
+  body:not(.twlog) .chat-log .msg[data-u] { cursor: auto; }
+  .chat-log .msg[data-u] { cursor: pointer; border-radius: 6px; }
+  .chat-log .msg[data-u]:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+  .pop { position: fixed; z-index: 35; min-width: 220px; max-width: 290px; max-height: 80vh; overflow-y: auto; background: var(--panel);
+    border: 1px solid var(--line2); border-radius: 12px; padding: 5px; box-shadow: 0 12px 36px rgba(0,0,0,.5); display: flex; flex-direction: column; }
+  .pop button { font: inherit; font-size: 14px; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); cursor: pointer; }
+  .pop button:hover { background: var(--sel); }
+  .pop button.danger { color: #ff8a8d; }
+  .pop button.on::after { content: "ACTIF"; float: right; font-size: 10px; font-weight: 700; color: #fff; background: var(--ok); padding: 2px 6px; border-radius: 99px; margin-top: 2px; }
+  .pop-head { font-size: 12px; font-weight: 700; color: var(--muted); padding: 6px 10px 4px; text-transform: uppercase; letter-spacing: .5px; overflow: hidden; text-overflow: ellipsis; }
+  .pop-sep { height: 1px; background: var(--line); margin: 4px 6px; }
+  .twcode { font: 700 30px/1 ui-monospace, Consolas, monospace; letter-spacing: 5px; text-align: center; padding: 14px; margin: 8px 0;
+    border-radius: 12px; background: var(--bg); border: 2px dashed var(--twitch); color: var(--text); user-select: all; -webkit-user-select: all; }
+  .steps { padding-left: 20px; } .steps li { margin: 4px 0; }
+  a.sb { text-decoration: none; display: inline-block; }
+  .chat-log { flex: 1; overflow-y: auto; padding: 8px 12px 12px; user-select: text; -webkit-user-select: text; overscroll-behavior: contain; }
+  .msg { padding: 3px 0; line-height: 1.45; overflow-wrap: anywhere; }
+  .msg .tm { color: var(--muted); font-size: .8em; margin-right: 6px; font-variant-numeric: tabular-nums; }
+  .msg .bd { margin-right: 3px; font-size: .9em; }
+  .msg .nm { font-weight: 700; }
+  .msg img.em { height: 1.8em; vertical-align: middle; margin: -.35em 1px; }
+  .msg.me .tx { font-style: italic; }
+  .msg .mn { font-weight: 700; border-radius: 4px; padding: 0 3px; background: color-mix(in srgb, var(--text) 9%, transparent); }
+  .msg .mn.me { background: color-mix(in srgb, var(--twitch) 40%, transparent); color: #fff; }
+  .msg.mention { background: rgba(255,77,94,.15); box-shadow: inset 3px 0 #ff4d5e; border-radius: 6px; padding: 3px 6px 3px 9px; margin: 2px -6px; }
+  .msg a.lk { color: #bf94ff; text-decoration: underline; word-break: break-all; }
+  .chat-ac { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chat-ac button { font: inherit; font-size: 13px; font-weight: 650; padding: 5px 9px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); cursor: pointer; }
+  .chat-ac button.on { border-color: var(--twitch); background: color-mix(in srgb, var(--twitch) 28%, var(--panel)); }
+  .emopick { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: flex; flex-direction: column; height: min(280px, 45vh); }
+  .emopick .et { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); align-items: center; flex: none; }
+  .emopick .et .x { margin-left: auto; }
+  .emopick .et button { font: inherit; font-size: 12px; padding: 5px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent;
+    color: var(--muted); cursor: pointer; white-space: nowrap; }
+  .emopick .et button.on { color: var(--text); border-color: var(--line2); background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .emopick .et input { order: 9; flex: 1 1 100%; font: inherit; font-size: 12px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line);
+    background: transparent; color: var(--text); }
+  .emopick .eg { overflow-y: auto; padding: 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 2px; overscroll-behavior: contain; }
+  .emopick .eg button { height: 38px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; font-size: 22px; padding: 3px;
+    display: flex; align-items: center; justify-content: center; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+  .emopick .eg button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+  .emopick .eg img { max-width: 100%; max-height: 30px; }
+  .emopick .eh { grid-column: 1 / -1; font-size: 11px; color: var(--muted); padding: 6px 2px 2px; text-transform: uppercase; letter-spacing: .04em; }
+  .emopick .ee { grid-column: 1 / -1; color: var(--muted); font-size: 12px; padding: 10px; text-align: center; }
+  .msg.hl { background: rgba(145,71,255,.16); border-radius: 6px; padding: 3px 6px; margin: 2px -6px; }
+  .msg.sys { color: var(--muted); font-style: italic; font-size: .88em; }
+  .msg.notice { background: rgba(145,71,255,.16); border-left: 3px solid var(--twitch); padding: 6px 9px; margin: 5px 0; border-radius: 6px; }
+  .msg.notice .sm { font-weight: 650; display: block; }
+  .chat-more { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; border: 0; border-radius: 99px; padding: 8px 14px;
+    background: var(--twitch); color: #fff; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+  .chat-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 24px; text-align: center; color: var(--muted); }
+  .chat-empty b { color: var(--text); font-size: 16px; }
+
+  /* ---- Messages ---- */
+  #toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); translate: -50% 0; max-width: 90vw; z-index: 30;
+    background: #2a1416; border: 1px solid var(--err); color: #ffd7d8; padding: 10px 14px; border-radius: 12px;
+    font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.info { background: var(--panel2); border-color: var(--line2); color: var(--text); }
+  #toast.show { opacity: 1; }
+
+  #login { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
+  #login h2 { margin: 0; font-size: 20px; }
+  #login p { margin: 0; color: var(--muted); max-width: 320px; }
+  #login input { font: inherit; font-size: 20px; letter-spacing: 3px; text-align: center; width: 220px; padding: 12px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+  #login button { font: inherit; font-weight: 650; padding: 12px 28px; border-radius: 12px; border: 0; background: var(--accent); color: #fff; }
+
+  /* ---- Panneau « Personnaliser » ---- */
+  #settings { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.45); display: flex; justify-content: flex-end; }
+  body.desk #settings { background: rgba(0,0,0,.2); }
+  .sheet { width: min(430px, 100%); height: 100%; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line);
+    padding: 14px 18px calc(28px + env(safe-area-inset-bottom)); box-shadow: -10px 0 30px rgba(0,0,0,.4); }
+  .sheet-top { display: flex; align-items: center; gap: 10px; position: sticky; top: -14px; background: var(--panel); padding: 6px 0 10px; margin-top: -6px; z-index: 1; }
+  .sheet-top h2 { margin: 0; font-size: 18px; flex: 1; }
+  .sheet h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .7px; color: var(--muted); margin: 22px 0 8px; }
+  .srow { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+  .srow > label { flex: 1; min-width: 140px; }
+  .srow .v { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
+  .sheet select, .sheet .txt { font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--text); max-width: 100%; }
+  .sheet .txt { user-select: text; -webkit-user-select: text; }
+  .sheet input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 6px; }
+  .sb { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--text); cursor: pointer; white-space: nowrap; }
+  .sb:hover { border-color: var(--line2); background: var(--sel); }
+  .sb.on { background: var(--accent); border-color: var(--accent); }
+  .sb.danger { color: #ffb4b6; border-color: #5b2427; }
+  .zm { display: flex; align-items: center; gap: 6px; }
+  .zm span { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 650; }
+  .chk { display: flex; align-items: center; gap: 10px; margin: 10px 0; cursor: pointer; }
+  .chk input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .hint { color: var(--muted); font-size: 13px; margin: 6px 0; line-height: 1.4; }
+  .pl { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 8px 0; background: var(--bg); }
+  .sb:disabled { opacity: .35; cursor: default; }
+  .pl-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .pl-top b { flex: 1; font-size: 14px; }
+  .pl-top .sb { padding: 4px 9px; }
+  .pl-f { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pl-f > :first-child { grid-column: 1 / -1; }
+  .pl-f select, .pl-f .txt { width: 100%; }
+  .thm { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 6px 0 12px; }
+  .thm button { display: flex; align-items: center; gap: 7px; padding: 9px 10px; border-radius: 12px; cursor: pointer; text-align: left;
+    background: linear-gradient(135deg, var(--tb) 45%, var(--tp)); color: var(--tt); border: 2px solid color-mix(in srgb, var(--tt) 15%, transparent);
+    font: inherit; font-size: 13px; font-weight: 650; }
+  .thm button i { width: 14px; height: 14px; border-radius: 50%; background: var(--ta); flex: none; box-shadow: 0 0 8px var(--ta); }
+  .thm button.sel { border-color: var(--accent); }
+  .thm button:disabled { cursor: default; }
+  .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+  .cpk { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); cursor: pointer; font-size: 13px; }
+  .cpk input { width: 30px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; flex: none; }
+  .seg { flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1 id="title">Stream Deck</h1>
+    <span id="live" class="pill live hidden"><span class="dot"></span><span id="liveT">LIVE</span></span>
+    <span id="viewers" class="pill viewers hidden" title="Spectateurs en ce moment (Twitch, mis à jour environ chaque minute)">👁 <span id="viewersT"></span></span>
+    <span id="timer" class="pill timer hidden">⏳ <span id="timerT"></span></span>
+    <span id="rec" class="pill rec hidden">REC <span id="recT"></span></span>
+    <span class="pill" title="Connexion au PC"><span id="pcDot" class="dot"></span>PC</span>
+    <span class="pill" id="obsPill" title="Logiciel de stream"><span id="obsDot" class="dot"></span><span id="appName">OBS</span></span>
+    <button class="hbtn" id="fsBtn" title="Plein écran (F)" aria-label="Plein écran"></button>
+    <button class="hbtn" id="qrBtn" title="QR code et infos de connexion" aria-label="QR code et infos de connexion">📱</button>
+    <button class="hbtn" id="editBtn" title="Modifier les boutons" aria-label="Modifier les boutons">✏️</button>
+    <button class="hbtn" id="setBtn" title="Personnaliser l'affichage" aria-label="Personnaliser">⚙️</button>
+  </header>
+  <div id="editBar" class="hidden"><span>✏️ <b>Mode édition</b> : glisse un bouton pour le déplacer (appui long sur téléphone), touche-le pour le modifier, ou « ＋ » pour en ajouter.</span><button class="sb primary" id="editDone">Terminé</button></div>
+  <main id="work"></main>
+  <nav id="tabs"></nav>
+</div>
+<div id="toast"></div>
+
+<div id="settings" class="hidden">
+  <div class="sheet" role="dialog" aria-label="Personnaliser">
+    <div class="sheet-top"><h2>Personnaliser</h2><button class="hbtn" id="setClose" aria-label="Fermer">✕</button></div>
+    <div id="setBody"></div>
+  </div>
+</div>
+
+<div id="info" class="hidden"><div class="edbox infobox" role="dialog" aria-label="Connecter un appareil">
+  <div class="edhead"><h2>📱 Connecter un appareil</h2><button class="hbtn" id="infoX" aria-label="Fermer">✕</button></div>
+  <p class="hint">Scanne ce QR code avec l'appareil photo du téléphone (connecté au même Wi-Fi que le PC).</p>
+  <div id="qr"></div>
+  <div class="kv"><span>Adresse</span><code id="infoAddr">…</code></div>
+  <div class="kv"><span>Code d'accès</span><code id="infoTok">…</code></div>
+  <div class="kv"><span>Lien complet</span><code id="infoUrl">…</code></div>
+  <div id="infoDet"></div>
+  <div class="edfoot"><button class="sb" id="infoConn">⚙️ Réglages de connexion</button><span class="grow"></span><button class="sb primary" id="infoOk">Fermer</button></div>
+  <p class="hint">Astuce : sur le téléphone, ajoute la page à l'écran d'accueil pour l'utiliser comme une appli.</p>
+</div></div>
+<div id="setup" class="hidden"><div class="edbox setbox" role="dialog" aria-label="Assistant de configuration"></div></div>
+<div id="editor" class="hidden"><div class="edbox" role="dialog" aria-label="Modifier le bouton"></div></div>
+<datalist id="dlScenes"></datalist><datalist id="dlAudio"></datalist>
+
+<div id="login" class="hidden">
+  <h2>🎛️ Stream Deck</h2>
+  <p>Entre le code d'accès affiché dans la console du PC (ou scanne le QR code).</p>
+  <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="code">
+  <button id="go">Connexion</button>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+  // Le code peut arriver par l'URL (?t=...) puis est mémorisé.
+  const params = new URLSearchParams(location.search);
+  let token = params.get("t") || store.get("sd_token") || "";
+  if (params.get("t")) { store.set("sd_token", token); history.replaceState(null, "", location.pathname + location.hash); }
+
+  let config = null, state = {}, pending = null, desk = null, editing = false, editInfo = null;
+  let phonePage = +(store.get("sd_page") || 0);
+
+  // ---- Réglages d'affichage : sauvegardés sur le PC (affichage.json) ----------
+  // Seul le choix de disposition (auto / téléphone / ordinateur) reste propre à chaque appareil.
+  const DEF = { zoomPc: 1, zoomPhone: 1, bs: 110, channel: "", chatFont: 14, chatTime: false, chatTab: true, columns: null, theme: null };
+  let L = { ...DEF };
+  try { Object.assign(L, JSON.parse(store.get("sd_ui") || "{}")); } catch {}
+  let mode = store.get("sd_mode") || "auto";
+  let saveTimer = null;
+  function saveL() {
+    store.set("sd_ui", JSON.stringify(L));
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try { await api("/api/ui", { method: "POST", body: JSON.stringify({ ui: L }) }); }
+      catch (e) { toast("Affichage non sauvegardé sur le PC : " + e.message); }
+      saveTimer = null;
+    }, 600);
+  }
+  const P = (t, page, h = 0) => ({ t, page, h, cols: 0, ch: "" });
+  const findPage = (re, dflt) => { const i = (config?.pages || []).findIndex((p) => re.test(p.name)); return i >= 0 ? i : dflt; };
+  const PRESETS = {
+    tabsChat: () => [{ w: 2, panels: [P("tabs", 0)] }, { w: 1, panels: [P("chat", 0, 1)] }],
+    stackChat: () => [{ w: 2, panels: [P("page", findPage(/stream/i, 0)), P("page", findPage(/audio|son/i, 1), 1)] }, { w: 1, panels: [P("chat", 0, 1)] }],
+    allChat: () => [...(config?.pages || []).map((p, i) => ({ w: 1, panels: [P("page", i)] })), { w: 1, panels: [P("chat", 0, 1)] }],
+  };
+  // Ancienne version : réglages dans ce navigateur, panneaux sans colonnes
+  function migrateOld() {
+    try {
+      const o = JSON.parse(store.get("sd_layout") || "null");
+      if (!o) return false;
+      Object.assign(L, { zoomPc: o.zoom || 1, zoomPhone: o.zoom || 1, bs: o.bs || 110, channel: o.channel || "",
+        chatFont: o.chatFont || 14, chatTime: !!o.chatTime, chatTab: o.chatTab !== false });
+      if (Array.isArray(o.panels)) L.columns = o.panels.map((p) => ({ w: p.w || 1, panels: [{ ...p, h: p.t === "chat" ? 1 : 0 }] }));
+      if (o.mode) { mode = o.mode; store.set("sd_mode", mode); }
+      return true;
+    } catch { return false; }
+  }
+
+  const isDesk = () => mode === "desk" || (mode === "auto" && window.innerWidth >= 900);
+  const zoomKey = () => (isDesk() ? "zoomPc" : "zoomPhone");
+
+  // ---- Apparence : thème, couleurs, police, style des boutons ----
+  const THEMES = {
+    sombre: { name: "Sombre", bg: "#0e0f13", panel: "#171920", text: "#eceef3", accent: "#0090ff", btn: "#3a3f4b" },
+    oled:   { name: "Noir total", bg: "#000000", panel: "#0d0d0f", text: "#f2f2f2", accent: "#0090ff", btn: "#2b2b31" },
+    clair:  { name: "Clair", bg: "#eef0f4", panel: "#ffffff", text: "#1b1d22", accent: "#0068d6", btn: "#5b6272" },
+    twitch: { name: "Twitch", bg: "#0e0e10", panel: "#18181b", text: "#efeff1", accent: "#9147ff", btn: "#4b3382" },
+    neon:   { name: "Néon", bg: "#07051a", panel: "#110d2b", text: "#f1ecff", accent: "#ff2bd6", btn: "#33236b" },
+    ocean:  { name: "Océan", bg: "#06161f", panel: "#0c2330", text: "#e6f4f8", accent: "#14b8c4", btn: "#1d4a5c" },
+    foret:  { name: "Forêt", bg: "#0b130e", panel: "#131f18", text: "#e8f2ea", accent: "#30a46c", btn: "#2b4434" },
+    braise: { name: "Braise", bg: "#150b09", panel: "#22130f", text: "#fbeee8", accent: "#f76b15", btn: "#5a2f22" },
+  };
+  const FONTS = {
+    sys:    ["Standard", 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'],
+    round:  ["Arrondie", 'ui-rounded, "SF Pro Rounded", "Nunito", "Quicksand", "Varela Round", "Segoe UI Variable Display", system-ui, sans-serif'],
+    cond:   ["Condensée (style jeu)", '"Bahnschrift", "Roboto Condensed", "Arial Narrow", sans-serif-condensed, system-ui, sans-serif'],
+    impact: ["Impact", 'Impact, Haettenschweiler, "Arial Black", "Franklin Gothic Bold", sans-serif'],
+    mono:   ["Machine à écrire", 'ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace'],
+    serif:  ["Classique", 'Georgia, "Times New Roman", serif'],
+    comic:  ["Manuscrite", '"Comic Sans MS", "Comic Neue", "Chalkboard SE", cursive'],
+  };
+  const BSTYLES = { relief: "Relief", flat: "Plat", grad: "Dégradé", outline: "Contour", neon: "Néon" };
+  const TCOLS = [["bg", "Fond"], ["panel", "Panneaux"], ["text", "Texte"], ["accent", "Accent"], ["btn", "Boutons sans couleur"]];
+  const TDEF = { preset: "sombre", ...THEMES.sombre, font: "sys", style: "relief", radius: 18, gap: 10, ics: 100, lbs: 100,
+    icons: true, labels: true, upper: false, title: "", bgFx: "none", bgImg: "", bgDim: 55, glass: false };
+  delete TDEF.name;
+  const isHex = (c) => /^#[0-9a-f]{6}$/i.test(c || "");
+  const IMG_RE = /^https?:\/\/[^\s"'()\\<>]+$/i;
+  const T = () => ({ ...TDEF, ...(L.theme && typeof L.theme === "object" ? L.theme : {}) });
+  const isLight = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) > 150; };
+  function setTheme(patch) { L.theme = { ...T(), ...patch }; applyLook(); saveL(); }
+
+  function applyTheme() {
+    const t = T(), r = document.documentElement.style, b = document.body.classList;
+    TCOLS.forEach(([k]) => r.setProperty("--" + k, isHex(t[k]) ? t[k] : THEMES.sombre[k]));
+    r.setProperty("--font", (FONTS[t.font] || FONTS.sys)[1]);
+    r.setProperty("--br", clamp(+t.radius || 0, 0, 40) + "px");
+    r.setProperty("--gap", clamp(+t.gap || 0, 2, 30) + "px");
+    r.setProperty("--ics", clamp(+t.ics || 100, 40, 200) / 100);
+    r.setProperty("--lbs", clamp(+t.lbs || 100, 40, 200) / 100);
+    const dim = clamp(+t.bgDim || 0, 0, 95);
+    let img = "none";
+    if (t.bgFx === "glow") img = "radial-gradient(1100px 650px at 12% -10%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 70%), radial-gradient(900px 600px at 105% 110%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%)";
+    else if (t.bgFx === "image" && IMG_RE.test(t.bgImg || ""))
+      img = `linear-gradient(color-mix(in srgb, var(--bg) ${dim}%, transparent), color-mix(in srgb, var(--bg) ${dim}%, transparent)), url("${t.bgImg}")`;
+    r.setProperty("--bgimg", img);
+    const bg = isHex(t.bg) ? t.bg : THEMES.sombre.bg, light = isLight(bg);
+    r.colorScheme = light ? "light" : "dark";
+    document.querySelector('meta[name="theme-color"]').content = bg;
+    Object.keys(BSTYLES).forEach((s) => b.toggle("bst-" + s, t.style === s));
+    b.toggle("noic", t.icons === false); b.toggle("nolbl", t.labels === false);
+    b.toggle("upper", !!t.upper); b.toggle("glass", !!t.glass && t.bgFx !== "none"); b.toggle("light", light);
+    const title = (t.title || "").trim() || config?.title || "Stream Deck";
+    $("title").textContent = title; document.title = title;
+  }
+
+  function applyLook() {
+    const r = document.documentElement.style;
+    r.setProperty("--z", L[zoomKey()] || 1);
+    r.setProperty("--bs", L.bs + "px");
+    r.setProperty("--cf", L.chatFont + "px");
+    applyTheme();
+  }
+  applyLook();
+
+  const api = async (path, opts = {}) => {
+    const res = await fetch(path, { ...opts, headers: { "X-Token": token, "Content-Type": "application/json" } });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) { showLogin(); throw new Error("code invalide"); }
+    if (!res.ok || data.ok === false) throw new Error(data.error || "erreur " + res.status);
+    return data;
+  };
+
+  let toastTimer;
+  const toast = (msg, info) => { const t = $("toast"); t.textContent = msg; t.classList.toggle("info", !!info); t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), info ? 1500 : 3500); };
+  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
+
+  function showLogin() { $("login").classList.remove("hidden"); $("code").value = token; }
+  $("go").onclick = () => { token = $("code").value.trim(); store.set("sd_token", token); $("login").classList.add("hidden"); load(); };
+  $("code").onkeydown = (e) => { if (e.key === "Enter") $("go").click(); };
+
+  function isActive(st) {
+    if (st?.startsWith("hue:")) return state.hue?.items?.[st.slice(4)]?.on ?? null;  // ne dépend pas d'OBS
+    if (!st || !state.obs) return null;
+    if (st === "streaming") return !!state.streaming;
+    if (st === "recording") return !!state.recording;
+    if (st.startsWith("scene:")) return state.scene === st.slice(6);
+    if (st.startsWith("muted:")) { const m = state.muted?.[st.slice(6)]; return m == null ? null : m; }
+    if (st.startsWith("unmuted:")) { const m = state.muted?.[st.slice(8)]; return m == null ? null : !m; }
+    return null;
+  }
+
+  // ---- Affichage ---------------------------------------------------------
+  function render() {
+    if (!config) return;
+    desk = isDesk();
+    applyLook();
+    document.body.classList.toggle("desk", desk);
+    document.body.classList.toggle("phone", !desk);
+    const work = $("work"), tabs = $("tabs");
+    const scrolls = [...work.querySelectorAll(".pb")].map((e) => e.scrollTop);
+    const mainScroll = work.scrollTop;
+    work.innerHTML = ""; tabs.innerHTML = "";
+
+    if (desk) {
+      if (!Array.isArray(L.columns) || !L.columns.length) L.columns = PRESETS.tabsChat();
+      L.columns.forEach((col) => {
+        const c = el("div", "col");
+        c.style.setProperty("--w", clamp(+col.w || 1, 1, 4));
+        (col.panels || []).forEach((p) => c.appendChild(makePanel(p)));
+        if (c.children.length) work.appendChild(c);
+      });
+      tabs.classList.add("hidden");
+    } else {
+      const n = config.pages.length, count = n + (L.chatTab ? 1 : 0);
+      phonePage = clamp(phonePage, 0, Math.max(0, count - 1));
+      if (L.chatTab && phonePage === n) {
+        work.appendChild(phoneChat());
+      } else {
+        work.appendChild(pageGrid(phonePage, config.columns || 4));
+      }
+      const names = config.pages.map((p) => p.name);
+      if (L.chatTab) names.push("💬 Chat");
+      names.forEach((name, i) => {
+        const t = el("button", i === phonePage ? "sel" : "", name);
+        t.onclick = () => { phonePage = i; store.set("sd_page", i); buzz(8); render(); };
+        tabs.appendChild(t);
+      });
+      tabs.classList.toggle("hidden", count < 2);
+    }
+    gcChats();
+    // Garde la position de défilement après un réaffichage (utile en mode édition)
+    work.scrollTop = mainScroll;
+    work.querySelectorAll(".pb").forEach((e, k) => { if (scrolls[k]) e.scrollTop = scrolls[k]; });
+    requestAnimationFrame(() => chats.forEach((c) => c.root.isConnected && c.toBottom()));
+    paintState();
+  }
+
+  function pageGrid(p, cols) {
+    const grid = el("div", "grid");
+    const fixed = cols > 0;
+    if (fixed) grid.style.setProperty("--cols", cols); else grid.classList.add("auto");
+    const buttons = config.pages[p]?.buttons || [];
+    buttons.forEach((b, i) => {
+      if (b.type === "slider") return grid.appendChild(makeSlider(b, p, i));
+      const e = el("button", "btn");
+      if (b.color) e.style.setProperty("--c", b.color);
+      e.dataset.p = p; e.dataset.i = i;
+      e.append(el("span", "ic", b.icon || "⬛"), el("span", "lb", b.label || ""));
+      e.addEventListener("click", () => { if (!editing) press(p, i, e, b); });
+      grid.appendChild(e);
+    });
+    if (editing) {
+      const add = el("button", "btn add");
+      add.append(el("span", "ic", "＋"), el("span", "lb", "Ajouter"));
+      add.onclick = () => openEditor(p, null);
+      grid.appendChild(add);
+      enableDrag(grid, p);
+    } else if (fixed) {
+      const lastSlider = buttons.map((b) => b.type).lastIndexOf("slider");
+      const fill = (cols - ((buttons.length - lastSlider - 1) % cols)) % cols;
+      for (let k = 0; k < fill; k++) grid.appendChild(el("div", "btn empty"));
+    }
+    return grid;
+  }
+
+  function makePanel(p) {
+    const box = el("section", "panel");
+    const h = p.h == null ? (p.t === "chat" ? 1 : 0) : +p.h;
+    if (h > 0) { box.classList.add("fill"); box.style.setProperty("--h", h); }
+    const head = el("div", "ph"), body = el("div", "pb");
+    box.append(head, body);
+    if (p.t === "chat") {
+      const ch = p.ch || L.channel || config.twitch || "";
+      box.classList.add("chatp");
+      body.className = "pb chatb";
+      const [bar, area] = chatParts(ch, (v) => { p.ch = v; saveL(); render(); });
+      head.append(...bar);
+      body.appendChild(area);
+      return box;
+    }
+    const n = config.pages.length;
+    p.page = clamp(p.page | 0, 0, Math.max(0, n - 1));
+    if (p.t === "tabs" && n > 1) {
+      const tabs = el("div", "ptabs");
+      config.pages.forEach((pg, i) => {
+        const t = el("button", i === p.page ? "sel" : "", pg.name);
+        t.onclick = () => { p.page = i; saveL(); render(); };
+        tabs.appendChild(t);
+      });
+      head.appendChild(tabs);
+    } else {
+      head.appendChild(el("span", "pt", config.pages[p.page]?.name || "Page"));
+    }
+    body.appendChild(pageGrid(p.page, p.cols | 0));
+    return box;
+  }
+
+  // ---- Curseurs de volume ------------------------------------------------
+  const dbText = (p) => p <= 0 ? "-∞ dB" : (60 * Math.log10(p / 100)).toFixed(1).replace("-0.0", "0.0") + " dB";
+
+  function makeSlider(b, p, i) {
+    const box = el("div", "sl");
+    box.dataset.p = p; box.dataset.i = i;
+    box.style.setProperty("--c", b.color || "#0090ff");
+    box.innerHTML = `<button class="sl-ic"></button><div class="sl-body"><div class="sl-top"><span class="sl-lb"></span><span class="sl-val">…</span></div><input type="range" min="0" max="100" step="0.5" value="0"></div>`;
+    box.querySelector(".sl-ic").textContent = b.icon || (b.hue ? "💡" : "🔊");
+    const name = b.label || b.source || "Lampe";
+    box.querySelector(".sl-lb").textContent = name;
+    const input = box.querySelector("input");
+    let lastSend = 0, timer = null, releaseTimer = null;
+    const show = () => { input.style.setProperty("--p", input.value + "%"); box.querySelector(".sl-val").textContent = b.hue ? (+input.value < 1 ? "éteint" : Math.round(input.value) + " %") : (box.classList.contains("muted") ? "coupé · " : "") + dbText(+input.value); };
+    const send = async () => {
+      lastSend = Date.now();
+      try { await api("/api/volume", { method: "POST", body: JSON.stringify({ page: p, button: i, value: +input.value }) }); }
+      catch (e) { box.classList.add("err"); toast(`${name} : ${e.message}`); setTimeout(() => box.classList.remove("err"), 400); }
+    };
+    input.addEventListener("input", () => {
+      box.dataset.dragging = "1"; clearTimeout(releaseTimer); show();
+      clearTimeout(timer);
+      const wait = 80 - (Date.now() - lastSend);   // au plus ~12 envois par seconde
+      if (wait <= 0) send(); else timer = setTimeout(send, wait);
+    });
+    input.addEventListener("change", () => {
+      clearTimeout(timer); send(); buzz(8);
+      releaseTimer = setTimeout(() => { delete box.dataset.dragging; }, 1200);
+    });
+    box.querySelector(".sl-ic").addEventListener("click", (ev) => { if (!editing) press(p, i, ev.currentTarget, b); });
+    box._show = show;
+    show();
+    return box;
+  }
+
+  function paintSlider(box) {
+    const b = config.pages[+box.dataset.p]?.buttons[+box.dataset.i];
+    if (!b) return;
+    if (b.hue) {
+      const s = state.hue?.items?.[b.hue];
+      if (s && !box.dataset.dragging) box.querySelector("input").value = s.on ? Math.max(1, s.bri) : 0;
+      box.classList.toggle("off", !!s && !s.on);
+      box.style.opacity = s ? "" : ".55";
+      box.title = state.hue?.error || "";
+      return box._show();
+    }
+    const vol = state.volumes?.[b.source];
+    box.classList.toggle("muted", state.muted?.[b.source] === true);
+    if (vol != null && !box.dataset.dragging) box.querySelector("input").value = vol;
+    box.style.opacity = state.obs && vol !== null ? "" : ".55";
+    box._show();
+  }
+
+  function paintState() {
+    if (!config) return;
+    document.querySelectorAll("#work .sl").forEach(paintSlider);
+    document.querySelectorAll("#work .btn[data-i]").forEach((e) => {
+      const b = config.pages[+e.dataset.p]?.buttons[+e.dataset.i];
+      if (!b) return;
+      const st = b.state || "";
+      const a = isActive(b.state);
+      e.classList.toggle("active", a === true && !st.startsWith("muted:"));
+      // Micro coupé : bouton grisé
+      e.classList.toggle("dim", a === true && st.startsWith("muted:") || a === false && st.startsWith("unmuted:"));
+    });
+    $("setBtn").classList.toggle("new", !!state.update);
+    $("obsDot").className = "dot " + (state.obs ? "on" : "off");
+    const app = state.app || "OBS";
+    $("appName").textContent = app;
+    $("obsPill").title = state.obs ? app + " connecté" : app + " : " + (state.obsError || "déconnecté");
+    $("live").classList.toggle("hidden", !state.streaming);
+    $("rec").classList.toggle("hidden", !state.recording);
+    const v = state.streaming && Number.isFinite(state.viewers);
+    $("viewers").classList.toggle("hidden", !v);
+    if (v) {
+      $("viewersT").textContent = state.viewers.toLocaleString("fr-FR");
+      $("viewers").title = `Spectateurs de ${state.viewersChannel || "ta chaîne"} en ce moment (Twitch, mis à jour environ chaque minute)`;
+    }
+    paintClocks();
+  }
+
+  // Durées du live / de l'enregistrement : le PC donne les secondes, le navigateur avance chaque seconde
+  // (sinon l'affichage saute de 1-2 s à chaque interrogation).
+  const hms = (s) => [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  function clockOf(secs, paused) {
+    if (!Number.isFinite(secs)) return "";
+    return hms(secs + (paused ? 0 : Math.max(0, Math.floor((Date.now() - (state.at || Date.now())) / 1000))));
+  }
+  function paintClocks() {
+    $("liveT").textContent = "LIVE " + (Number.isFinite(state.streamSecs) ? clockOf(state.streamSecs) : state.streamTime || "");
+    $("recT").textContent = (state.recordPaused ? "⏸ " : "") + (Number.isFinite(state.recordSecs) ? clockOf(state.recordSecs, state.recordPaused) : state.recordTime || "");
+    const tm = (state.timers || [])[0];
+    $("timer").classList.toggle("hidden", !tm);
+    if (tm) {
+      const left = Math.max(0, tm.left - Math.floor((Date.now() - (state.at || Date.now())) / 1000));
+      $("timerT").textContent = `${tm.label} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    }
+  }
+  setInterval(() => { if (state.streaming || state.recording || (state.timers || []).length) paintClocks(); }, 1000);
+
+  async function press(p, i, e, b) {
+    // Les boutons "confirm" demandent un deuxième appui dans les 2,5 s.
+    if (b.confirm && pending !== e) {
+      if (pending) pending.classList.remove("confirm");
+      pending = e; e.classList.add("confirm"); buzz([10, 40, 10]);
+      setTimeout(() => { if (pending === e) { e.classList.remove("confirm"); pending = null; } }, 2500);
+      return;
+    }
+    if (pending) { pending.classList.remove("confirm"); pending = null; }
+    buzz(15);
+    e.classList.remove("ok", "err");
+    try {
+      await api("/api/press", { method: "POST", body: JSON.stringify({ page: p, button: i }) });
+      e.classList.add("ok");
+      setTimeout(pollState, 250);
+    } catch (err) {
+      e.classList.add("err"); buzz([30, 50, 30]); toast(`${b.label || "Bouton"} : ${err.message}`);
+    }
+    setTimeout(() => e.classList.remove("ok", "err"), 1200);
+  }
+
+  // ---- Chat Twitch (lecture anonyme, directement depuis le navigateur) ------
+  const BADGES = { broadcaster: ["🎥", "Streamer"], moderator: ["🛡️", "Modérateur"], vip: ["💎", "VIP"],
+    subscriber: ["⭐", "Abonné"], founder: ["⭐", "Fondateur"], partner: ["✔️", "Partenaire"], staff: ["🔧", "Staff Twitch"] };
+  const PALETTE = ["#ff7a7a", "#7ab8ff", "#7affa1", "#ffb86b", "#d79bff", "#6be3ff", "#ffd86b", "#ff8fd1", "#9dff6b", "#b0a8ff"];
+  const unesc = (s) => s.replace(/\\(.)/g, (_, c) => ({ s: " ", ":": ";", "\\": "\\", r: "\r", n: "\n" })[c] ?? c);
+
+  function nameColor(c, nick) {
+    if (/^#[0-9a-f]{6}$/i.test(c || "")) {
+      const n = parseInt(c.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      if (lum >= 0.42) return c;
+      const k = 0.5; // éclaircit les couleurs trop sombres pour le fond noir
+      return `rgb(${Math.round(r + (255 - r) * k)},${Math.round(g + (255 - g) * k)},${Math.round(b + (255 - b) * k)})`;
+    }
+    let h = 0; for (const ch of nick || "") h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return PALETTE[h % PALETTE.length];
+  }
+
+  function cleanChan(v) {
+    v = String(v || "").trim().replace(/^https?:\/\/(www\.|m\.)?twitch\.tv\//i, "").replace(/^#/, "").split(/[/?#]/)[0].toLowerCase();
+    if (!v) return "";
+    return /^[a-z0-9_]{2,25}$/.test(v) ? v : null;
+  }
+
+  // ---- Compte Twitch : écrire et modérer (le jeton reste sur le PC, le navigateur demande des actions) ----
+  let TW = { logged: false };
+  function paintTw() { document.body.classList.toggle("twlog", !!TW.logged); chats.forEach((c) => c.paintSend()); }
+  async function loadTw() {
+    try { TW = await api("/api/twitch"); } catch { TW = { logged: false }; }
+    paintTw();
+    return TW;
+  }
+  async function twDo(req, okMsg) {
+    try {
+      const r = await api("/api/twitch/do", { method: "POST", body: JSON.stringify(req) });
+      if (okMsg !== false && (okMsg || r.info)) toast(okMsg || r.info, true);
+      return r;
+    } catch (e) { toast(e.message); if (/reconnecte/.test(e.message)) loadTw(); return null; }
+  }
+
+  // Petit menu flottant (actions sur un message, outils du chat)
+  function closePop() { document.querySelectorAll(".pop").forEach((p) => p.remove()); }
+  function popMenu(x, y, items) {
+    closePop();
+    const m = el("div", "pop");
+    items.forEach((it) => {
+      if (!it) return m.appendChild(el("div", "pop-sep"));
+      if (it.head) return m.appendChild(el("div", "pop-head", it.head));
+      const b = el("button", it.danger ? "danger" : "", it.label);
+      if (it.on != null) b.classList.add(it.on ? "on" : "off");
+      b.onclick = (e) => { e.stopPropagation(); closePop(); it.fn(); };
+      m.appendChild(b);
+    });
+    document.body.appendChild(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = clamp(x, 6, innerWidth - r.width - 6) + "px";
+    m.style.top = clamp(y, 6, innerHeight - r.height - 6) + "px";
+    setTimeout(() => document.addEventListener("pointerdown", function off(e) {
+      if (!m.contains(e.target)) { closePop(); document.removeEventListener("pointerdown", off, true); }
+    }, true), 0);
+  }
+  const askText = (q, def = "") => { const v = prompt(q, def); return v == null ? null : v.trim(); };
+
+  // Commandes tapées dans le chat (/ban, /timeout, /raid…), comme sur Twitch
+  const SLASH = {
+    ban: (ch, a) => a[0] && { action: "ban", channel: ch, user: a[0], reason: a.slice(1).join(" ") },
+    unban: (ch, a) => a[0] && { action: "unban", channel: ch, user: a[0] },
+    untimeout: (ch, a) => a[0] && { action: "unban", channel: ch, user: a[0] },
+    timeout: (ch, a) => a[0] && { action: "timeout", channel: ch, user: a[0], duration: +a[1] || 600, reason: a.slice(2).join(" ") },
+    clear: (ch) => ({ action: "clear", channel: ch }),
+    slow: (ch, a) => ({ action: "settings", channel: ch, slow_mode: true, slow_mode_wait_time: +a[0] || 30 }),
+    slowoff: (ch) => ({ action: "settings", channel: ch, slow_mode: false }),
+    emoteonly: (ch) => ({ action: "settings", channel: ch, emote_mode: true }),
+    emoteonlyoff: (ch) => ({ action: "settings", channel: ch, emote_mode: false }),
+    subscribers: (ch) => ({ action: "settings", channel: ch, subscriber_mode: true }),
+    subscribersoff: (ch) => ({ action: "settings", channel: ch, subscriber_mode: false }),
+    followers: (ch, a) => ({ action: "settings", channel: ch, follower_mode: true, follower_mode_duration: +a[0] || 0 }),
+    followersoff: (ch) => ({ action: "settings", channel: ch, follower_mode: false }),
+    uniquechat: (ch) => ({ action: "settings", channel: ch, unique_chat_mode: true }),
+    uniquechatoff: (ch) => ({ action: "settings", channel: ch, unique_chat_mode: false }),
+    raid: (ch, a) => a[0] && { action: "raid", user: a[0] },
+    unraid: () => ({ action: "unraid" }),
+    marker: (ch, a) => ({ action: "marker", description: a.join(" ") }),
+    announce: (ch, a) => a.length && { action: "announce", channel: ch, message: a.join(" ") },
+    shoutout: (ch, a) => a[0] && { action: "shoutout", channel: ch, user: a[0] },
+    so: (ch, a) => a[0] && { action: "shoutout", channel: ch, user: a[0] },
+    commercial: (ch, a) => ({ action: "commercial", length: +a[0] || 30 }),
+  };
+
+  class Chat {
+    constructor(ch) {
+      this.ch = ch; this.closed = false; this.retry = 1000; this.joined = false; this.reply = null;
+      this.users = new Map(); this.acList = null; this.ext = null; this.rid = null;
+      this.root = el("div", "chat");
+      const box = el("div", "chat-box");
+      this.log = el("div", "chat-log");
+      this.more = el("button", "chat-more hidden", "↓ Nouveaux messages");
+      box.append(this.log, this.more);
+      this.send = el("div", "chat-send");
+      this.root.append(box, this.send);
+      this.log.addEventListener("scroll", () => { if (this.atBottom()) this.more.classList.add("hidden"); });
+      this.log.addEventListener("click", (e) => this.msgMenu(e));
+      this.more.onclick = () => this.toBottom();
+      this.buildSend();
+      this.sys(`Connexion au chat de #${ch}…`);
+      this.connect();
+    }
+    buildSend() {
+      const s = this.send;
+      this.locked = el("button", "chat-login", "🔒 Connecte ton compte Twitch pour écrire et modérer");
+      this.locked.onclick = () => openSettings("twBox");
+      this.replyBar = el("div", "chat-reply hidden");
+      const row = el("div", "chat-row");
+      this.input = el("input", "chat-in");
+      this.input.maxLength = 500; this.input.placeholder = "Envoyer un message…";
+      this.input.setAttribute("autocomplete", "off"); this.input.spellcheck = true;
+      this.input.addEventListener("keydown", (e) => {
+        if (this.acList) {  // suggestions @pseudo ouvertes
+          if (e.key === "Tab" || e.key === "Enter") { e.preventDefault(); return this.acPick(this.acList[this.acI]); }
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); this.acI = (this.acI + (e.key === "ArrowDown" ? 1 : this.acList.length - 1)) % this.acList.length; return this.acPaint(); }
+          if (e.key === "Escape") { e.preventDefault(); return this.acHide(); }
+        }
+        if (e.key === "Enter") { e.preventDefault(); this.submit(); }
+        if (e.key === "Escape") { if (!this.pick.classList.contains("hidden")) this.pickToggle(false); else this.setReply(null); }
+      });
+      this.input.addEventListener("input", () => this.acUpdate());
+      this.input.addEventListener("click", () => this.acUpdate());
+      this.input.addEventListener("blur", () => setTimeout(() => this.acHide(), 150));
+      const emo = el("button", "hbtn", "😀"); emo.title = "Emojis et émotes";
+      emo.onclick = () => this.pickToggle();
+      const go = el("button", "hbtn send", "➤"); go.title = "Envoyer"; go.onclick = () => this.submit();
+      const tools = el("button", "hbtn", "🛡️"); tools.title = "Outils du chat (modération, raid, pub…)";
+      tools.onclick = (e) => this.toolsMenu(e.currentTarget);
+      row.append(this.input, emo, go, tools);
+      this.ac = el("div", "chat-ac hidden");
+      this.pick = el("div", "emopick hidden");
+      s.append(this.locked, this.replyBar, this.pick, this.ac, row);
+      this.row = row;
+      this.paintSend();
+    }
+    paintSend() {
+      const ok = !!TW.logged;
+      this.locked.classList.toggle("hidden", ok);
+      this.row.classList.toggle("hidden", !ok);
+      if (!ok) { this.setReply(null); this.pickToggle(false); this.acHide(); }
+      this.input.placeholder = ok ? `Message en tant que ${TW.name || TW.login}… (/ban, /timeout, /raid…)` : "";
+    }
+    setReply(r) {
+      this.reply = r;
+      this.replyBar.classList.toggle("hidden", !r);
+      this.replyBar.textContent = r ? `↩️ Réponse à ${r.name} — Échap pour annuler` : "";
+      if (r) this.input.focus();
+    }
+    async submit() {
+      const text = this.input.value.trim();
+      if (!text || this.busy) return;
+      let req;
+      if (text[0] === "/" && !text.startsWith("//")) {
+        const [cmd, ...args] = text.slice(1).split(/\s+/);
+        const f = SLASH[cmd.toLowerCase()];
+        if (!f) return toast(`Commande inconnue : /${cmd}`);
+        req = f(this.ch, args);
+        if (!req) return toast(`Il manque un nom après /${cmd}`);
+      } else {
+        req = { action: "say", channel: this.ch, message: text.replace(/^\/\//, "/") };
+        if (this.reply) req.reply = this.reply.id;
+      }
+      this.busy = true;
+      const r = await twDo(req, req.action === "say" ? false : undefined);
+      this.busy = false;
+      if (r) { if (this.input.value.trim() === text) this.input.value = ""; this.setReply(null); this.pickToggle(false); this.acHide(); }
+    }
+    // ---- Insérer du texte là où est le curseur (emoji, émote, @pseudo) ----
+    insert(t, spaced = true) {
+      const i = this.input, v = i.value, a = i.selectionStart ?? v.length, b = i.selectionEnd ?? a;
+      const pre = v.slice(0, a), ins = (spaced && pre && !/\s$/.test(pre) ? " " : "") + t + (spaced ? " " : "");
+      i.value = (pre + ins + v.slice(b)).slice(0, 500);
+      const c = Math.min(a + ins.length, i.value.length);
+      i.setSelectionRange(c, c);
+      if (matchMedia("(pointer: fine)").matches) i.focus();  // au tactile, on n'ouvre pas le clavier par-dessus le sélecteur
+    }
+    // ---- Suggestions quand on tape @… (pseudos vus dans ce chat) ----
+    seen(name) {
+      const k = name.toLowerCase();
+      this.users.delete(k); this.users.set(k, name);
+      if (this.users.size > 400) this.users.delete(this.users.keys().next().value);
+    }
+    acUpdate() {
+      const v = this.input.value, pos = this.input.selectionStart ?? v.length;
+      const m = /(^|\s)@(\w*)$/.exec(v.slice(0, pos));
+      if (!m) return this.acHide();
+      const p = m[2].toLowerCase(), me = (TW.login || "").toLowerCase(), list = [];
+      const all = [...this.users.entries()].reverse();
+      if (!all.some(([k]) => k === this.ch)) all.push([this.ch, this.ch]);
+      for (const [k, n] of all) {
+        if (k !== me && k.startsWith(p) && k !== p) list.push(n);
+        if (list.length >= 6) break;
+      }
+      if (!list.length) return this.acHide();
+      this.acList = list; this.acI = 0; this.acFrom = pos - m[2].length - 1; this.acTo = pos;
+      this.acPaint();
+    }
+    acPaint() {
+      this.ac.replaceChildren(...this.acList.map((n, i) => {
+        const b = el("button", i === this.acI ? "on" : "", "@" + n);
+        b.onpointerdown = (e) => e.preventDefault();  // garde le focus dans le champ
+        b.onclick = () => this.acPick(n);
+        return b;
+      }));
+      this.ac.classList.remove("hidden");
+    }
+    acPick(n) {
+      const v = this.input.value, ins = "@" + n + " ";
+      this.input.value = (v.slice(0, this.acFrom) + ins + v.slice(this.acTo).replace(/^\s+/, "")).slice(0, 500);
+      const c = this.acFrom + ins.length;
+      this.input.setSelectionRange(c, c); this.input.focus();
+      this.acHide();
+    }
+    acHide() { this.acList = null; this.ac?.classList.add("hidden"); }
+    // ---- Sélecteur : emojis, émotes Twitch, émotes 7TV / BTTV / FFZ ----
+    pickToggle(force) {
+      const show = force ?? this.pick.classList.contains("hidden");
+      this.pick.classList.toggle("hidden", !show);
+      if (show && !this.pick.firstChild) this.pickBuild();
+      if (show) this.pickPaint();
+    }
+    pickBuild() {
+      const bar = el("div", "et");
+      this.pickTab = this.pickTab || "emoji";
+      this.pickTabs = [["emoji", "😀 Emojis"], ["twitch", "Twitch"], ["ext", "7TV · BTTV · FFZ"]].map(([k, t]) => {
+        const b = el("button", "", t);
+        b.onclick = () => { this.pickTab = k; this.pickPaint(); };
+        b.dataset.k = k; bar.appendChild(b); return b;
+      });
+      this.pickQ = el("input"); this.pickQ.placeholder = "Rechercher…"; this.pickQ.spellcheck = false;
+      this.pickQ.setAttribute("autocomplete", "off");
+      this.pickQ.oninput = () => this.pickPaint();
+      const x = el("button", "x", "✕"); x.title = "Fermer"; x.onclick = () => this.pickToggle(false);
+      bar.append(this.pickQ, x);
+      this.pickGrid = el("div", "eg");
+      this.pick.append(bar, this.pickGrid);
+    }
+    async pickPaint() {
+      const tab = this.pickTab, g = this.pickGrid, q = this.pickQ.value.trim().toLowerCase();
+      this.pickTabs.forEach((b) => b.classList.toggle("on", b.dataset.k === tab));
+      this.pickQ.classList.toggle("hidden", tab === "emoji");
+      const head = (t) => g.appendChild(el("div", "eh", t));
+      const note = (t) => g.appendChild(el("div", "ee", t));
+      const emote = (name, url, src) => {
+        const b = el("button"); b.title = src ? `${name} (${src})` : name;
+        const img = new Image(); img.src = url; img.alt = name; img.loading = "lazy";
+        b.appendChild(img); b.onclick = () => this.insert(name);
+        g.appendChild(b);
+      };
+      g.replaceChildren();
+      if (tab === "emoji") {
+        EMOJIS.forEach(([title, list]) => {
+          head(title);
+          Array.from(list.replace(/\s+/g, " ").trim().split(" ")).forEach((em) => {
+            const b = el("button", "", em); b.onclick = () => this.insert(em, false); g.appendChild(b);
+          });
+        });
+        return;
+      }
+      if (tab === "twitch") {
+        if (!this.twEmotes) {
+          note("Chargement des émotes Twitch…");
+          const r = await twDo({ action: "emotes", channel: this.ch }, false);
+          if (this.pickTab !== "twitch") return;
+          g.replaceChildren();
+          if (!r) return note("Impossible de charger les émotes Twitch.");
+          this.twEmotes = r.emotes || [];
+        }
+        const url = (id) => `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id)}/default/dark/2.0`;
+        const groups = [["sub", `Abonnés de ${this.ch} (si tu es abonné)`], ["follow", `Followers de ${this.ch}`], ["chaine", `Chaîne ${this.ch}`], ["global", "Twitch (tout le monde)"]];
+        let n = 0;
+        groups.forEach(([k, t]) => {
+          const list = this.twEmotes.filter((e) => e.set === k && e.name.toLowerCase().includes(q));
+          if (!list.length) return;
+          head(t); list.forEach((e) => emote(e.name, url(e.id))); n += list.length;
+        });
+        if (!n) note(q ? "Aucune émote trouvée." : "Aucune émote.");
+        return;
+      }
+      const x = this.ext;
+      if (!x) return note("Les émotes 7TV / BTTV / FFZ arrivent dès que le chat est connecté…");
+      let n = 0;
+      [[x.r, `Chaîne ${this.ch}`], [x.g, "Globales"]].forEach(([map, t]) => {
+        const list = [...map].filter(([name]) => name.toLowerCase().includes(q)).slice(0, 400);
+        if (!list.length) return;
+        head(t); list.forEach(([name, e]) => emote(name, e.url, e.src)); n += list.length;
+      });
+      if (!n) note(q ? "Aucune émote trouvée." : "Cette chaîne n'a pas d'émotes 7TV, BTTV ou FFZ.");
+      else g.appendChild(el("div", "ee", "Visibles par les spectateurs qui ont l'extension 7TV, BetterTTV ou FFZ."));
+    }
+    isMe(name) {
+      const k = String(name || "").toLowerCase();
+      return !!k && (k === (TW.login || "").toLowerCase() || k === (TW.name || "").toLowerCase() || k === this.ch);
+    }
+    emo(w) { const x = this.ext; return x && (x.r.get(w) || x.g.get(w)); }
+    msgMenu(e) {
+      const row = e.target.closest(".msg[data-u]");
+      if (e.target.closest("a")) return;
+      if (!row || !TW.logged || String(getSelection() || "")) return;
+      const { u, id, n } = row.dataset, ch = this.ch, name = row.querySelector(".nm")?.textContent || n;
+      const to = (sec, label) => ({ label: "⏱️ Timeout " + label, fn: () => twDo({ action: "timeout", channel: ch, user_id: u, duration: sec }) });
+      popMenu(e.clientX + 4, e.clientY + 4, [
+        { head: name },
+        { label: "↩️ Répondre", fn: () => this.setReply({ id, name }) },
+        { label: "@ Mentionner", fn: () => { this.input.value = `@${n} ` + this.input.value; this.input.focus(); } },
+        null,
+        { label: "🗑️ Supprimer ce message", fn: () => twDo({ action: "delete", channel: ch, message_id: id }) },
+        to(60, "1 min"), to(600, "10 min"), to(3600, "1 h"), to(86400, "24 h"),
+        { label: "⛔ Bannir…", danger: true, fn: () => {
+          const why = askText(`Bannir ${name} de la chaîne ${ch} ? Raison (facultatif) :`);
+          if (why != null) twDo({ action: "ban", channel: ch, user_id: u, reason: why });
+        } },
+        { label: "✅ Débannir / fin du timeout", fn: () => twDo({ action: "unban", channel: ch, user_id: u }) },
+        null,
+        { label: "📣 Shoutout", fn: () => twDo({ action: "shoutout", channel: ch, user_id: u }) },
+        { label: "👤 Voir la chaîne", fn: () => window.open(`https://www.twitch.tv/${encodeURIComponent(n)}`, "_blank", "noopener") },
+      ]);
+    }
+    async toolsMenu(btn) {
+      const ch = this.ch, r = btn.getBoundingClientRect();
+      const res = await twDo({ action: "get_settings", channel: ch }, false);
+      const s = res?.settings || {}, own = TW.login === ch;
+      const set = (patch) => twDo({ action: "settings", channel: ch, ...patch }, "Réglage du chat modifié");
+      const items = [
+        { head: `Chat de ${ch}` },
+        { label: "🐢 Mode lent" + (s.slow_mode ? ` (${s.slow_mode_wait_time} s)` : ""), on: !!s.slow_mode, fn: () => {
+          if (s.slow_mode) return set({ slow_mode: false });
+          const v = askText("Mode lent : secondes entre deux messages (3 à 120)", "30");
+          if (v) set({ slow_mode: true, slow_mode_wait_time: clamp(+v || 30, 3, 120) });
+        } },
+        { label: "💜 Followers seulement", on: !!s.follower_mode, fn: () => set({ follower_mode: !s.follower_mode }) },
+        { label: "⭐ Abonnés seulement", on: !!s.subscriber_mode, fn: () => set({ subscriber_mode: !s.subscriber_mode }) },
+        { label: "😀 Émotes seulement", on: !!s.emote_mode, fn: () => set({ emote_mode: !s.emote_mode }) },
+        { label: "🔁 Messages uniques", on: !!s.unique_chat_mode, fn: () => set({ unique_chat_mode: !s.unique_chat_mode }) },
+        null,
+        { label: "📢 Annonce…", fn: () => { const m = askText("Texte de l'annonce :"); if (m) twDo({ action: "announce", channel: ch, message: m }, "Annonce envoyée"); } },
+        { label: "🧹 Vider le chat", danger: true, fn: () => { if (confirm(`Vider tout le chat de ${ch} ?`)) twDo({ action: "clear", channel: ch }); } },
+      ];
+      if (own) items.push(null, { head: "Ma chaîne" },
+        { label: "🚀 Raid…", fn: () => {
+          const to = askText("Raid vers quelle chaîne ?");
+          if (to && confirm(`Lancer un raid vers ${to} ?`)) twDo({ action: "raid", user: to });
+        } },
+        { label: "↩️ Annuler le raid", fn: () => twDo({ action: "unraid" }) },
+        { label: "📍 Marqueur", fn: () => twDo({ action: "marker", description: "" }) },
+        { label: "📺 Pub 30 s", fn: () => twDo({ action: "commercial", length: 30 }) },
+        { label: "📺 Pub 60 s", fn: () => twDo({ action: "commercial", length: 60 }) },
+        { label: "📺 Pub 90 s", fn: () => twDo({ action: "commercial", length: 90 }) });
+      if (!res) items.splice(1, 6);  // pas modérateur ici : on garde seulement le reste
+      popMenu(r.right - 240, r.top - 10 - 34 * 14, items);
+      const pop = document.querySelector(".pop");
+      if (pop) { const pr = pop.getBoundingClientRect(); pop.style.top = clamp(r.top - pr.height - 6, 6, innerHeight - pr.height - 6) + "px"; }
+    }
+    atBottom() { const l = this.log; return l.scrollHeight - l.scrollTop - l.clientHeight < 40; }
+    toBottom() { this.log.scrollTop = this.log.scrollHeight; this.more.classList.add("hidden"); }
+    add(node) {
+      const stick = this.atBottom() || !this.root.isConnected;
+      this.log.appendChild(node);
+      while (this.log.childElementCount > 300) this.log.firstElementChild.remove();
+      if (stick) {
+        this.toBottom();
+        node.querySelectorAll("img").forEach((img) => { img.onload = () => { if (this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 120) this.toBottom(); }; });
+      } else this.more.classList.remove("hidden");
+    }
+    sys(text, cls = "sys") { const m = el("div", "msg " + cls, text); this.add(m); return m; }
+    connect() {
+      if (this.closed) return;
+      let ws;
+      try { ws = new WebSocket("wss://irc-ws.chat.twitch.tv:443"); }
+      catch { this.sys("Impossible d'ouvrir la connexion au chat Twitch."); return; }
+      this.ws = ws; this.joined = false;
+      ws.onopen = () => {
+        ws.send("CAP REQ :twitch.tv/tags twitch.tv/commands");
+        ws.send("PASS SCHMOOPIIE");
+        ws.send("NICK justinfan" + (10000 + Math.floor(Math.random() * 80000)));
+        ws.send("JOIN #" + this.ch);
+        clearTimeout(this.jt);
+        this.jt = setTimeout(() => { if (!this.joined) this.sys(`Pas de réponse de #${this.ch} : vérifie le nom de la chaîne.`); }, 8000);
+      };
+      ws.onmessage = (e) => String(e.data).split("\r\n").forEach((l) => l && this.line(l));
+      ws.onclose = () => {
+        clearTimeout(this.jt);
+        if (this.closed) return;
+        this.sys(`Chat déconnecté, nouvelle tentative dans ${Math.round(this.retry / 1000)} s…`);
+        setTimeout(() => this.connect(), this.retry);
+        this.retry = Math.min(this.retry * 2, 30000);
+      };
+    }
+    close() { this.closed = true; clearTimeout(this.jt); try { this.ws && this.ws.close(); } catch {} }
+    line(raw) {
+      let rest = raw, tags = {}, prefix = "", trailing = null;
+      if (rest[0] === "@") {
+        const i = rest.indexOf(" ");
+        rest.slice(1, i).split(";").forEach((kv) => { const j = kv.indexOf("="); if (j > 0) tags[kv.slice(0, j)] = unesc(kv.slice(j + 1)); });
+        rest = rest.slice(i + 1);
+      }
+      if (rest[0] === ":") { const i = rest.indexOf(" "); prefix = rest.slice(1, i); rest = rest.slice(i + 1); }
+      const t = rest.indexOf(" :");
+      if (t >= 0) { trailing = rest.slice(t + 2); rest = rest.slice(0, t); }
+      const cmd = rest.split(" ")[0];
+      const nick = prefix.split("!")[0];
+      switch (cmd) {
+        case "PING": this.ws.send("PONG :" + (trailing || "tmi.twitch.tv")); break;
+        case "RECONNECT": try { this.ws.close(); } catch {} break;
+        case "ROOMSTATE":
+          if (!this.joined) { this.joined = true; this.retry = 1000; this.sys(`Connecté au chat de #${this.ch} ✓`); }
+          if (/^\d+$/.test(tags["room-id"] || "") && this.rid !== tags["room-id"]) {
+            const rid = this.rid = tags["room-id"];
+            Promise.all([loadGlobalExt(), loadRoomExt(rid)]).then(([g, r]) => {
+              if (this.rid !== rid) return;
+              this.ext = { g, r };
+              if (!this.pick.classList.contains("hidden") && this.pickTab === "ext") this.pickPaint();
+            });
+          }
+          break;
+        case "PRIVMSG": this.add(this.message(tags, nick, trailing || "")); break;
+        case "USERNOTICE": {
+          const m = el("div", "msg notice");
+          m.appendChild(el("span", "sm", tags["system-msg"] || "Annonce"));
+          if (trailing) { const tx = el("span", "tx"); this.text(tx, trailing, tags.emotes); m.appendChild(tx); }
+          this.add(m);
+          break;
+        }
+        case "CLEARCHAT": {
+          const uid = tags["target-user-id"];
+          if (uid) [...this.log.children].forEach((m) => { if (m.dataset.u === uid) m.remove(); });
+          else { this.log.innerHTML = ""; this.sys("Le chat a été vidé par un modérateur."); }
+          break;
+        }
+        case "CLEARMSG": {
+          const id = tags["target-msg-id"];
+          [...this.log.children].forEach((m) => { if (m.dataset.id === id) m.remove(); });
+          break;
+        }
+        case "NOTICE": if (trailing) this.sys(trailing); break;
+      }
+    }
+    message(tags, nick, text) {
+      const row = el("div", "msg");
+      if (tags.id) row.dataset.id = tags.id;
+      if (tags["user-id"]) { row.dataset.u = tags["user-id"]; row.dataset.n = nick; }
+      if (tags["msg-id"] === "highlighted-message" || tags["first-msg"] === "1") row.classList.add("hl");
+      if (L.chatTime) {
+        const d = new Date(+tags["tmi-sent-ts"] || Date.now());
+        row.appendChild(el("span", "tm", `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`));
+      }
+      (tags.badges || "").split(",").forEach((b) => {
+        const k = BADGES[b.split("/")[0]];
+        if (k) { const s = el("span", "bd", k[0]); s.title = k[1]; row.appendChild(s); }
+      });
+      let me = false;
+      if (text.startsWith("\u0001ACTION ")) { me = true; text = text.slice(8).replace(/\u0001$/, ""); row.classList.add("me"); }
+      const color = nameColor(tags.color, nick);
+      const dn = tags["display-name"] || nick;
+      const nm = el("span", "nm", dn);
+      nm.style.color = color;
+      row.appendChild(nm);
+      row.appendChild(document.createTextNode(me ? " " : " : "));
+      const tx = el("span", "tx");
+      if (me) tx.style.color = color;
+      this.text(tx, text, tags.emotes);
+      row.appendChild(tx);
+      if (nick) this.seen(dn.toLowerCase() === nick ? dn : nick);
+      // Mention de toi (compte connecté) ou de la chaîne, ou réponse à un de tes messages
+      if (!this.isMe(nick) && (tx.querySelector(".mn.me") || this.isMe(tags["reply-parent-user-login"]))) row.classList.add("mention");
+      return row;
+    }
+    // Texte hors émotes Twitch : émotes 7TV/BTTV/FFZ, @mentions, liens
+    words(tx, s) {
+      s.split(/(\s+)/).forEach((w) => {
+        if (!w) return;
+        const e = this.emo(w);
+        if (e) {
+          const img = new Image();
+          img.className = "em"; img.alt = w; img.title = `${w} (${e.src})`; img.src = e.url;
+          return tx.append(img);
+        }
+        const m = /^@(\w{1,25})(\W*)$/.exec(w);
+        if (m) {
+          const sp = el("span", "mn", "@" + m[1]);
+          if (this.isMe(m[1])) sp.classList.add("me");
+          return tx.append(sp, m[2]);
+        }
+        if (/^https?:\/\/[^\s<>"]+$/i.test(w)) {
+          const a = el("a", "lk", w);
+          a.href = w; a.target = "_blank"; a.rel = "noopener noreferrer";
+          return tx.append(a);
+        }
+        tx.append(w);
+      });
+    }
+    text(tx, text, emotes) {
+      const chars = Array.from(text), ranges = [];
+      (emotes || "").split("/").forEach((e) => {
+        const [id, pos] = e.split(":");
+        if (id && pos) pos.split(",").forEach((r) => { const [a, b] = r.split("-").map(Number); ranges.push([a, b, id]); });
+      });
+      ranges.sort((x, y) => x[0] - y[0]);
+      let i = 0;
+      for (const [a, b, id] of ranges) {
+        if (a < i || !(b >= a)) continue;
+        if (a > i) this.words(tx, chars.slice(i, a).join(""));
+        const img = new Image();
+        img.className = "em"; img.alt = img.title = chars.slice(a, b + 1).join("");
+        img.src = `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id)}/default/dark/2.0`;
+        tx.append(img);
+        i = b + 1;
+      }
+      if (i < chars.length) this.words(tx, chars.slice(i).join(""));
+    }
+  }
+
+  // ---- Émotes 7TV / BetterTTV / FrankerFaceZ (API publiques, lues par le navigateur) ----
+  const EXT = { global: null, rooms: new Map() };
+  async function getJson(url) {
+    try { const r = await fetch(url); return r.ok ? await r.json() : null; } catch { return null; }
+  }
+  const okUrl = (u) => (/^https:\/\/[\w.-]+\/[\w./%-]*$/.test(u || "") ? u : null);
+  function addEm(map, name, url, src) {
+    if (typeof name === "string" && name && name.length <= 60 && !/\s/.test(name) && url && !map.has(name)) map.set(name, { url, src });
+  }
+  const add7tv = (list, map) => Array.isArray(list) && list.forEach((e) => {
+    const h = e?.data?.host;
+    if (h && typeof h.url === "string" && !(e.flags & 1)) addEm(map, e.name, okUrl("https:" + h.url + "/2x.webp"), "7TV");  // flags&1 = émote superposée
+  });
+  const addBttv = (list, map) => Array.isArray(list) && list.forEach((e) => addEm(map, e?.code, okUrl(`https://cdn.betterttv.net/emote/${encodeURIComponent(e?.id)}/2x`), "BTTV"));
+  const addFfz = (list, map) => Array.isArray(list) && list.forEach((e) => addEm(map, e?.code, okUrl(e?.images?.["2x"] || e?.images?.["1x"]), "FFZ"));
+  function loadGlobalExt() {
+    if (!EXT.global) EXT.global = Promise.all([
+      getJson("https://7tv.io/v3/emote-sets/global"),
+      getJson("https://api.betterttv.net/3/cached/emotes/global"),
+      getJson("https://api.betterttv.net/3/cached/frankerfacez/emotes/global"),
+    ]).then(([s7, bt, ff]) => { const m = new Map(); add7tv(s7?.emotes, m); addBttv(bt, m); addFfz(ff, m); return m; });
+    return EXT.global;
+  }
+  function loadRoomExt(id) {
+    if (!EXT.rooms.has(id)) EXT.rooms.set(id, Promise.all([
+      getJson(`https://7tv.io/v3/users/twitch/${id}`),
+      getJson(`https://api.betterttv.net/3/cached/users/twitch/${id}`),
+      getJson(`https://api.betterttv.net/3/cached/frankerfacez/users/twitch/${id}`),
+    ]).then(([s7, bt, ff]) => {
+      const m = new Map();
+      add7tv(s7?.emote_set?.emotes, m);
+      addBttv([...(bt?.channelEmotes || []), ...(bt?.sharedEmotes || [])], m);
+      addFfz(ff, m);
+      return m;
+    }));
+    return EXT.rooms.get(id);
+  }
+
+  // Emojis du sélecteur (séparés par des espaces)
+  const EMOJIS = [
+    ["Souvent utilisés", "😂 🤣 😭 😅 😊 😍 🥰 😘 😎 🤔 😏 😳 🥺 😱 😡 🤯 🥳 😴 🙃 😬 👍 👎 👏 🙌 🙏 💪 🔥 💯 ❤️ 💜 ✨ 🎉 👀 💀 🤡 🫡 🫠 🤝 ✅ ❌"],
+    ["Visages", "😀 😃 😄 😁 😆 🙂 😉 😇 🤩 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤐 🤨 😐 😑 😶 😒 🙄 😮‍💨 🤥 😌 😔 😪 🤤 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 🤠 🥸 🤓 🧐 😕 😟 🙁 ☹️ 😮 😯 😲 😦 😧 😨 😰 😥 😢 😖 😣 😞 😓 😩 😫 🥱 😤 😠 🤬 😈 👿 👻 👽 🤖 💩 😺 😹 😻 🙈 🙉 🙊"],
+    ["Gestes", "👋 🤚 ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👊 ✊ 🤛 🤜 🫶 👐 🤲 ✍️ 💅 🧠 👑 💋"],
+    ["Cœurs et symboles", "🧡 💛 💚 💙 🩵 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 ⭐ 🌟 💫 ⚡ 💥 💢 💤 💨 🎵 🎶 ❓ ❗ ‼️ ⁉️ ⚠️ 🚫 🆗 🆒 🆕 🔴 🟣 🟢"],
+    ["Jeu et stream", "🎮 🕹️ 👾 🎯 🎲 🏆 🥇 🥈 🥉 🎖️ ⚔️ 🛡️ 🏹 💣 🔫 🧨 🎤 🎧 📺 🎥 📷 💻 🖥️ ⌨️ 🖱️ 📱 🔔 📢 🚀 🛸 🍿 🎬 💸 💰 💎 🎁 🎂 🍕 🍔 🍟 🌮 🍩 🍪 ☕ 🍺 🍻 🥂 🧃"],
+    ["Animaux et nature", "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦆 🦅 🦉 🐺 🐗 🐴 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🦖 🐙 🦀 🐟 🐬 🐳 🦈 🌈 ☀️ 🌙 ☁️ 🌧️ ❄️ ☃️ 🌊 🌵 🌸 🌹 🍀 🍁"],
+  ];
+
+  const chats = new Map();
+  function getChat(ch) { let c = chats.get(ch); if (!c) { c = new Chat(ch); chats.set(ch, c); } return c; }
+  function gcChats() {
+    // On garde le chat de l'onglet téléphone en vie (pour ne pas perdre l'historique en changeant d'onglet).
+    const keep = new Set();
+    if (!desk && L.chatTab) keep.add(L.channel || config.twitch || "");
+    for (const [k, c] of chats) if (!c.root.isConnected && !keep.has(k)) { c.close(); chats.delete(k); }
+  }
+
+  // Barre (choix de la chaîne + bouton pour écrire) et zone de messages
+  function chatParts(ch, onChange) {
+    const icon = el("span", "tw", "💬");
+    const input = el("input", "chan");
+    input.value = ch; input.placeholder = "nom de la chaîne Twitch";
+    input.spellcheck = false; input.autocapitalize = "off"; input.setAttribute("autocomplete", "off");
+    input.title = "Chaîne Twitch dont on affiche le chat";
+    const commit = () => {
+      const v = cleanChan(input.value);
+      if (v === null) { toast("Nom de chaîne Twitch invalide"); input.value = ch; return; }
+      if (v !== ch) onChange(v);
+    };
+    input.addEventListener("change", commit);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+    const open = el("button", "hbtn", "↗");
+    open.title = "Ouvrir le chat Twitch dans un nouvel onglet (pour écrire)";
+    open.disabled = !ch;
+    open.onclick = () => ch && window.open(`https://www.twitch.tv/popout/${ch}/chat?popout=`, "_blank", "noopener");
+    const area = el("div", "chat-area");
+    if (ch) area.appendChild(getChat(ch).root);
+    else {
+      const empty = el("div", "chat-empty");
+      empty.append(el("b", "", "Chat Twitch"), el("span", "", "Tape le nom d'une chaîne ci-dessus pour afficher son chat en direct."));
+      area.appendChild(empty);
+    }
+    return [[icon, input, open], area];
+  }
+
+  function phoneChat() {
+    const ch = L.channel || config.twitch || "";
+    const [bar, area] = chatParts(ch, (v) => { L.channel = v; saveL(); render(); });
+    const v = el("div", "chatv"), b = el("div", "chatbar");
+    b.append(...bar);
+    v.append(b, area);
+    return v;
+  }
+
+  // ---- Zoom et plein écran --------------------------------------------------
+  function setZoom(z) {
+    const k = zoomKey();
+    L[k] = Math.round(clamp(z, 0.5, 2.5) * 20) / 20;
+    applyLook(); saveL();
+    const pct = Math.round(L[k] * 100);
+    const zv = $("zVal"); if (zv) { zv.textContent = pct + " %"; $("sZoom").value = pct; }
+    toast("Zoom " + pct + " %", true);
+  }
+  const curZoom = () => L[zoomKey()] || 1;
+
+  const root = document.documentElement;
+  const fsSupported = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+  const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const FS_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  const FS_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  function paintFs() {
+    $("fsBtn").innerHTML = isFs() ? FS_OFF : FS_ON;
+    $("fsBtn").title = isFs() ? "Quitter le plein écran (F)" : "Plein écran (F)";
+    const b = $("sFs"); if (b) { b.textContent = isFs() ? "Quitter" : "Activer"; b.classList.toggle("on", isFs()); }
+  }
+  function toggleFs() {
+    try {
+      if (isFs()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else {
+        const r = (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+        if (r && r.catch) r.catch(() => toast("Le navigateur a refusé le plein écran"));
+      }
+    } catch { toast("Plein écran indisponible sur ce navigateur"); }
+  }
+  $("fsBtn").classList.toggle("hidden", !fsSupported);
+  $("fsBtn").onclick = toggleFs;
+  document.addEventListener("fullscreenchange", paintFs);
+  document.addEventListener("webkitfullscreenchange", paintFs);
+  paintFs();
+
+  // ---- Panneau « Personnaliser » ----------------------------------------------
+  const apply = () => { saveL(); applyLook(); render(); };
+  const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(t)}</option>`;
+
+  function openSettings(target) {
+    closePop();
+    buildSettings(); $("settings").classList.remove("hidden");
+    if (typeof target === "string") setTimeout(() => $(target)?.previousElementSibling?.scrollIntoView({ block: "start" }), 60);
+  }
+  function closeSettings() { $("settings").classList.add("hidden"); clearTimeout(twPoll); clearTimeout(huePoll); }
+  $("setBtn").onclick = openSettings;
+  $("setClose").onclick = closeSettings;
+  $("settings").addEventListener("click", (e) => { if (e.target.id === "settings") closeSettings(); });
+
+  function buildSettings() {
+    const z = Math.round(curZoom() * 100);
+    $("setBody").innerHTML = `
+      <button class="sb" id="sWizard">🧭 Assistant de configuration (avec tuto OBS)</button>
+      ${onServerPc() ? `<button class="sb" id="sLnk">🖥️ Créer le raccourci sur le Bureau</button>` : ""}
+
+      <h3>Connexion au logiciel de stream</h3>
+      <div id="connBox"><p class="hint">Chargement…</p></div>
+
+      <h3>Affichage</h3>
+      <div class="srow"><label for="sMode">Disposition (propre à cet appareil)</label>
+        <select id="sMode">${opt("auto", "Automatique (selon la largeur)", mode === "auto")}${opt("phone", "Téléphone (onglets)", mode === "phone")}${opt("desk", "Ordinateur (colonnes)", mode === "desk")}</select></div>
+      <div class="srow"><label>Zoom (mode ${desk ? "ordinateur" : "téléphone"})</label>
+        <div class="zm"><button class="sb" id="zMinus" aria-label="Dézoomer">−</button><span id="zVal">${z} %</span><button class="sb" id="zPlus" aria-label="Zoomer">+</button><button class="sb" id="zReset">100 %</button></div></div>
+      <input type="range" id="sZoom" min="50" max="250" step="5" value="${z}" aria-label="Zoom">
+      ${fsSupported ? `<div class="srow"><label>Plein écran (masque le navigateur)</label><button class="sb" id="sFs">Activer</button></div>` : ""}
+      <div class="srow"><label for="sBs">Taille des boutons (colonnes « Auto »)</label><span class="v" id="bsVal">${L.bs} px</span></div>
+      <input type="range" id="sBs" min="70" max="260" step="5" value="${L.bs}">
+      <p class="hint">Clavier : <b>+</b> / <b>−</b> pour zoomer, <b>0</b> pour revenir à 100 %, <b>F</b> pour le plein écran.</p>
+
+      <h3>Apparence</h3>
+      <div id="lookBox"></div>
+
+      <h3>Colonnes et panneaux (mode ordinateur)</h3>
+      <p class="hint">Chaque colonne contient un ou plusieurs panneaux empilés (ex. Stream en haut, Audio en dessous, chat dans une 2e colonne). Les colonnes passent à la ligne si la fenêtre est trop étroite.</p>
+      <div class="srow"><span class="hint">Modèles :</span><button class="sb" data-pre="tabsChat">Onglets + chat</button><button class="sb" data-pre="stackChat">Stream / Audio + chat</button><button class="sb" data-pre="allChat">Toutes les pages + chat</button></div>
+      <div id="plist"></div>
+      <div class="srow"><button class="sb" id="cAdd">+ Ajouter une colonne</button></div>
+
+      <h3>Pages de boutons</h3>
+      <div id="pglist"></div>
+      <div class="pgrow"><input class="txt" id="pgNew" maxlength="30" placeholder="Nom de la nouvelle page"><button class="sb" id="pgAdd">+ Ajouter</button></div>
+      <p class="hint">Pour ajouter, déplacer ou modifier des boutons et des curseurs de volume : bouton ✏️ en haut de l'écran.</p>
+
+      <h3>Chat Twitch</h3>
+      <div class="srow"><label for="sChan">Chaîne par défaut</label><input id="sChan" class="txt" spellcheck="false" autocomplete="off" placeholder="${esc(config?.twitch || "pseudo")}" value="${esc(L.channel)}"></div>
+      <div class="srow"><label for="sCf">Taille du texte</label><span class="v" id="cfVal">${L.chatFont} px</span></div>
+      <input type="range" id="sCf" min="11" max="26" value="${L.chatFont}">
+      <label class="chk"><input type="checkbox" id="sTime"${L.chatTime ? " checked" : ""}> Afficher l'heure des messages</label>
+      <label class="chk"><input type="checkbox" id="sTab"${L.chatTab ? " checked" : ""}> Onglet « Chat » en mode téléphone</label>
+      <p class="hint">Le bouton ↗ ouvre le chat dans un onglet Twitch. Pour écrire et modérer directement ici, connecte ton compte ci-dessous.</p>
+
+      <h3>Compte Twitch (écrire et modérer)</h3>
+      <div id="twBox"><p class="hint">Chargement…</p></div>
+
+      <h3>Lampes Philips Hue</h3>
+      <div id="hueBox"><p class="hint">Chargement…</p></div>
+
+      <h3>Mise à jour du Stream Deck</h3>
+      <div id="majBox"></div>
+
+      <h3>Sauvegarde</h3>
+      <p class="hint">Tout est enregistré automatiquement sur le PC (fichier affichage.json) : tu retrouves ta disposition en rouvrant la page, même depuis un autre navigateur. Seul le choix « Disposition » reste propre à chaque appareil.</p>
+      <button class="sb danger" id="sReset">Réinitialiser l'affichage</button>`;
+
+    $("sWizard").onclick = () => { closeSettings(); openSetup(); };
+    if ($("sLnk")) $("sLnk").onclick = makeShortcut;
+    $("sMode").onchange = (e) => { mode = e.target.value; store.set("sd_mode", mode); render(); buildSettings(); };
+    $("zMinus").onclick = () => setZoom(curZoom() - 0.1);
+    $("zPlus").onclick = () => setZoom(curZoom() + 0.1);
+    $("zReset").onclick = () => setZoom(1);
+    $("sZoom").onchange = (e) => setZoom(+e.target.value / 100);
+    if ($("sFs")) $("sFs").onclick = toggleFs;
+    $("sBs").oninput = (e) => { L.bs = +e.target.value; $("bsVal").textContent = L.bs + " px"; applyLook(); saveL(); };
+    $("sCf").oninput = (e) => { L.chatFont = +e.target.value; $("cfVal").textContent = L.chatFont + " px"; applyLook(); saveL(); };
+    $("sTime").onchange = (e) => { L.chatTime = e.target.checked; saveL(); };
+    $("sTab").onchange = (e) => { L.chatTab = e.target.checked; apply(); };
+    $("sChan").onchange = (e) => {
+      const v = cleanChan(e.target.value);
+      if (v === null) { toast("Nom de chaîne Twitch invalide"); e.target.value = L.channel; return; }
+      e.target.value = L.channel = v; apply();
+    };
+    $("setBody").querySelectorAll("[data-pre]").forEach((b) => { b.onclick = () => { L.columns = PRESETS[b.dataset.pre](); apply(); buildPanels(); }; });
+    $("cAdd").onclick = () => { L.columns.push({ w: 1, panels: [P("page", 0)] }); apply(); buildPanels(); };
+    const addPage = () => {
+      const v = $("pgNew").value.trim();
+      if (!v) return toast("Donne un nom à la page");
+      editOp({ op: "addPage", name: v }, "Page ajoutée");
+      $("pgNew").value = "";
+    };
+    $("pgAdd").onclick = addPage;
+    $("pgNew").onkeydown = (e) => { if (e.key === "Enter") addPage(); };
+    $("sReset").onclick = () => {
+      if (!confirm("Remettre l'affichage par défaut (colonnes, zoom, chat) ?")) return;
+      L = { ...DEF }; saveL(); render(); buildSettings();
+      toast("Affichage réinitialisé", true);
+    };
+    paintFs();
+    buildLook();
+    buildPanels();
+    buildPages();
+    buildConn();
+    buildTw();
+    buildHue();
+    buildMaj();
+  }
+
+  // ---- Mise à jour depuis un zip (seulement sur le PC du serveur) : les réglages de data/ ne sont pas touchés ----
+  const verText = (v) => { const m = /^(\d+)-(\d+)-(\d+) (\S+)$/.exec(v || ""); return m ? `${m[3]}/${m[2]}/${m[1]} à ${m[4]}` : "inconnue"; };
+  function buildMaj() {
+    const box = $("majBox");
+    if (!box) return;
+    const u = config?.update || {};
+    const cur = `<p class="hint">Version installée : <b>${esc(verText(config?.version))}</b></p>` +
+      (u.version ? `<div class="det"><b>🎉 Nouvelle version du ${esc(verText(u.version))} disponible</b>${u.notes ? `<div class="notes">${esc(u.notes)}</div>` : ""}</div>` : "");
+    if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+      box.innerHTML = cur + `<p class="hint">La mise à jour se fait depuis le PC : clic sur l'icône Stream Deck près de l'horloge, puis ⚙️.</p>`;
+      return;
+    }
+    box.innerHTML = cur + (u.online ? `<div class="srow">${u.version ? `<button class="sb primary" id="majOn">Mettre à jour</button>` : ""}<button class="sb" id="majLook">🔍 Rechercher une mise à jour</button></div>
+      <label class="chk"><input type="checkbox" id="majAuto"${u.auto ? " checked" : ""}> Rechercher automatiquement (rien ne s'installe sans ton accord)</label>
+      <p class="hint">Ou avec un fichier reçu :</p>` : "") + `<p class="hint">Choisis le zip de la nouvelle version (StreamDeck-mobile-….zip), sans le décompresser. Tes boutons et tous tes réglages sont conservés. N'installe que des fichiers reçus d'une personne de confiance.</p>
+      <div class="srow"><button class="sb" id="majPick">📦 Choisir le fichier zip</button><input type="file" id="majFile" accept=".zip" hidden></div><div id="majMsg"></div>`;
+    const msg = (html) => { if ($("majMsg")) $("majMsg").innerHTML = html; };
+    const lock = (on) => ["majPick", "majOn", "majLook", "majGo"].forEach((id) => { if ($(id)) $(id).disabled = on; });
+    const bad = (t) => { msg(`<div class="det err">${esc(t)}</div>`); lock(false); };
+    const upd = (r) => { config.update = r.update; state.update = r.update.version; paintState(); buildMaj(); };
+    if ($("majLook")) $("majLook").onclick = async () => {
+      lock(true); msg(`<p class="hint">Recherche…</p>`);
+      try {
+        const r = await api("/api/update/online", { method: "POST", body: "{}" });
+        upd(r);
+        if (!r.update.version) toast("Tu as déjà la dernière version ✓", true);
+      } catch (err) { bad(err.message); }
+    };
+    if ($("majAuto")) $("majAuto").onchange = async (e) => {
+      try { upd(await api("/api/update/auto", { method: "POST", body: JSON.stringify({ on: e.target.checked }) })); }
+      catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
+    };
+    const warn = () => (state.streaming ? "<br>🔴 Tu es en live : OBS ne s'arrête pas, mais les boutons ne répondront pas pendant le redémarrage." : "") +
+      ((state.timers || []).length ? "<br>⏱️ Un minuteur est en cours : il sera annulé." : "");
+    $("majPick").onclick = () => $("majFile").click();
+    $("majFile").onchange = async (e) => {
+      const f = e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      if (f.size > 50 * 1024 * 1024) return bad("Fichier trop gros pour être une mise à jour du Stream Deck.");
+      lock(true);
+      msg(`<p class="hint">Vérification du fichier…</p>`);
+      let r;
+      try { r = await api("/api/update/check", { method: "POST", body: f }); } catch (err) { return bad(err.message); }
+      confirmMaj(r);
+    };
+    if ($("majOn")) $("majOn").onclick = async () => {
+      lock(true);
+      msg(`<p class="hint">Téléchargement et vérification…</p>`);
+      let r;
+      try { r = await api("/api/update/download", { method: "POST", body: "{}" }); } catch (err) { return bad(err.message); }
+      confirmMaj(r);
+    };
+    function confirmMaj(r) {
+      if (!$("majPick")) return;
+      lock(false);
+      const title = { new: "Nouvelle version prête ✓", same: "C'est la version déjà installée", old: "⚠️ Version plus ancienne que la tienne" }[r.kind];
+      msg(`<div class="det${r.kind === "old" ? " err" : ""}"><b>${title}</b><br>Version du ${esc(verText(r.version))}. Le Stream Deck redémarre tout seul (quelques secondes).${warn()}</div>
+        <div class="srow"><button class="sb primary" id="majGo">${r.kind === "new" ? "Mettre à jour maintenant" : "Installer quand même"}</button></div>`);
+      $("majGo").onclick = async () => {
+        lock(true);
+        try { await api("/api/update/apply", { method: "POST", body: JSON.stringify({ version: r.version }) }); }
+        catch (err) { return bad(err.message); }
+        msg(`<div class="det"><b>Mise à jour installée, redémarrage…</b><br>La page se recharge toute seule.</div>`);
+        const end = Date.now() + 60000;
+        const wait = async () => {
+          try { if ((await api("/api/config")).version === r.version && Date.now() > end - 57000) return location.reload(); } catch {}
+          if (Date.now() < end) setTimeout(wait, 700);
+          else bad("Le Stream Deck ne répond pas. Relance-le avec son raccourci ou Lancer.bat.");
+        };
+        setTimeout(wait, 1500);
+      };
+    }
+  }
+
+  // ---- Lampes Philips Hue : association avec le pont (bouton rond), la clé reste sur le PC ----
+  let huePoll = null;
+  async function buildHue(h, bridges) {
+    const box = $("hueBox");
+    clearTimeout(huePoll);
+    if (!box) return;
+    if (!h) {
+      try { h = await api("/api/hue"); } catch (e) { box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    }
+    const post = (op, body = {}) => api("/api/hue/" + op, { method: "POST", body: JSON.stringify(body) });
+    if (h.paired) {
+      const n = (k, one, many) => `${(h[k] || []).length} ${(h[k] || []).length > 1 ? many : one}`;
+      box.innerHTML = (h.error
+        ? `<div class="det err"><b>${esc(h.name)} (${esc(h.host)}) :</b> ${esc(h.error)}</div>`
+        : `<div class="det"><b>${esc(h.name)} associé ✓</b><br>${n("lights", "lampe", "lampes")} · ${esc(h.groups.slice(1).map((g) => g.name).join(", ") || "aucune pièce")} · ${n("scenes", "scène", "scènes")}</div>
+           <p class="hint">Ajoute tes boutons avec ✏️ › ＋ Ajouter : action « Lampes Philips Hue », ou « Curseur de lampe » pour la luminosité.</p>`) +
+        `<div class="srow">${h.error ? `<button class="sb" id="hueRe">Réessayer</button>` : ""}<button class="sb danger" id="hueOut">Oublier ce pont</button></div>`;
+      if ($("hueRe")) $("hueRe").onclick = () => buildHue();
+      $("hueOut").onclick = async () => {
+        if (!confirm("Oublier le pont Hue ? Les boutons de lampes ne marcheront plus tant que tu ne l'associes pas à nouveau.")) return;
+        try { buildHue((await post("forget")).hue); } catch (e) { toast(e.message); }
+      };
+      return;
+    }
+    const b0 = bridges?.[0]?.host || "";
+    box.innerHTML = `<p class="hint">Allume, éteins, change la couleur ou la scène de tes lampes depuis tes boutons. Il faut un <b>pont Hue</b> branché sur la même box que ce PC.</p>
+      ${bridges ? (bridges.length
+        ? `<div class="det"><b>Pont trouvé :</b> ${bridges.map((b) => `${esc(b.name)} (${esc(b.host)})`).join(", ")}</div>`
+        : `<div class="det err">Aucun pont trouvé. Vérifie qu'il est allumé, ou tape son adresse IP (appli Hue › Réglages › ton pont).</div>`) : ""}
+      <div class="srow"><button class="sb${b0 ? "" : " primary"}" id="hueFind">🔍 Chercher le pont</button>
+        <input class="txt" id="hueIp" style="flex:1;min-width:130px" spellcheck="false" autocomplete="off" placeholder="ou son adresse IP" list="dlHue" value="${esc(b0)}">
+        <datalist id="dlHue">${(bridges || []).map((b) => `<option value="${esc(b.host)}">`).join("")}</datalist>
+        <button class="sb${b0 ? " primary" : ""}" id="hueGo">Associer</button></div>
+      <div id="hueMsg"></div>`;
+    $("hueFind").onclick = async (e) => {
+      e.target.disabled = true; e.target.textContent = "Recherche…";
+      try { buildHue(h, (await post("search")).bridges); } catch (err) { toast(err.message); buildHue(h); }
+    };
+    $("hueGo").onclick = () => {
+      const host = $("hueIp").value.trim(), end = Date.now() + 60000;
+      if (!host) return toast("Cherche le pont ou tape son adresse IP");
+      $("hueGo").disabled = $("hueFind").disabled = true;
+      const stop = (msg) => {
+        if (!$("hueGo")) return;
+        $("hueMsg").innerHTML = `<div class="det err">${esc(msg)}</div>`;
+        $("hueGo").disabled = $("hueFind").disabled = false;
+      };
+      $("hueMsg").innerHTML = `<p class="hint">Connexion au pont…</p>`;
+      const attempt = async () => {
+        let r;
+        try { r = await post("pair", { host }); } catch (e) { return stop(e.message); }
+        if (!$("hueGo") || $("settings").classList.contains("hidden")) return;
+        if (!r.waiting) {
+          toast("Pont Hue associé ✓", true);
+          if (editInfo) editInfo.hue = r.hue;
+          return buildHue(r.hue);
+        }
+        const left = Math.ceil((end - Date.now()) / 1000);
+        if (left <= 0) return stop("Le bouton du pont n'a pas été pressé à temps. Recommence.");
+        $("hueMsg").innerHTML = `<div class="det"><b>👉 Appuie maintenant sur le gros bouton rond du pont Hue</b><br>En attente… (${left} s)</div>`;
+        huePoll = setTimeout(attempt, 1500);
+      };
+      attempt();
+    };
+  }
+
+  // ---- Compte Twitch : connexion par code (twitch.tv/activate), le mot de passe ne passe jamais par ici ----
+  let twPoll = null;
+  async function buildTw(fresh = true) {
+    const box = $("twBox");
+    clearTimeout(twPoll);
+    if (!box) return;
+    if (fresh) await loadTw();
+    const t = TW;
+    const post = async (op, body = {}) => {
+      try { TW = await api("/api/twitch/" + op, { method: "POST", body: JSON.stringify(body) }); }
+      catch (e) { toast(e.message); }
+      paintTw();
+      buildTw(false);
+    };
+    const cidForm = `
+      <div class="srow"><input class="txt" id="twCid" style="flex:1" spellcheck="false" autocomplete="off" placeholder="Client ID de l'appli Twitch"><button class="sb" id="twCidOk">Enregistrer</button></div>`;
+    if (!t.configured) {
+      box.innerHTML = `<p class="hint">Pour se connecter, il faut une fois pour toutes une « appli » Twitch (gratuit, 2 minutes) :</p>
+        <ol class="hint steps"><li>Va sur <b>dev.twitch.tv/console/apps</b> › « Enregistrer votre application ».</li>
+        <li>Nom : au choix · URL de redirection OAuth : <b>http://localhost</b> · Catégorie : <b>Chat Bot</b> · Type de client : <b>Public</b>.</li>
+        <li>Copie le <b>Client ID</b> et colle-le ici.</li></ol>${cidForm}`;
+    } else if (t.pending) {
+      const p = t.pending;
+      box.innerHTML = p.error
+        ? `<div class="det err">${esc(p.error)}</div><div class="srow"><button class="sb primary" id="twLogin">Recommencer</button><button class="sb" id="twCancel">Annuler</button></div>`
+        : `<p class="hint">Ouvre le lien ci-dessous (sur ce PC ou ton téléphone), connecte-toi à Twitch et valide ce code :</p>
+           <div class="twcode">${esc(p.code)}</div>
+           <div class="srow"><a class="sb primary" href="${esc(p.uri)}" target="_blank" rel="noopener">Ouvrir twitch.tv/activate ↗</a><button class="sb" id="twCancel">Annuler</button></div>
+           <p class="hint">En attente de ta validation… (le code expire dans ${Math.ceil(p.left / 60)} min)</p>`;
+      if (!p.error) twPoll = setTimeout(() => buildTw(), 2500);
+    } else if (t.logged) {
+      box.innerHTML = `<div class="det"><b>Connecté : ${esc(t.name || t.login)} ✓</b><br>Tu peux écrire dans le chat et, sur les chaînes où tu es streameur ou modérateur,
+          supprimer des messages, timeout, bannir, changer les modes du chat. Sur ta chaîne : raid, marqueurs, pubs.</div>
+        ${t.missing && t.missing.length ? `<p class="hint">⚠️ Certaines autorisations manquent : déconnecte puis reconnecte le compte.</p>` : ""}
+        <p class="hint">Dans le chat : touche un message pour le modérer, ou le bouton 🛡️ pour les outils. Commandes : /ban, /timeout, /unban, /slow, /clear, /raid, /marker, /announce, /so…</p>
+        <div class="srow"><button class="sb danger" id="twOut">Déconnecter le compte</button></div>`;
+    } else {
+      box.innerHTML = `<p class="hint">Connecte ton compte pour écrire dans le chat et utiliser les actions de streameur et de modérateur (ban, timeout, mode lent, raid, pub…).</p>
+        <div class="srow"><button class="sb primary" id="twLogin">💜 Se connecter à Twitch</button></div>
+        ${t.defaultClientId ? "" : `<details class="hint"><summary>Changer le Client ID de l'appli Twitch</summary>${cidForm}</details>`}`;
+    }
+    if ($("twLogin")) $("twLogin").onclick = () => post("login");
+    if ($("twCancel")) $("twCancel").onclick = () => post("cancel");
+    if ($("twOut")) $("twOut").onclick = () => { if (confirm("Déconnecter le compte Twitch de ce Stream Deck ?")) post("logout"); };
+    if ($("twCidOk")) $("twCidOk").onclick = () => post("clientid", { client_id: $("twCid").value.trim() });
+  }
+
+  // ---- Apparence (thème, couleurs, police, boutons, fond) ----
+  function buildLook() {
+    const box = $("lookBox");
+    if (!box) return;
+    const t = T();
+    const rng = (id, label, min, max, step, val, unit) =>
+      `<div class="srow"><label for="${id}">${label}</label><span class="v" id="${id}V">${val} ${unit}</span></div>
+       <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}">`;
+    box.innerHTML = `
+      <div class="thm">${Object.entries(THEMES).map(([k, th]) =>
+        `<button type="button" data-th="${k}" class="${t.preset === k ? "sel" : ""}" style="--tb:${th.bg};--tp:${th.panel};--tt:${th.text};--ta:${th.accent}"><i></i>${esc(th.name)}</button>`).join("")}
+        ${t.preset === "perso" ? `<button type="button" class="sel" style="${[["tb", "bg"], ["tp", "panel"], ["tt", "text"], ["ta", "accent"]].map(([v, k]) => `--${v}:${isHex(t[k]) ? t[k] : THEMES.sombre[k]}`).join(";")}" disabled><i></i>Perso</button>` : ""}</div>
+      <div class="cgrid">${TCOLS.map(([k, label]) =>
+        `<label class="cpk"><input type="color" data-col="${k}" value="${isHex(t[k]) ? t[k] : THEMES.sombre[k]}"><span>${label}</span></label>`).join("")}</div>
+      <p class="hint">Les couleurs propres à chaque bouton se choisissent avec ✏️. « Boutons sans couleur » s'applique à ceux qui n'en ont pas.</p>
+
+      <div class="srow"><label for="lTitle">Titre en haut de l'écran</label><input class="txt" id="lTitle" maxlength="40" placeholder="${esc(config?.title || "Stream Deck")}" value="${esc(t.title)}"></div>
+      <div class="srow"><label for="lFont">Police</label><select id="lFont">${Object.entries(FONTS).map(([k, f]) => opt(k, f[0], t.font === k)).join("")}</select></div>
+
+      <div class="fld"><span>Style des boutons</span><div class="seg" id="lStyle">${Object.entries(BSTYLES).map(([k, n]) =>
+        `<button type="button" data-st="${k}" class="${t.style === k ? "sel" : ""}">${n}</button>`).join("")}</div></div>
+      ${rng("lRad", "Arrondi des coins", 0, 40, 1, t.radius, "px")}
+      ${rng("lGap", "Espace entre les boutons", 2, 30, 1, t.gap, "px")}
+      ${rng("lIcs", "Taille des icônes", 40, 200, 5, t.ics, "%")}
+      ${rng("lLbs", "Taille du texte des boutons", 40, 200, 5, t.lbs, "%")}
+      <label class="chk"><input type="checkbox" id="lIcons"${t.icons !== false ? " checked" : ""}> Afficher les icônes</label>
+      <label class="chk"><input type="checkbox" id="lLabels"${t.labels !== false ? " checked" : ""}> Afficher les noms des boutons</label>
+      <label class="chk"><input type="checkbox" id="lUpper"${t.upper ? " checked" : ""}> Noms en MAJUSCULES</label>
+
+      <div class="srow"><label for="lBg">Fond d'écran</label><select id="lBg">${opt("none", "Couleur unie", t.bgFx === "none")}${opt("glow", "Halo de la couleur d'accent", t.bgFx === "glow")}${opt("image", "Image (lien internet)", t.bgFx === "image")}</select></div>
+      ${t.bgFx === "image" ? `<div class="srow"><input class="txt" id="lImg" style="flex:1" spellcheck="false" autocomplete="off" placeholder="https://…/image.jpg" value="${esc(t.bgImg)}"></div>
+        ${rng("lDim", "Assombrir l'image", 0, 95, 5, t.bgDim, "%")}` : ""}
+      ${t.bgFx !== "none" ? `<label class="chk"><input type="checkbox" id="lGlass"${t.glass ? " checked" : ""}> Panneaux transparents (effet verre)</label>` : ""}
+      <div class="srow"><button class="sb" id="lReset">Apparence par défaut</button></div>`;
+
+    box.querySelectorAll("[data-th]").forEach((b) => { b.onclick = () => {
+      const { name, ...cols } = THEMES[b.dataset.th];
+      setTheme({ preset: b.dataset.th, ...cols }); buildLook();
+    }; });
+    box.querySelectorAll("[data-col]").forEach((inp) => {
+      inp.oninput = () => { L.theme = { ...T(), [inp.dataset.col]: inp.value, preset: "perso" }; applyLook(); };
+      inp.onchange = () => { saveL(); buildLook(); };
+    });
+    $("lTitle").oninput = (e) => setTheme({ title: e.target.value.slice(0, 40) });
+    $("lFont").onchange = (e) => setTheme({ font: e.target.value });
+    box.querySelectorAll("[data-st]").forEach((b) => { b.onclick = () => {
+      setTheme({ style: b.dataset.st });
+      box.querySelectorAll("[data-st]").forEach((x) => x.classList.toggle("sel", x === b));
+    }; });
+    const live = (id, key, unit) => { $(id).oninput = (e) => { $(id + "V").textContent = e.target.value + " " + unit; setTheme({ [key]: +e.target.value }); }; };
+    live("lRad", "radius", "px"); live("lGap", "gap", "px"); live("lIcs", "ics", "%"); live("lLbs", "lbs", "%");
+    const both = (me, other, key) => { $(me).onchange = (e) => {
+      if (!e.target.checked && !$(other).checked) { e.target.checked = true; return toast("Il faut garder au moins les icônes ou les noms"); }
+      setTheme({ [key]: e.target.checked });
+    }; };
+    both("lIcons", "lLabels", "icons"); both("lLabels", "lIcons", "labels");
+    $("lUpper").onchange = (e) => setTheme({ upper: e.target.checked });
+    $("lBg").onchange = (e) => { setTheme({ bgFx: e.target.value }); buildLook(); };
+    if ($("lImg")) $("lImg").onchange = (e) => {
+      const v = e.target.value.trim();
+      if (v && !IMG_RE.test(v)) { toast("Lien d'image invalide : il doit commencer par http:// ou https://"); e.target.value = T().bgImg; return; }
+      setTheme({ bgImg: v });
+    };
+    if ($("lDim")) live("lDim", "bgDim", "%");
+    if ($("lGlass")) $("lGlass").onchange = (e) => setTheme({ glass: e.target.checked });
+    $("lReset").onclick = () => { L.theme = null; applyLook(); saveL(); buildLook(); toast("Apparence par défaut", true); };
+  }
+
+  // ---- Connexion à OBS / Streamlabs (les mots de passe ne sont jamais renvoyés par le PC) ----
+  const detHtml = (d, app) => d && !d.error
+    ? `<div class="det"><b>${esc(app)} connecté ✓</b><br>Scènes : ${(d.scenes || []).map(esc).join(", ") || "-"}<br>Sources : ${(d.audio || []).map(esc).join(", ") || "-"}</div>`
+    : `<div class="det err"><b>${esc(app)} :</b> ${esc(d?.error || "non connecté")}</div>`;
+
+  async function buildConn() {
+    const box = $("connBox");
+    if (!box) return;
+    let c;
+    try { c = await api("/api/connection"); }
+    catch (e) { box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; }
+    const draw = (app) => {
+      const isObs = app === "obs", cur = isObs ? c.obs : c.streamlabs;
+      const has = isObs ? cur.hasPassword : cur.hasToken;
+      box.innerHTML = `
+        <div class="srow"><label for="cApp">Logiciel</label><select id="cApp">${opt("obs", "OBS Studio", isObs)}${opt("streamlabs", "Streamlabs Desktop", !isObs)}</select></div>
+        <div class="srow"><label for="cHost">Adresse IP du PC ${isObs ? "d'OBS" : "de Streamlabs"}</label><input class="txt" id="cHost" value="${esc(cur.host)}" placeholder="127.0.0.1" spellcheck="false" autocomplete="off"></div>
+        <div class="srow"><label for="cPort">Port</label><input class="txt" id="cPort" type="number" min="1" max="65535" value="${+cur.port}" style="width:110px"></div>
+        <div class="srow"><label for="cPw">${isObs ? "Mot de passe WebSocket" : "Token API"}</label><input class="txt" id="cPw" type="password" autocomplete="new-password" placeholder="${has ? "•••••• (inchangé)" : "aucun"}"></div>
+        ${isObs && has ? `<label class="chk"><input type="checkbox" id="cNoPw"> OBS n'a plus de mot de passe</label>` : ""}
+        <p class="hint">${isObs ? "Dans OBS : Outils › Paramètres du serveur WebSocket (port 4455 par défaut). Mets 127.0.0.1 si OBS tourne sur ce PC." : "Dans Streamlabs : Paramètres › Contrôle à distance › afficher les détails (port 59650 par défaut)."}
+          Laisse le mot de passe vide pour garder l'actuel.${c.local ? "" : " Depuis un autre appareil que le PC du serveur, retape-le si tu changes l'adresse ou le port."}</p>
+        <div class="srow"><button class="sb primary" id="cSave">Enregistrer et tester</button></div>
+        <div id="cRes"></div>`;
+      $("cApp").onchange = (e) => draw(e.target.value);
+      $("cSave").onclick = async () => {
+        const part = { host: $("cHost").value.trim(), port: +$("cPort").value };
+        const pw = $("cPw").value;
+        if (pw) part[isObs ? "password" : "token"] = pw;
+        else if ($("cNoPw")?.checked) part.password = "";
+        $("cSave").disabled = true;
+        $("cRes").innerHTML = `<p class="hint">Connexion en cours…</p>`;
+        try {
+          const r = await api("/api/connection", { method: "POST", body: JSON.stringify({ logiciel: app, [app]: part }) });
+          c = r.connection;
+          draw(c.logiciel);
+          $("cRes").innerHTML = detHtml(r.detected, app === "obs" ? "OBS" : "Streamlabs");
+          pollState();
+        } catch (e) {
+          $("cRes").innerHTML = `<div class="det err">${esc(e.message)}</div>`;
+          $("cSave").disabled = false;
+        }
+      };
+    };
+    draw(c.logiciel);
+  }
+
+  // ---- Fenêtre « Connecter un appareil » (QR code + infos) ----------------------
+  let qrLib = null;
+  const loadQr = () => qrLib || (qrLib = new Promise((res) => {
+    if (window.QRCode) return res(window.QRCode);
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js";
+    s.onload = () => res(window.QRCode || null);
+    s.onerror = () => { qrLib = null; res(null); };
+    document.head.appendChild(s);
+  }));
+  async function openInfo() {
+    $("info").classList.remove("hidden");
+    $("qr").innerHTML = "";
+    $("infoDet").innerHTML = `<p class="hint">Recherche de ${esc(state.app || "OBS")}…</p>`;
+    try {
+      const d = await api("/api/info");
+      $("infoAddr").textContent = d.address;
+      $("infoTok").textContent = d.token;
+      $("infoUrl").textContent = d.url;
+      $("infoDet").innerHTML = detHtml(d.detected, d.app);
+      const Q = await loadQr();
+      $("qr").innerHTML = "";
+      if (Q) new Q($("qr"), { text: d.url, width: 220, height: 220, correctLevel: Q.CorrectLevel.M });
+      else $("qr").innerHTML = `<p style="color:#000;margin:0;max-width:220px">QR code indisponible sans Internet : tape l'adresse et le code ci-dessous.</p>`;
+    } catch (e) {
+      $("infoDet").innerHTML = `<div class="det err">${esc(e.message)}</div>`;
+    }
+  }
+  function closeInfo() { $("info").classList.add("hidden"); }
+  $("qrBtn").onclick = openInfo;
+  $("infoX").onclick = closeInfo;
+  $("infoOk").onclick = closeInfo;
+  $("info").addEventListener("click", (e) => { if (e.target.id === "info") closeInfo(); });
+  $("infoConn").onclick = () => { closeInfo(); openSettings(); $("setBody").parentElement.scrollTop = 0; };
+
+  // ---- Assistant de configuration : premier lancement (ou ⚙️ / menu de l'icône) ----
+  let SU = null;
+  async function openSetup() {
+    closePop(); closeInfo(); closeSettings();
+    let c = {};
+    try { c = await api("/api/connection"); } catch {}
+    const app = c.logiciel === "streamlabs" ? "streamlabs" : "obs", cur = (app === "obs" ? c.obs : c.streamlabs) || {};
+    SU = { step: 0, app, local: !!c.local, firstRun: !!config?.setup, conn: c, det: null, ok: false, applied: false,
+      where: !cur.host || /^(127\.0\.0\.1|localhost|::1)$/.test(cur.host) ? "here" : "other" };
+    $("setup").classList.remove("hidden");
+    drawSetup();
+  }
+  function closeSetup() { $("setup").classList.add("hidden"); SU = null; }
+  async function finishSetup(skip) {
+    if (SU?.firstRun && !SU.applied) {
+      try { const r = await api("/api/setup", { method: "POST", body: JSON.stringify({ skip: true }) }); config = r.config; } catch {}
+    }
+    closeSetup();
+    if (!skip) toast("C'est prêt ! Tu peux tout modifier avec ✏️ et ⚙️", true);
+  }
+  $("setup").addEventListener("click", (e) => { if (e.target.id === "setup") closeSetup(); });
+
+  const suSteps = () => ["hello", "tuto", "conn", ...(SU.firstRun && SU.det?.scenes?.length ? ["buttons"] : []), "phone"];
+  const suGuess = (list, re) => list.find((x) => re.test(x)) || "";
+
+  function obsTuto(other) {
+    return `<ol class="tuto">
+      <li>Ouvre <b>OBS Studio</b>${other ? " sur l'autre PC" : ""}. Il faut la version <b>28 ou plus récente</b> (le WebSocket est déjà inclus) : sinon, mets OBS à jour.</li>
+      <li>Dans le menu du haut, clique sur <b>Outils</b> › <b>Paramètres du serveur WebSocket</b>.</li></ol>
+      <div class="mock"><div class="mock-bar"><span>Fichier</span><span>Édition</span><span>Affichage</span><span>Docks</span><span>Profil</span><span class="hl">Outils</span><span>Aide</span></div>
+        <div class="mock-menu"><div>Assistant de configuration automatique</div><div class="hl">Paramètres du serveur WebSocket</div><div>Scripts</div></div></div>
+      <ol class="tuto" start="3">
+      <li>Coche <b>Activer le serveur WebSocket</b> ①. Laisse le port <b>4455</b>.</li>
+      <li>Coche <b>Activer l'authentification</b> ② (si le mot de passe est vide, clique sur « Générer le mot de passe »).</li>
+      <li>Clique sur <b>Afficher les informations de connexion</b> ③ et <b>copie le mot de passe</b>${other ? " (et note l'<b>IP du serveur</b>)" : ""}.</li>
+      <li>Clique sur <b>Appliquer</b> puis <b>OK</b>. OBS doit rester ouvert pendant que tu utilises le Stream Deck.</li>
+      ${other ? `<li>Sur le PC d'OBS, si Windows affiche une alerte du <b>pare-feu</b> pour OBS, coche <b>Réseaux privés</b> et autorise.</li>` : ""}</ol>
+      <div class="mock"><div class="mock-title">Paramètres du serveur WebSocket<span>✕</span></div><div class="mock-body">
+        <fieldset><legend>Paramètres du plugin</legend>
+          <label class="hl"><span class="cb on"></span>Activer le serveur WebSocket <span class="tag">①</span></label>
+          <label><span class="cb"></span>Activer les alertes de la barre d'état système</label>
+          <label><span class="cb"></span>Afficher les messages de débogage</label></fieldset>
+        <fieldset><legend>Paramètres du serveur</legend>
+          <div class="mrow">Port du serveur <span class="inp">4455</span></div>
+          <label class="hl"><span class="cb on"></span>Activer l'authentification <span class="tag">②</span></label>
+          <div class="mrow">Mot de passe du serveur <span class="inp">••••••••••••</span><span class="mbtn">Générer le mot de passe</span></div>
+          <div class="mrow"><span class="mbtn hl">Afficher les informations de connexion</span><span class="tag">③</span></div></fieldset>
+      </div><div class="mock-foot"><span class="mbtn">OK</span><span class="mbtn">Annuler</span><span class="mbtn">Appliquer</span></div></div>
+      <div class="mock"><div class="mock-title">Informations de connexion WebSocket<span>✕</span></div><div class="mock-body">
+        <div class="mrow${other ? " hl" : ""}">IP du serveur <span class="inp">192.168.1.20</span><span class="mbtn">Copier</span></div>
+        <div class="mrow">Port du serveur <span class="inp">4455</span><span class="mbtn">Copier</span></div>
+        <div class="mrow hl">Mot de passe du serveur <span class="inp">••••••••••••</span><span class="mbtn">Copier</span></div></div></div>
+      <p class="hint">Les menus peuvent varier un peu selon la version d'OBS.</p>`;
+  }
+  function slTuto(other) {
+    return `<ol class="tuto">
+      <li>Ouvre <b>Streamlabs Desktop</b>${other ? " sur l'autre PC" : ""} et clique sur <b>⚙️ Paramètres</b> (en bas à gauche).</li>
+      <li>Va dans <b>Contrôle à distance</b> (Remote Control).</li>
+      <li>Clique sur le QR code flouté pour l'afficher, puis sur <b>Afficher les détails</b> (show details).</li>
+      <li>Copie le <b>Token API</b>${other ? " et note l'<b>adresse IP</b>" : ""}. Le port est <b>59650</b>.</li>
+      <li>Laisse Streamlabs ouvert pendant que tu utilises le Stream Deck.</li></ol>
+      <div class="mock"><div class="mock-title">Paramètres › Contrôle à distance<span>✕</span></div><div class="mock-body">
+        <div class="mrow"><span class="inp" style="min-width:70px;height:58px;filter:blur(2px)">▦▦▦</span><span class="mbtn hl">Afficher les détails</span></div>
+        <div class="mrow">Adresses IP <span class="inp">192.168.1.20</span></div><div class="mrow">Port <span class="inp">59650</span></div>
+        <div class="mrow hl">Token API <span class="inp">••••••••••••</span></div></div></div>`;
+  }
+
+  function drawSetup() {
+    const box = $("setup").firstElementChild, S = SU, steps = suSteps(), k = steps[S.step], obs = S.app === "obs";
+    const name = obs ? "OBS" : "Streamlabs", other = S.where === "other";
+    const cur = (obs ? S.conn.obs : S.conn.streamlabs) || {};
+    let body = "", next = "Suivant →";
+    if (k === "hello") body = `<h2>👋 Bienvenue dans ton Stream Deck</h2>
+      <p>On va le connecter à ton logiciel de stream. Ça prend 2 minutes, et tu pourras tout changer plus tard dans ⚙️.</p>
+      <div class="fld"><span>Quel logiciel utilises-tu pour streamer ?</span></div>
+      <div class="cards"><button data-app="obs" class="${obs ? "sel" : ""}">OBS Studio<small>Le plus courant</small></button>
+        <button data-app="streamlabs" class="${obs ? "" : "sel"}">Streamlabs Desktop<small>Streamlabs OBS</small></button></div>
+      <div class="fld"><span>Où tourne-t-il ?</span></div>
+      <div class="cards"><button data-where="here" class="${other ? "" : "sel"}">Sur ce PC<small>Le même PC que le Stream Deck</small></button>
+        <button data-where="other" class="${other ? "sel" : ""}">Sur un autre PC<small>Setup à 2 PC (PC de stream séparé)</small></button></div>`;
+    else if (k === "tuto") body = `<h2>⚙️ Active la télécommande dans ${name}</h2>
+      <p class="hint">${name} doit accepter les connexions du Stream Deck. Voici où cliquer :</p>${obs ? obsTuto(other) : slTuto(other)}`;
+    else if (k === "conn") {
+      const has = obs ? cur.hasPassword : cur.hasToken;
+      body = `<h2>🔌 Connexion à ${name}</h2>
+        ${other ? `<div class="fld"><span>Adresse IP du PC ${obs ? "d'OBS" : "de Streamlabs"} (« IP du serveur »)</span><input class="txt" id="suHost" value="${esc(/^(127\.0\.0\.1|localhost)$/.test(cur.host || "") ? "" : cur.host || "")}" placeholder="ex. 192.168.1.20" spellcheck="false" autocomplete="off"></div>`
+          : `<p class="hint">${name} est sur ce PC : l'adresse est 127.0.0.1.</p>`}
+        <div class="fld"><span>Port</span><input class="txt" id="suPort" type="number" min="1" max="65535" value="${+(cur.port || (obs ? 4455 : 59650))}" style="width:120px"></div>
+        <div class="fld"><span>${obs ? "Mot de passe du serveur" : "Token API"}</span><input class="txt" id="suPw" type="password" autocomplete="new-password"
+          placeholder="${has ? "•••••• (déjà enregistré : laisse vide pour le garder)" : "colle-le ici"}"></div>
+        <div class="srow"><button class="sb primary" id="suTest">Tester la connexion</button></div><div id="suRes">${S.resHtml || ""}</div>`;
+      next = S.ok ? "Suivant →" : "Passer cette étape →";
+    } else if (k === "buttons") {
+      const d = S.det, sc = d.scenes, au = d.audio;
+      S.sel = S.sel || { scenes: new Set(sc.filter((s) => !/fin|end|outro/i.test(s)).slice(0, 8)), mic: suGuess(au, /mic|micro/i),
+        desk: suGuess(au, /bureau|desktop|audio pc|son pc/i), ending: suGuess(sc, /fin|ending|end|outro/i), extra: new Set() };
+      const sel = S.sel, opts = (list, v) => opt("", "— aucune —", !v) + list.map((x) => opt(x, x, x === v)).join("");
+      body = `<h2>🎛️ Tes boutons</h2>
+        <p class="hint">${name} est connecté ✓. On adapte les boutons de départ à ta config. Tu pourras tout réorganiser avec ✏️.</p>
+        <div class="fld"><span>Un bouton pour chaque scène cochée</span><div class="checks">${sc.map((s) =>
+          `<label class="chk"><input type="checkbox" data-sc="${esc(s)}"${sel.scenes.has(s) ? " checked" : ""}> ${esc(s)}</label>`).join("")}</div></div>
+        <div class="fld"><span>🎙️ Ton micro (bouton « Micro » et curseur de volume)</span><select id="suMic">${opts(au, sel.mic)}</select></div>
+        <div class="fld"><span>🔊 Le son du PC (bouton « Son PC » et curseur)</span><select id="suDesk">${opts(au, sel.desk)}</select></div>
+        <div class="fld"><span>🏁 Scène de fin de live (bouton « Ending » : passe sur cette scène puis coupe le live 2 min après)</span><select id="suEnd">${opts(sc, sel.ending)}</select></div>
+        <details class="hint"><summary>Ajouter d'autres curseurs de volume (musique, Discord, jeu…)</summary><div class="checks">${au.filter((a) => a !== sel.mic && a !== sel.desk).map((s) =>
+          `<label class="chk"><input type="checkbox" data-ex="${esc(s)}"${sel.extra.has(s) ? " checked" : ""}> ${esc(s)}</label>`).join("")}</div></details>`;
+      next = "Créer mes boutons →";
+    } else if (k === "phone") {
+      body = `<h2>📱 Connecte ton téléphone</h2>
+        <p>Scanne ce QR code avec l'appareil photo du téléphone. Il doit être sur le <b>même Wi-Fi</b> que ce PC.</p>
+        <div id="suQr" class="qrbox"></div>
+        <ol class="tuto"><li>Si Windows demande l'autorisation du <b>pare-feu</b> pour Python, coche <b>Réseaux privés</b> et accepte.</li>
+          <li>Sur le téléphone, choisis <b>Ajouter à l'écran d'accueil</b> : le Stream Deck s'ouvre alors comme une appli.</li>
+          <li>Le serveur tourne en arrière-plan : son <b>icône</b> est en bas à droite de l'écran, près de l'horloge (clic droit pour Quitter).</li></ol>
+        ${onServerPc() ? `<p><button class="sb" id="suLnk">🖥️ Créer le raccourci sur le Bureau</button>
+          <span class="hint" id="suLnkR">pour relancer le Stream Deck plus tard (aussi dans le menu Démarrer)</span></p>` : ""}
+        <p class="hint">Facultatif : connecte ton compte Twitch (⚙️ › Compte Twitch) pour écrire dans le chat et modérer.</p>`;
+      next = "Terminer ✓";
+    }
+    box.innerHTML = `<div class="edhead"><h2 style="flex:1;font-size:15px;color:var(--muted)">Assistant de configuration · étape ${S.step + 1}/${steps.length}</h2>
+        <button class="hbtn" id="suX" aria-label="Fermer">✕</button></div>
+      <div class="sudots">${steps.map((_, i) => `<i class="${i <= S.step ? "on" : ""}"></i>`).join("")}</div>
+      ${body}
+      <div class="edfoot">${S.step ? `<button class="sb" id="suBack">← Retour</button>` : `<button class="sb" id="suSkip">${S.firstRun ? "Passer l'assistant" : "Fermer"}</button>`}
+        <span class="grow"></span><button class="sb primary" id="suNext">${next}</button></div>`;
+
+    box.querySelectorAll("[data-app]").forEach((b) => b.onclick = () => { S.app = b.dataset.app; S.ok = false; S.resHtml = ""; drawSetup(); });
+    box.querySelectorAll("[data-where]").forEach((b) => b.onclick = () => { S.where = b.dataset.where; S.ok = false; S.resHtml = ""; drawSetup(); });
+    box.querySelectorAll("[data-sc]").forEach((c) => c.onchange = () => S.sel.scenes[c.checked ? "add" : "delete"](c.dataset.sc));
+    box.querySelectorAll("[data-ex]").forEach((c) => c.onchange = () => S.sel.extra[c.checked ? "add" : "delete"](c.dataset.ex));
+    if ($("suMic")) { $("suMic").onchange = (e) => S.sel.mic = e.target.value; $("suDesk").onchange = (e) => S.sel.desk = e.target.value; $("suEnd").onchange = (e) => S.sel.ending = e.target.value; }
+    if ($("suTest")) $("suTest").onclick = suTest;
+    if ($("suLnk")) $("suLnk").onclick = makeShortcut;
+    $("suX").onclick = closeSetup;
+    if ($("suSkip")) $("suSkip").onclick = () => finishSetup(true);
+    if ($("suBack")) $("suBack").onclick = () => { S.step--; drawSetup(); };
+    $("suNext").onclick = async () => {
+      if (k === "buttons") {
+        const s = S.sel, btn = $("suNext");
+        btn.disabled = true;
+        try {
+          const r = await api("/api/setup", { method: "POST", body: JSON.stringify({ scenes: [...s.scenes], mic: s.mic, desk: s.desk, ending: s.ending, extra_audio: [...s.extra] }) });
+          config = r.config; S.applied = true; render(); if (editing) refreshEditInfo();
+          toast("Boutons créés ✓", true);
+        } catch (e) { btn.disabled = false; return toast(e.message); }
+      }
+      if (k === "phone") return finishSetup(false);
+      S.step++; drawSetup();
+      $("setup").firstElementChild.scrollTop = 0;
+    };
+    if (k === "phone") suQr();
+  }
+
+  // Raccourci Bureau + menu Démarrer, créé par le serveur (pas de .bat : les antivirus les bloquent souvent)
+  const onServerPc = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && /Windows/.test(navigator.userAgent);
+  async function makeShortcut() {
+    const btn = this;
+    btn.disabled = true;
+    try {
+      await api("/api/shortcut", { method: "POST", body: "{}" });
+      toast("Raccourci « Stream Deck mobile » créé sur le Bureau ✓", true);
+      if ($("suLnkR")) $("suLnkR").textContent = "✓ créé sur le Bureau et dans le menu Démarrer";
+    } catch (e) { toast(e.message); }
+    btn.disabled = false;
+  }
+
+  async function suTest() {
+    const S = SU, obs = S.app === "obs", btn = $("suTest");
+    const host = S.where === "other" ? $("suHost").value.trim() : "127.0.0.1";
+    if (!host) return toast("Tape l'adresse IP du PC " + (obs ? "d'OBS" : "de Streamlabs"));
+    const part = { host, port: +$("suPort").value || (obs ? 4455 : 59650) };
+    const pw = $("suPw").value;
+    if (pw) part[obs ? "password" : "token"] = pw;
+    btn.disabled = true; btn.textContent = "Test en cours…";
+    try {
+      const r = await api("/api/connection", { method: "POST", body: JSON.stringify({ logiciel: S.app, [S.app]: part }) });
+      S.conn = r.connection || S.conn; S.det = r.detected; S.ok = !!(r.detected && !r.detected.error);
+      const name = obs ? "OBS" : "Streamlabs";
+      if (S.ok) S.resHtml = detHtml(r.detected, name);
+      else {
+        const err = r.detected?.error || "non connecté", pwErr = /mot de passe|token|auth/i.test(err);
+        S.resHtml = `<div class="det err"><b>${esc(name)} :</b> ${esc(err)}<ul>${pwErr
+          ? `<li>Recopie le ${obs ? "mot de passe depuis « Afficher les informations de connexion »" : "Token API"} (sans espace au début ou à la fin).</li>`
+          : `<li>${esc(name)} est-il bien ouvert ?</li><li>${obs ? "« Activer le serveur WebSocket » est-il coché (étape précédente), puis Appliquer ?" : "Le contrôle à distance est-il activé ?"}</li>
+             <li>Le port est-il le bon (${obs ? "4455" : "59650"} par défaut) ?</li>
+             ${S.where === "other" ? `<li>L'IP est-elle la bonne ? Les deux PC sont-ils sur le même réseau ?</li><li>Le pare-feu Windows du PC ${obs ? "d'OBS" : "de Streamlabs"} autorise-t-il ${esc(name)} (réseaux privés) ?</li>` : ""}`}</ul></div>`;
+      }
+    } catch (e) { S.ok = false; S.resHtml = `<div class="det err">${esc(e.message)}</div>`; }
+    drawSetup();
+  }
+
+  async function suQr() {
+    const q = $("suQr");
+    if (!q) return;
+    try {
+      const d = await api("/api/info"), Q = await loadQr();
+      if (!$("suQr")) return;
+      q.innerHTML = "";
+      if (Q) { q.id = "suQr"; const holder = el("div"); holder.style.cssText = "background:#fff;padding:12px;border-radius:12px;width:max-content;margin:6px auto";
+        q.appendChild(holder); new Q(holder, { text: d.url, width: 200, height: 200, correctLevel: Q.CorrectLevel.M }); }
+      q.insertAdjacentHTML("beforeend", `<div class="kv"><span>Ou tape cette adresse sur le téléphone</span><code>${esc(d.url)}</code></div>`);
+    } catch (e) { q.innerHTML = `<div class="det err">${esc(e.message)}</div>`; }
+  }
+
+  function buildPages() {
+    const list = $("pglist");
+    if (!list || !config) return;
+    list.innerHTML = "";
+    config.pages.forEach((pg, k) => {
+      const row = el("div", "pgrow");
+      const inp = el("input", "txt");
+      inp.value = pg.name; inp.maxLength = 30; inp.setAttribute("aria-label", "Nom de la page");
+      inp.onchange = () => {
+        const v = inp.value.trim();
+        if (v && v !== pg.name) editOp({ op: "renamePage", page: k, name: v }, "Page renommée"); else inp.value = pg.name;
+      };
+      const del = el("button", "sb", "✕");
+      del.title = "Supprimer la page"; del.disabled = config.pages.length < 2;
+      del.onclick = () => {
+        const n = pg.buttons.length;
+        if (confirm(`Supprimer la page « ${pg.name} »${n ? ` et ses ${n} bouton(s)` : ""} ?\nUne copie de l'ancienne configuration est gardée dans config.sauvegarde.json.`))
+          editOp({ op: "deletePage", page: k }, "Page supprimée");
+      };
+      row.append(inp, del);
+      list.appendChild(row);
+    });
+  }
+
+  const WIDTHS = [[1, "Étroite"], [2, "Normale"], [3, "Large"], [4, "Très large"]];
+  const HEIGHTS = [[0, "Hauteur : selon le contenu"], [1, "Hauteur : remplir"], [2, "Hauteur : remplir ×2"], [3, "Hauteur : remplir ×3"]];
+
+  function buildPanels() {
+    const list = $("plist");
+    if (!list) return;
+    if (!Array.isArray(L.columns) || !L.columns.length) L.columns = PRESETS.tabsChat();
+    const pages = config?.pages || [];
+    const nC = L.columns.length;
+    const done = () => { apply(); buildPanels(); };
+    list.innerHTML = "";
+    L.columns.forEach((col, ci) => {
+      col.panels = col.panels || [];
+      const box = el("div", "colbox");
+      const head = el("div", "pl-top");
+      head.innerHTML = `<b>Colonne ${ci + 1}</b>
+        <select data-c="w" aria-label="Largeur de la colonne">${WIDTHS.map(([v, t]) => opt(v, t, (+col.w || 1) === v)).join("")}</select>
+        <button class="sb" data-c="left" title="Déplacer la colonne à gauche"${ci === 0 ? " disabled" : ""}>←</button>
+        <button class="sb" data-c="right" title="Déplacer la colonne à droite"${ci === nC - 1 ? " disabled" : ""}>→</button>
+        <button class="sb" data-c="del" title="Supprimer la colonne">✕</button>`;
+      head.onchange = (e) => { col.w = +e.target.value; done(); };
+      head.onclick = (e) => {
+        const a = e.target.dataset?.c;
+        if (!a || a === "w") return;
+        if (a === "del") { if (col.panels.length && !confirm(`Supprimer la colonne ${ci + 1} et ses panneaux ?`)) return; L.columns.splice(ci, 1); }
+        else { const j = a === "left" ? ci - 1 : ci + 1; [L.columns[ci], L.columns[j]] = [L.columns[j], L.columns[ci]]; }
+        done();
+      };
+      box.appendChild(head);
+
+      col.panels.forEach((p, pi) => {
+        const kind = p.t === "page" ? "page:" + (p.page | 0) : p.t;
+        const h = p.h == null ? (p.t === "chat" ? 1 : 0) : +p.h;
+        const row = el("div", "pl");
+        row.innerHTML = `
+          <div class="pl-top"><b>Panneau ${pi + 1}</b>
+            <button class="sb" data-a="up" title="Monter"${pi === 0 ? " disabled" : ""}>↑</button>
+            <button class="sb" data-a="down" title="Descendre"${pi === col.panels.length - 1 ? " disabled" : ""}>↓</button>
+            <button class="sb" data-a="left" title="Vers la colonne de gauche"${ci === 0 ? " disabled" : ""}>⇐</button>
+            <button class="sb" data-a="right" title="Vers la colonne de droite"${ci === nC - 1 ? " disabled" : ""}>⇒</button>
+            <button class="sb" data-a="del" title="Supprimer le panneau">✕</button></div>
+          <div class="pl-f">
+            <select data-f="t" aria-label="Contenu">${opt("tabs", "📑 Onglets (toutes les pages)", kind === "tabs")}${pages.map((pg, i) => opt("page:" + i, "📄 " + pg.name, kind === "page:" + i)).join("")}${opt("chat", "💬 Chat Twitch", kind === "chat")}</select>
+            <select data-f="h" aria-label="Hauteur">${HEIGHTS.map(([v, t]) => opt(v, t, h === v)).join("")}</select>
+            ${p.t === "chat"
+              ? `<input class="txt" data-f="ch" spellcheck="false" autocomplete="off" placeholder="chaîne (défaut : ${esc(L.channel || config?.twitch || "aucune")})" value="${esc(p.ch || "")}">`
+              : `<select data-f="cols" aria-label="Colonnes de boutons">${opt(0, "Boutons : taille auto", !(p.cols > 0))}${[2, 3, 4, 5, 6, 7, 8].map((c) => opt(c, c + " boutons par ligne", p.cols === c)).join("")}</select>`}
+          </div>`;
+        row.addEventListener("change", (e) => {
+          const f = e.target.dataset.f, v = e.target.value;
+          if (f === "t") { if (v.startsWith("page:")) { p.t = "page"; p.page = +v.slice(5); } else p.t = v; }
+          else if (f === "h") p.h = +v;
+          else if (f === "cols") p.cols = +v;
+          else if (f === "ch") {
+            const c = cleanChan(v);
+            if (c === null) { toast("Nom de chaîne Twitch invalide"); e.target.value = p.ch || ""; return; }
+            p.ch = c;
+          }
+          done();
+        });
+        row.addEventListener("click", (e) => {
+          const a = e.target.dataset?.a;
+          if (!a) return;
+          if (a === "del") col.panels.splice(pi, 1);
+          else if (a === "up" || a === "down") {
+            const j = a === "up" ? pi - 1 : pi + 1;
+            [col.panels[pi], col.panels[j]] = [col.panels[j], col.panels[pi]];
+          } else {
+            const target = L.columns[a === "left" ? ci - 1 : ci + 1];
+            target.panels = target.panels || [];
+            target.panels.push(col.panels.splice(pi, 1)[0]);
+          }
+          done();
+        });
+        box.appendChild(row);
+      });
+      const add = el("button", "sb", "+ Panneau dans cette colonne");
+      add.onclick = () => { col.panels.push(P("page", 0)); done(); };
+      box.appendChild(add);
+      list.appendChild(box);
+    });
+  }
+
+  // ---- Mode édition des boutons ----------------------------------------------
+  async function refreshEditInfo() {
+    editInfo = await api("/api/edit-info");
+    const d = editInfo.detected || {};
+    $("dlScenes").innerHTML = (d.scenes || []).map((s) => `<option value="${esc(s)}">`).join("");
+    $("dlAudio").innerHTML = (d.audio || []).map((s) => `<option value="${esc(s)}">`).join("");
+  }
+  async function setEditing(on) {
+    if (on) {
+      try { await refreshEditInfo(); } catch (e) { return toast("Édition impossible : " + e.message); }
+    }
+    editing = on;
+    document.body.classList.toggle("editing", on);
+    $("editBar").classList.toggle("hidden", !on);
+    $("editBtn").classList.toggle("on", on);
+    render();
+  }
+  $("editBtn").onclick = () => setEditing(!editing);
+  $("editDone").onclick = () => setEditing(false);
+
+  async function editOp(req, okMsg) {
+    try {
+      const r = await api("/api/edit", { method: "POST", body: JSON.stringify(req) });
+      config = r.config;
+      editInfo = { detected: {}, ...(editInfo || {}), ...r.edit };
+      render();
+      if (!$("settings").classList.contains("hidden")) { buildPages(); buildPanels(); }
+      if (okMsg) toast(okMsg, true);
+      return true;
+    } catch (e) {
+      toast(e.message); render();
+      return false;
+    }
+  }
+
+  // Glisser-déposer : souris = on clique et on glisse ; tactile = appui long puis on glisse.
+  function enableDrag(grid, p) {
+    let st = null;
+    const tiles = () => [...grid.children].filter((c) => c.dataset.i != null);
+    const end = () => { if (st) clearTimeout(st.timer); document.body.classList.remove("dragmode"); st = null; };
+    const begin = () => {
+      st.drag = true; st.t.classList.add("dragging"); document.body.classList.add("dragmode");
+      try { grid.setPointerCapture(st.id); } catch {}
+      buzz(12);
+    };
+    grid.addEventListener("pointerdown", (e) => {
+      const t = e.target.closest("[data-i]");
+      if (!t || t.parentNode !== grid || e.button > 0) return;
+      st = { t, id: e.pointerId, x: e.clientX, y: e.clientY, drag: false, from: tiles().indexOf(t), touch: e.pointerType !== "mouse" };
+      if (st.touch) st.timer = setTimeout(() => st && !st.drag && begin(), 300);
+    });
+    grid.addEventListener("pointermove", (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      const dist = Math.hypot(e.clientX - st.x, e.clientY - st.y);
+      if (!st.drag) {
+        if (st.touch) { if (dist > 10) end(); return; } // le doigt a bougé avant l'appui long : c'est un défilement
+        if (dist < 6) return;
+        begin();
+      }
+      e.preventDefault();
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-i]");
+      if (over && over !== st.t && over.parentNode === grid) {
+        const list = tiles(), a = list.indexOf(st.t), b = list.indexOf(over);
+        grid.insertBefore(st.t, a < b ? over.nextSibling : over);
+      }
+    });
+    grid.addEventListener("pointerup", (e) => {
+      if (!st || e.pointerId !== st.id) return;
+      const s = st;
+      end();
+      if (s.drag) {
+        s.t.classList.remove("dragging");
+        const to = tiles().indexOf(s.t);
+        if (to !== s.from) editOp({ op: "move", page: p, index: s.from, toPage: p, to });
+      } else openEditor(p, +s.t.dataset.i);
+    });
+    grid.addEventListener("pointercancel", () => { const d = st?.drag; end(); if (d) render(); });
+    grid.addEventListener("touchmove", (e) => { if (st?.drag) e.preventDefault(); }, { passive: false });
+    grid.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+  // ---- Fenêtre de modification d'un bouton ---------------------------------------
+  const ACTIONS = [
+    ["Stream", [["stream:toggle_stream", "🔴 Live : démarrer / arrêter"], ["stream:start_stream", "Démarrer le live"], ["stream:stop_stream", "Arrêter le live"],
+      ["stream:toggle_record", "⏺️ Enregistrement : démarrer / arrêter"], ["stream:start_record", "Démarrer l'enregistrement"], ["stream:stop_record", "Arrêter l'enregistrement"],
+      ["stream:save_replay", "✂️ Sauvegarder le replay (clip)"], ["stream:start_replay", "Démarrer le replay"], ["stream:stop_replay", "Arrêter le replay"]]],
+    ["Scènes et sources", [["stream:scene", "🎬 Changer de scène"], ["stream:toggle_mute", "🎙️ Couper / rétablir une source"],
+      ["stream:mute", "Couper une source"], ["stream:unmute", "Rétablir une source"]]],
+    ["Twitch (compte connecté dans ⚙️)", [["tw:marker", "📍 Marqueur dans la vidéo"], ["tw:commercial", "📺 Lancer une pub"],
+      ["tw:clear", "🧹 Vider le chat"], ["tw:slow", "🐢 Mode lent : activer / désactiver"], ["tw:emote_only", "😀 Émotes seulement : on / off"],
+      ["tw:sub_only", "⭐ Abonnés seulement : on / off"], ["tw:followers_only", "💜 Followers seulement : on / off"],
+      ["tw:raid", "🚀 Raid vers une chaîne"], ["tw:unraid", "↩️ Annuler le raid"], ["tw:say", "💬 Envoyer un message"], ["tw:announce", "📢 Annonce dans le chat"]]],
+    ["Lampes Philips Hue (pont associé dans ⚙️)", [["hue:toggle", "💡 Allumer / éteindre"], ["hue:on", "Allumer"], ["hue:off", "Éteindre"],
+      ["hue:scene", "🌅 Scène Hue"], ["hue:color", "🎨 Couleur"], ["hue:white", "🤍 Blanc (chaud, neutre, froid)"], ["hue:bri", "🔆 Luminosité précise"],
+      ["hue:blink", "🚨 Clignoter 15 s (alerte)"], ["hue:loop", "🌈 Arc-en-ciel : activer / arrêter"]]],
+    ["PC", [["hotkey", "⌨️ Raccourci clavier"], ["url", "🌐 Ouvrir un lien"], ["launch", "🚀 Lancer un programme"], ["cmd", "💻 Commande"]]],
+  ];
+  const ICONS = ["🔴", "⏺️", "✂️", "🎙️", "🔇", "🔊", "🎮", "💬", "☕", "🏁", "🎬", "🎵", "📷", "🎧", "⭐", "❤️", "🔥", "🎉", "👋", "🚀", "📢", "⏯️", "⏭️", "🌐", "💡", "🌈"];
+  const COLORS = ["#e5484d", "#f76b15", "#ffc53d", "#30a46c", "#12a594", "#0090ff", "#3e63dd", "#8e4ec6", "#d6409f", "#3a3f4b"];
+  const fld = (label, html) => `<div class="fld"><span>${esc(label)}</span>${html}</div>`;
+  const autoState = (d) => {
+    const a = d.action || {};
+    if (a.type === "hue") return /^(toggle|on)$/.test(a.do) && a.target ? "hue:" + a.target : "";
+    if (a.type !== "stream") return "";
+    if (/_stream$/.test(a.do)) return "streaming";
+    if (/_record$/.test(a.do)) return "recording";
+    if (a.do === "scene" && a.scene) return "scene:" + a.scene;
+    if (/mute/.test(a.do) && a.source) return "muted:" + a.source;
+    return "";
+  };
+
+  let ed = null;
+  function openEditor(p, i) {
+    if (!editInfo) return;
+    const src = i == null ? null : editInfo.pages[p]?.[i];
+    if (i != null && !src) return toast("Bouton introuvable : recharge la page");
+    const d = src ? JSON.parse(JSON.stringify(src))
+      : { kind: "button", label: "", icon: "⭐", color: "#0090ff", action: { type: "stream", do: "scene", scene: "" } };
+    d.action = d.action || { type: "stream", do: "toggle_mute", source: d.source || "" };
+    d.page = p;
+    d.stateMode = !src ? "auto" : !d.state ? "none" : d.state === autoState(d) ? "auto" : "keep";
+    ed = { p, i, d, orig: d.action, armed: false };
+    drawEditor();
+    $("editor").classList.remove("hidden");
+  }
+  function closeEditor() { $("editor").classList.add("hidden"); ed = null; }
+  $("editor").addEventListener("click", (e) => { if (e.target.id === "editor") closeEditor(); });
+
+  function drawPreview() {
+    const pv = $("edPrev");
+    if (!pv || !ed) return;
+    const d = ed.d, b = el("div", "btn");
+    if (d.color) b.style.setProperty("--c", d.color);
+    b.append(el("span", "ic", d.icon || ({ slider: "🔊", hue: "💡" }[d.kind] || "⬛")), el("span", "lb", d.label || ""));
+    pv.innerHTML = ""; pv.appendChild(b);
+  }
+
+  // Liste des pièces et des lampes Hue ; garde la valeur actuelle même si le pont ne répond pas
+  function hueSelect(key, cur, onlyDim) {
+    const h = editInfo.hue || {}, lights = (h.lights || []).filter((l) => !onlyDim || l.dim || l.id === cur);
+    const known = [...(h.groups || []), ...lights].some((x) => x.id === cur);
+    return `<select data-k="${key}">${cur && !known ? opt(cur, `Actuelle (${cur})`, true) : cur ? "" : opt("", "Choisis…", true)}
+      <optgroup label="Pièces et zones">${(h.groups || []).map((g) => opt(g.id, g.name, g.id === cur)).join("")}</optgroup>
+      <optgroup label="Lampes">${lights.map((l) => opt(l.id, l.name, l.id === cur)).join("")}</optgroup></select>`;
+  }
+  const hueHint = () => {
+    const h = editInfo.hue || {};
+    return !h.paired ? `<p class="hint">⚠️ Associe d'abord ton pont dans ⚙️ › Lampes Philips Hue.</p>` : h.error ? `<p class="hint">⚠️ ${esc(h.error)}</p>` : "";
+  };
+  function hueFields(a) {
+    const bri = (label, none) => fld(label, `<select data-k="bri">${none ? opt("", "Ne pas changer", !a.bri) : ""}${[...new Set([1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, +a.bri || 100])].sort((x, y) => x - y).map((v) => opt(v, v + " %", +a.bri === v)).join("")}</select>`);
+    if (a.do === "scene") {
+      const sc = editInfo.hue?.scenes || [], rooms = [...new Set(sc.map((s) => s.room))];
+      return fld("Scène (créée dans l'appli Hue)", `<select data-k="scene">${a.scene ? (sc.some((s) => s.id === a.scene) ? "" : opt(a.scene, "Actuelle", true)) : opt("", "Choisis…", true)}${rooms.map((r) =>
+        `<optgroup label="${esc(r)}">${sc.filter((s) => s.room === r).map((s) => opt(s.id, s.name, s.id === a.scene)).join("")}</optgroup>`).join("")}</select>`) + hueHint();
+    }
+    let x = fld("Lampe ou pièce", hueSelect("target", a.target || "", a.do === "bri"));
+    if (a.do === "color") {
+      a.color = a.color || "#8e4ec6";
+      x += fld("Couleur de la lampe", `<input type="color" data-k="hcolor" value="${esc(a.color)}" aria-label="Couleur de la lampe" style="width:100%;height:44px">`) + bri("Luminosité", true);
+    }
+    if (a.do === "white") {
+      a.white = a.white || "chaud";
+      x += fld("Blanc", `<select data-k="white">${[["chaud", "Chaud"], ["neutre", "Neutre"], ["froid", "Froid"]].map(([v, t]) => opt(v, t, a.white === v)).join("")}</select>`) + bri("Luminosité", true);
+    }
+    if (a.do === "bri") { a.bri = a.bri || 50; x += bri("Luminosité"); }
+    return x + hueHint();
+  }
+
+  function drawEditor() {
+    const { d, i } = ed, a = d.action, isHue = d.kind === "hue", isSl = d.kind === "slider" || isHue, local = !!editInfo.local;
+    const av = a.type === "stream" ? "stream:" + a.do : a.type === "twitch" ? "tw:" + a.do : a.type === "hue" ? "hue:" + a.do : a.type;
+    const det = editInfo.detected || {};
+    let acts = ACTIONS.map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(([v, t]) => {
+      const lock = (v === "launch" || v === "cmd") && !local;
+      return `<option value="${v}"${v === av ? " selected" : ""}${lock ? " disabled" : ""}>${esc(t)}${lock ? " (depuis le PC uniquement)" : ""}</option>`;
+    }).join("")}</optgroup>`).join("");
+    if (ed.orig.type === "advanced") acts = opt("advanced", `Action actuelle conservée (${ed.orig.kind}, voir config.json)`, av === "advanced") + acts;
+    let extra = "";
+    if (!isSl) {
+      if (av === "stream:scene") extra = fld("Scène", `<input data-k="scene" list="dlScenes" value="${esc(a.scene || "")}" placeholder="nom exact de la scène">`);
+      else if (/^stream:.*mute$/.test(av)) extra = fld("Source audio", `<input data-k="source" list="dlAudio" value="${esc(a.source || "")}" placeholder="nom exact de la source">`);
+      else if (av === "hotkey") extra = fld("Touches", `<input data-k="keys" value="${esc(a.keys || "")}" placeholder="ctrl+shift+f13">`) +
+        `<p class="hint">Séparées par « + ». Ex. : ctrl+shift+f13, media_play_pause, media_next, volume_up.</p>`;
+      else if (av === "url") extra = fld("Lien", `<input data-k="url" value="${esc(a.url || "")}" placeholder="https://…">`);
+      else if (av === "launch") extra = fld("Programme (chemin complet)", `<input data-k="path" value="${esc(a.path || "")}" placeholder="C:\\Program Files\\…\\programme.exe">`) +
+        fld("Arguments (facultatif)", `<input data-k="args" value="${esc(a.args || "")}">`);
+      else if (av === "cmd") extra = fld("Commande", `<input data-k="command" value="${esc(a.command || "")}">`);
+      else if (av === "tw:say" || av === "tw:announce") extra = fld("Message", `<input data-k="message" maxlength="500" value="${esc(a.message || "")}" placeholder="ex. Merci pour le follow !">`);
+      else if (av === "tw:raid") extra = fld("Chaîne à raid", `<input data-k="user" maxlength="25" value="${esc(a.user || "")}" placeholder="pseudo Twitch">`);
+      else if (av === "tw:marker") extra = fld("Description (facultatif)", `<input data-k="description" maxlength="140" value="${esc(a.description || "")}">`);
+      else if (av === "tw:commercial") {
+        if (!a.length) a.length = 30;
+        extra = fld("Durée de la pub", `<select data-k="length">${[30, 60, 90, 120, 150, 180].map((s) => opt(s, s + " secondes", +a.length === s)).join("")}</select>`);
+      }
+      else if (a.type === "hue") extra = hueFields(a);
+      if (av.startsWith("tw:")) extra += `<p class="hint">${TW.logged ? `Avec le compte ${esc(TW.name || TW.login)}.` : "⚠️ Connecte d'abord ton compte Twitch dans ⚙️."} Les actions de chat s'appliquent à ta chaîne.</p>`;
+    }
+    const needNames = d.kind === "slider" || /^stream:(scene|.*mute)$/.test(av);
+    const detHint = needNames && det.error ? `<p class="hint">⚠️ ${esc(det.error)} : tape les noms à la main.</p>` : "";
+    const st = autoState(d);
+    const box = $("editor").firstElementChild;
+    box.innerHTML = `
+      <div class="edhead"><div class="edprev" id="edPrev"></div><h2>${i == null ? "Ajouter" : "Modifier"}</h2><button class="hbtn" id="edX" aria-label="Fermer">✕</button></div>
+      <div class="seg"><button type="button" data-kind="button" class="${isSl ? "" : "sel"}">Bouton</button><button type="button" data-kind="slider" class="${d.kind === "slider" ? "sel" : ""}">Curseur de volume</button><button type="button" data-kind="hue" class="${isHue ? "sel" : ""}">Curseur de lampe</button></div>
+      ${fld("Nom", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="${isHue ? "ex. Bureau" : isSl ? "ex. Micro" : "ex. Jeu"}">`)}
+      ${fld("Icône", `<div class="two"><input data-k="icon" maxlength="16" value="${esc(d.icon || "")}" style="width:72px;flex:none;text-align:center;font-size:20px"><div class="picks">${ICONS.map((x) => `<button type="button" data-icon="${x}">${x}</button>`).join("")}</div></div>`)}
+      ${fld("Couleur", `<div class="picks">${COLORS.map((c) => `<button type="button" class="sw${(d.color || "").toLowerCase() === c ? " sel" : ""}" data-color="${c}" style="background:${c}" aria-label="Couleur ${c}"></button>`).join("")}<input type="color" data-k="color" value="${/^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "#3a3f4b"}" aria-label="Autre couleur"></div>`)}
+      ${isHue ? fld("Lampe ou pièce", hueSelect("hue", d.hue || "", true)) + hueHint() : isSl
+        ? fld("Source audio (nom dans OBS)", `<input data-k="source" list="dlAudio" value="${esc(d.source || "")}" placeholder="ex. Mic/Aux">`) + detHint
+        : fld("Action", `<select id="edAct">${acts}</select>`) + extra + detHint +
+          `<label class="chk"><input type="checkbox" id="edConf"${d.confirm ? " checked" : ""}> Demander un double appui (sécurité)</label>` +
+          fld("Bouton allumé selon l'état", `<select id="edState">${opt("auto", st ? "Automatique (" + st + ")" : "Automatique (rien pour cette action)", d.stateMode === "auto")}${opt("none", "Jamais", d.stateMode === "none")}${d.stateMode === "keep" ? opt("keep", "Actuel : " + d.state, true) : ""}</select>`)}
+      ${fld(i == null ? "Ajouter à la page" : "Page", `<select id="edPage">${config.pages.map((pg, k) => opt(k, pg.name, k === d.page)).join("")}</select>`)}
+      <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button>`}<span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>`;
+
+    box.querySelectorAll("[data-k]").forEach((inp) => inp.addEventListener("input", () => {
+      const k = inp.dataset.k;
+      const target = ["label", "icon", "color", "hue"].includes(k) || (k === "source" && isSl) ? d : d.action;
+      target[k === "hcolor" ? "color" : k] = inp.value;
+      if (k === "color") box.querySelectorAll(".sw").forEach((s) => s.classList.remove("sel"));
+      const so = box.querySelector('#edState option[value="auto"]');
+      if (so) { const s = autoState(d); so.textContent = s ? "Automatique (" + s + ")" : "Automatique (rien pour cette action)"; }
+      drawPreview();
+    }));
+    box.querySelectorAll("[data-icon]").forEach((b) => b.onclick = () => { d.icon = b.dataset.icon; box.querySelector('[data-k="icon"]').value = d.icon; drawPreview(); });
+    box.querySelectorAll("[data-color]").forEach((b) => b.onclick = () => {
+      d.color = b.dataset.color; box.querySelector('[data-k="color"]').value = d.color;
+      box.querySelectorAll(".sw").forEach((s) => s.classList.toggle("sel", s === b)); drawPreview();
+    });
+    box.querySelectorAll("[data-kind]").forEach((b) => b.onclick = () => {
+      if (d.kind === b.dataset.kind) return;
+      d.kind = b.dataset.kind;
+      if (d.kind === "slider" && !d.source && d.action.source) d.source = d.action.source;
+      if (d.kind === "hue" && !d.hue && d.action.target) d.hue = d.action.target;
+      if (d.kind === "hue" && d.icon === "⭐") d.icon = "💡";
+      if (d.kind === "button" && d.hue && !d.action.target) d.action = { type: "hue", do: "toggle", target: d.hue };
+      else if (d.kind === "button" && d.source && !d.action.source) d.action = { type: "stream", do: "toggle_mute", source: d.source };
+      drawEditor();
+    });
+    const act = $("edAct");
+    if (act) act.onchange = () => {
+      const v = act.value;
+      if (v === "advanced") d.action = ed.orig;
+      else if (v.startsWith("stream:")) d.action = { type: "stream", do: v.slice(7), scene: a.scene || "", source: a.source || d.source || "" };
+      else if (v.startsWith("hue:")) {
+        d.action = { type: "hue", do: v.slice(4), target: a.target || d.hue || "" };
+        if (d.icon === "⭐") d.icon = "💡";
+      }
+      else if (v.startsWith("tw:")) d.action = { type: "twitch", do: v.slice(3) };
+      else d.action = { type: v };
+      drawEditor();
+    };
+    if ($("edConf")) $("edConf").onchange = (e) => { d.confirm = e.target.checked; };
+    if ($("edState")) $("edState").onchange = (e) => { d.stateMode = e.target.value; };
+    $("edPage").onchange = (e) => { d.page = +e.target.value; };
+    $("edX").onclick = closeEditor;
+    $("edCancel").onclick = closeEditor;
+    $("edSave").onclick = saveEditor;
+    if ($("edDel")) $("edDel").onclick = async (e) => {
+      if (!ed.armed) { ed.armed = true; e.target.textContent = "Confirmer ?"; e.target.classList.add("armed"); return; }
+      if (await editOp({ op: "delete", page: ed.p, index: ed.i }, "Supprimé")) closeEditor();
+    };
+    drawPreview();
+  }
+
+  async function saveEditor() {
+    const { p, i, d } = ed;
+    const payload = { kind: d.kind, label: d.label || "", icon: d.icon || "", color: d.color || "" };
+    if (d.kind === "slider") payload.source = d.source || "";
+    else if (d.kind === "hue") payload.hue = d.hue || "";
+    else {
+      if (d.action.type !== "advanced") payload.action = d.action;
+      payload.confirm = !!d.confirm;
+      payload.state = d.stateMode === "auto" ? autoState(d) : d.stateMode === "keep" ? d.state : "";
+    }
+    const btn = $("edSave");
+    btn.disabled = true;
+    let ok;
+    if (i == null) ok = await editOp({ op: "add", page: d.page, button: payload }, "Ajouté ✓");
+    else {
+      ok = await editOp({ op: "update", page: p, index: i, button: payload }, "Enregistré ✓");
+      if (ok && d.page !== p) ok = await editOp({ op: "move", page: p, index: i, toPage: d.page }, `Déplacé vers « ${config.pages[d.page]?.name} »`);
+    }
+    if (ok) closeEditor(); else btn.disabled = false;
+  }
+
+  // Raccourcis clavier (ignorés pendant la saisie de texte)
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.querySelector(".pop")) return closePop();
+    if (e.key === "Escape" && ed) return closeEditor();
+    if (e.key === "Escape" && SU) return closeSetup();
+    if (e.key === "Escape" && !$("info").classList.contains("hidden")) return closeInfo();
+    if (e.key === "Escape" && !$("settings").classList.contains("hidden")) return closeSettings();
+    if (e.ctrlKey || e.metaKey || e.altKey || ed || SU || !$("info").classList.contains("hidden") || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.key === "+" || e.key === "=") setZoom(curZoom() + 0.1);
+    else if (e.key === "-" || e.key === "_") setZoom(curZoom() - 0.1);
+    else if (e.key === "0") setZoom(1);
+    else if ((e.key === "f" || e.key === "F") && fsSupported) toggleFs();
+    else return;
+    e.preventDefault();
+  });
+
+  // Passe automatiquement de la vue téléphone à la vue ordinateur quand la fenêtre change de taille
+  let resizeTimer;
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (config && isDesk() !== desk) render(); }, 120); });
+
+  // ---- Communication avec le PC -----------------------------------------------
+  let pollTimer;
+  async function pollState() {
+    clearTimeout(pollTimer);
+    try {
+      state = await api("/api/state");
+      state.at = Date.now();
+      $("pcDot").className = "dot on";
+      // Le PC a été mis à jour : recharge aussi la page sur le téléphone et les autres écrans
+      if (config && state.version !== pageVersion && !ed && !SU && !editing) return location.reload();
+    } catch {
+      state = {}; $("pcDot").className = "dot off";
+    }
+    paintState();
+    pollTimer = setTimeout(pollState, document.hidden ? 5000 : 1500);
+  }
+
+  let firstLoad = true, pageVersion;  // version du programme qui a servi cette page
+  async function load() {
+    if (!token) return showLogin();
+    try {
+      config = await api("/api/config");
+      if (firstLoad) pageVersion = config.version;
+      // L'affichage sauvegardé sur le PC est prioritaire (sauf modification en cours d'envoi)
+      if (config.ui && !saveTimer) L = { ...DEF, ...config.ui };
+      else if (!config.ui && (migrateOld() || store.get("sd_ui"))) saveL();
+      $("pcDot").className = "dot on";
+      render(); pollState(); loadTw();
+      if (firstLoad) {  // #qr / #settings / #setup : ouverts depuis le menu de l'icône en bas à droite
+        firstLoad = false;
+        const h = location.hash;
+        if (h) history.replaceState(null, "", location.pathname);
+        if (h === "#qr") openInfo(); else if (h === "#settings") openSettings(); else if (h === "#maj") openSettings("majBox"); else if (h === "#setup" || config.setup) openSetup();
+      }
+    } catch (e) {
+      $("pcDot").className = "dot off";
+      if (e.message !== "code invalide") { toast("PC injoignable : " + e.message); setTimeout(load, 3000); }
+    }
+  }
+
+  // Recharge la config quand on revient sur l'appli (prend en compte les modifs de config.json)
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && token) load(); });
+  // Garde l'écran allumé quand c'est possible (HTTPS uniquement sur certains navigateurs)
+  (async () => { try { await navigator.wakeLock?.request("screen"); } catch {} })();
+
+  $("obsPill").onclick = () => toast(state.obs ? (state.app || "OBS") + " connecté ✓" : (state.app || "OBS") + " : " + (state.obsError || "déconnecté"), state.obs);
+
+  load();
+})();
+</script>
+</body>
+</html>

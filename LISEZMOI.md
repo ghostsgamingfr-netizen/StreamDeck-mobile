@@ -1,0 +1,287 @@
+# 🎛️ Stream Deck mobile
+
+Ton téléphone devient une télécommande pour ton PC : lancer des logiciels, piloter ton stream (live, enregistrement, scènes, micro, clips), raccourcis clavier, contrôle média…
+
+Ça marche avec **Streamlabs Desktop** et **OBS Studio**. Il n'y a rien à installer sur le téléphone : c'est une page web servie par ton PC sur ton Wi-Fi.
+
+## 1. Installation (5 minutes)
+
+1. Double-clique sur **`Lancer.bat`**. Il faut **Python 3.8+** (gratuit, python.org) ; tu n'as besoin d'aucun module en plus.
+   **Si Python n'est pas installé**, Lancer.bat le détecte : il ouvre un **guide illustré** dans le navigateur
+   (`app/aide/installer-python.html`) et propose de **l'installer tout de suite** avec winget, l'installeur intégré à
+   Windows (réponds **O**). Sinon, il ouvre python.org pour une installation à la main (coche « Add python.exe to PATH »).
+   Il trouve aussi un Python déjà installé hors du PATH (dossiers habituels, Anaconda, Miniconda).
+2. Si Windows demande l'autorisation pour le pare-feu, coche **Réseaux privés** et accepte.
+   Pour avoir un raccourci **Stream Deck mobile** (avec son icône) sur le Bureau et dans le menu Démarrer : bouton
+   **🖥️ Créer le raccourci sur le Bureau** à la fin de l'assistant ou dans ⚙️, ou clic droit sur l'icône en bas à droite.
+   (Le raccourci est créé directement par le programme, sans fichier .bat : pas d'alerte d'antivirus.)
+   Si tu déplaces le dossier du programme, recrée le raccourci de la même façon.
+3. L'interface s'ouvre dans le navigateur du PC et, au premier lancement, l'**assistant de configuration** démarre :
+   - tu choisis ton logiciel (OBS ou Streamlabs) et s'il tourne sur ce PC ou sur un autre ;
+   - un **tuto en images** montre où cliquer dans OBS (*Outils → Paramètres du serveur WebSocket* : activer le serveur,
+     l'authentification, copier le mot de passe) ou dans Streamlabs (*Paramètres → Contrôle à distance* → token) ;
+   - tu colles le mot de passe et tu **testes la connexion** (en cas d'échec, l'assistant explique quoi vérifier) ;
+   - il crée tes boutons à partir de **tes** scènes et sources audio (bouton par scène, micro, son du PC, fin de live,
+     curseurs de volume en plus) ;
+   - il affiche le **QR code** à scanner avec le téléphone (même Wi-Fi que le PC).
+   Tu peux le relancer à tout moment : **⚙️ → 🧭 Assistant de configuration**, ou clic droit sur l'icône.
+4. Sur le téléphone, choisis *Ajouter à l'écran d'accueil* : la page s'ouvre alors en plein écran, comme une appli.
+
+Sans l'assistant : **⚙️ → Connexion au logiciel de stream** pour l'adresse / le mot de passe, et **📱** pour le QR code.
+
+### 🔽 L'icône en bas à droite
+
+Le serveur tourne **sans fenêtre noire** : une icône Stream Deck apparaît en bas à droite, près de l'horloge.
+Sous Windows 11, elle peut être cachée derrière la flèche **^** : fais-la glisser sur la barre des tâches pour la garder visible.
+- **Clic gauche** : ouvre le Stream Deck.
+- **Clic droit** : Ouvrir le Stream Deck · Connecter un téléphone (QR code) · Paramètres · Assistant de configuration ·
+  **Lancer au démarrage de Windows** (case à cocher) · Créer le raccourci sur le Bureau · Ouvrir le journal · Ouvrir le dossier des données · **Quitter**.
+
+Relancer le raccourci alors que le serveur tourne déjà ouvre simplement l'interface (pas de 2e serveur).
+Les messages du serveur vont dans `data/journal.log`. Pour voir la console à la place (dépannage), lance
+`app/outils/Lancer-avec-console.bat`.
+
+Le mot de passe n'est jamais renvoyé au navigateur (le champ reste vide : laisse-le vide pour garder l'actuel).
+Depuis un autre appareil que le PC du serveur, il faut retaper le mot de passe pour changer l'adresse ou le port.
+
+### 📁 Les dossiers
+
+| Dossier / fichier | Contenu |
+|---|---|
+| `Lancer.bat` | Lancer le serveur (et aider à installer Python s'il manque) |
+| `app/aide/installer-python.html` | Guide illustré pour installer Python |
+| `app/` | Le programme. **Remplacé en entier** lors d'une mise à jour. |
+| `data/` | **Tes fichiers à toi**, créés au premier lancement : `config.json` (boutons, connexion OBS, code d'accès), `affichage.json` (disposition, apparence), `twitch.json` (connexion à ton compte Twitch), `hue.json` (association avec ton pont Philips Hue), `config.sauvegarde.json`, `journal.log` (messages du serveur). Ne les partage pas. |
+
+### 🔄 Mettre à jour (sans rien reparamétrer)
+
+**En ligne** : quand une nouvelle version sort, une notification s'affiche près de l'horloge et une pastille verte apparaît
+sur ⚙️. Sur le PC : **⚙️ → Mise à jour du Stream Deck → Mettre à jour** (ou clic droit sur l'icône). Rien ne s'installe sans
+ton accord. La recherche (au démarrage, puis toutes les 6 heures) interroge GitHub sans envoyer aucune de tes infos ; tu
+peux la désactiver au même endroit.
+
+**Avec un fichier** : sur le PC, **⚙️ → Mise à jour du Stream Deck → 📦 Choisir le fichier zip**, prends le `StreamDeck-mobile-….zip` reçu
+(sans le décompresser), puis **Mettre à jour maintenant**. Le Stream Deck vérifie la nouvelle version, remplace le
+programme, redémarre tout seul et recharge la page. Tes boutons, ta connexion OBS, ton apparence, Twitch et Hue restent
+en place, et les téléphones restent connectés. Impossible depuis un téléphone (sécurité).
+
+- Avant chaque mise à jour, l'ancienne version et tes réglages sont sauvegardés dans `data/sauvegardes/` (les 3 dernières).
+  **Revenir en arrière** : choisis le zip `programme-….zip` de ce dossier, de la même façon.
+  `reglages-….zip` contient tes mots de passe : ne le partage pas.
+- N'installe que des zips reçus d'une personne de confiance : une mise à jour remplace le programme.
+
+**À la main** (si ta version n'a pas encore ce bouton, ou si le Stream Deck ne démarre plus) : clic droit sur l'icône ›
+**Quitter**, copie le dossier `StreamDeck-mobile` du zip **par-dessus l'ancien** en acceptant de remplacer les fichiers,
+puis relance. Ne supprime pas l'ancien dossier : tes réglages sont dans `data/`.
+
+**Donner le programme à quelqu'un** : lance `python app/outils/paquet.py`. Il crée `dist/StreamDeck-mobile-AAAA-MM-JJ.zip`
+avec le programme et la doc, **sans** ton dossier `data/`, et vérifie qu'aucune de tes infos (mot de passe, code d'accès,
+IP, compte Twitch, pont Hue) n'est dedans. La personne aura une configuration de départ neutre à régler dans ⚙️.
+Au passage, il met à jour la version de Python que `Lancer.bat` propose d'installer : la **dernière version stable**
+(jamais d'alpha, de bêta ou de préversion), lue dans le catalogue officiel de winget.
+
+## 2. Personnaliser (`data/config.json`)
+
+Les modifications sont prises en compte sans redémarrer : il suffit de revenir sur l'appli ou de recharger la page.
+
+```json
+"logiciel": "obs",      ← ou "streamlabs"
+```
+
+Chaque bouton ressemble à ceci :
+
+```json
+{ "label": "Jeu", "icon": "🎮", "color": "#0090ff", "state": "scene:Jeu",
+  "action": { "type": "stream", "do": "scene", "scene": "Jeu" } }
+```
+
+| Champ | Rôle |
+|---|---|
+| `label`, `icon`, `color` | Texte, emoji et couleur du bouton |
+| `confirm` | `true` = il faut appuyer deux fois (pratique pour le bouton Live) |
+| `state` | Allume le bouton selon l'état du stream : `streaming`, `recording`, `scene:NomDeScène`, `muted:NomDeSource` (le bouton est grisé quand la source est coupée) |
+
+### Actions de stream (`"type": "stream"`, identiques pour Streamlabs et OBS)
+
+| `do` | Effet |
+|---|---|
+| `toggle_stream` / `start_stream` / `stop_stream` | Lancer ou arrêter le live |
+| `toggle_record` / `start_record` / `stop_record` | Lancer ou arrêter l'enregistrement |
+| `save_replay` / `start_replay` / `stop_replay` | Faire un clip avec le tampon de relecture (le replay buffer doit être démarré) |
+| `scene` + `"scene": "Nom"` | Changer de scène |
+| `toggle_mute` / `mute` / `unmute` + `"source": "Nom"` | Couper ou rétablir une source audio |
+
+⚠️ Les noms de scènes et de sources doivent être **exactement** ceux de ton logiciel, majuscules comprises. La console, la fenêtre 📱 et l'éditeur de boutons affichent la liste trouvée. En cas d'erreur, le téléphone affiche aussi les noms disponibles.
+
+### 🎚️ Curseurs de volume
+
+Un curseur prend toute la largeur de l'écran :
+
+```json
+{ "type": "slider", "label": "Micro", "icon": "🎙️", "color": "#30a46c", "source": "Mic/Aux" }
+```
+
+- Fais glisser le curseur pour régler le volume de la piste dans OBS. Il suit la même courbe que le mixeur d'OBS et affiche la valeur en dB.
+- Touche l'icône pour couper ou rétablir la piste. Une piste coupée apparaît barrée en rouge.
+- Si tu bouges le volume dans OBS, le curseur du téléphone se met à jour tout seul.
+- Un curseur grisé veut dire que la source est introuvable : vérifie son nom exact.
+
+### Autres actions
+
+| Type | Exemple |
+|---|---|
+| `launch` : lancer un programme | `{ "type": "launch", "path": "C:\\Program Files\\...\\app.exe", "args": [] }` (les `.lnk` marchent aussi) |
+| `url` : ouvrir un lien ou un protocole | `{ "type": "url", "url": "steam://open/main" }` |
+| `hotkey` : raccourci clavier | `{ "type": "hotkey", "keys": "ctrl+shift+f13" }` |
+| `cmd` : commande Windows | `{ "type": "cmd", "command": "shutdown /h" }` |
+| `hue` : lampes Philips Hue | `{ "type": "hue", "do": "toggle", "target": "group:1" }` (voir plus bas) |
+| `multi` : enchaîner plusieurs actions | `{ "type": "multi", "steps": [ {...}, { "type": "wait", "ms": 1000 }, {...} ] }` |
+| *(avancé)* `streamlabs` | `{ "type": "streamlabs", "resource": "StreamingService", "method": "toggleStreaming", "args": [] }` |
+| *(avancé)* `obs` | `{ "type": "obs", "request": "SetInputVolume", "data": { "inputName": "Mic/Aux", "inputVolumeDb": -10 } }` |
+
+**Touches disponibles :** `ctrl shift alt win`, lettres et chiffres, `f1`…`f24`, `enter esc tab space`, flèches, `volume_up volume_down volume_mute`, `media_play_pause media_next media_prev`.
+
+### 💡 Astuce F13–F24
+
+Les touches F13 à F24 n'existent pas sur ton clavier, donc elles n'entrent jamais en conflit avec un jeu. Assigne `ctrl+f13`, `ctrl+f14`… comme raccourcis dans Streamlabs (pour une fonction que l'API ne gère pas), Discord, un soundboard, etc., puis crée des boutons `hotkey` qui les déclenchent.
+
+## ✏️ Modifier les boutons sans toucher à config.json
+
+Bouton **✏️** en haut à droite → mode édition :
+- **Déplacer** : glisse un bouton ou un curseur de volume (sur téléphone : appui long, puis glisse).
+- **Modifier** : touche un bouton → nom, icône, couleur, action, double appui, page.
+- **Ajouter** : tuile « ＋ Ajouter » à la fin de chaque page (bouton ou curseur de volume).
+  Les scènes et sources d'OBS sont proposées automatiquement.
+- **Pages** : ajouter / renommer / supprimer dans ⚙️ Personnaliser.
+
+Actions disponibles dans l'éditeur : live, enregistrement, replay, scène, couper/rétablir une source, raccourci clavier,
+lien web. **Lancer un programme** et **commande** : uniquement depuis le navigateur du PC du serveur (sécurité).
+Lampes Philips Hue (pont associé) : voir « 💡 Lampes Philips Hue ».
+Actions Twitch (compte connecté) : marqueur, pub, vider le chat, modes du chat on/off, raid, message, annonce.
+Les actions avancées (multi, minuteurs, requêtes OBS brutes) se font toujours dans config.json ; l'éditeur les conserve
+quand tu changes juste le nom, l'icône ou la couleur.
+
+Chaque modification réécrit config.json ; la version précédente est gardée dans **config.sauvegarde.json**
+(elle contient aussi le mot de passe OBS : ne la partage pas).
+
+## 🖥️ Sur un PC ou une tablette (affichage personnalisable)
+
+La même adresse fonctionne dans un navigateur d'ordinateur. Au-delà de 900 px de large, l'affichage passe
+automatiquement en **mode ordinateur** : des colonnes côte à côte, avec un ou plusieurs panneaux empilés dans chaque
+colonne (ex. Stream en haut, Audio en dessous, et le chat dans une 2e colonne).
+
+Bouton **⚙️ Personnaliser** (en haut à droite) :
+- **Disposition** : automatique, téléphone (onglets) ou ordinateur (colonnes).
+- **Zoom** de toute la page (50 à 250 %), réglé à part pour le mode téléphone et le mode ordinateur.
+  Clavier : `+` / `-`, `0` pour revenir à 100 %.
+- **Plein écran** (masque les barres du navigateur) : bouton ⛶ ou touche `F`.
+- **Colonnes et panneaux** : largeur de chaque colonne ; pour chaque panneau, le contenu (onglets, une page, chat Twitch),
+  la hauteur (selon le contenu ou « remplir ») et le nombre de boutons par ligne. ↑ ↓ pour empiler, ⇐ ⇒ pour changer
+  de colonne. Modèles prêts : « Onglets + chat », « Stream / Audio + chat », « Toutes les pages + chat ».
+- **Apparence** (marche aussi sur téléphone) :
+  - **Thèmes prêts** : Sombre, Noir total (écrans OLED), Clair, Twitch, Néon, Océan, Forêt, Braise.
+  - **Couleurs** : fond, panneaux, texte, accent et couleur des boutons sans couleur (le thème devient « Perso »).
+  - **Titre** affiché en haut de l'écran et **police** (standard, arrondie, condensée style jeu, Impact…).
+  - **Style des boutons** : Relief, Plat, Dégradé, Contour ou Néon ; arrondi des coins, espace entre les boutons,
+    taille des icônes et du texte, icônes et/ou noms masquables, noms en MAJUSCULES.
+  - **Fond d'écran** : couleur unie, halo de la couleur d'accent ou image (lien http/https, avec réglage pour
+    l'assombrir) ; option « panneaux transparents » (effet verre).
+  - « Apparence par défaut » remet tout comme au départ.
+- **Chat Twitch** : chaîne par défaut, taille du texte, heure des messages, onglet « Chat » sur téléphone.
+
+Tout est **sauvegardé sur le PC** dans `affichage.json` : en rouvrant la page (même depuis un autre navigateur),
+tu retrouves ta disposition. Seul le choix « Disposition » reste propre à chaque appareil.
+
+### 💬 Chat Twitch
+
+Le chat s'affiche en direct dans l'onglet « Chat » du téléphone et dans un panneau en mode ordinateur. Tape le nom
+d'une chaîne dans le champ au-dessus du chat (ou mets-la par défaut dans ⚙️). Sans compte, le chat est en lecture seule.
+Il faut que l'appareil ait accès à Internet (connexion directe à Twitch).
+
+- **Émotes** : celles de Twitch, et aussi celles de **7TV, BetterTTV et FrankerFaceZ** (globales + celles de la chaîne),
+  affichées comme sur Twitch avec l'extension. Passe le doigt ou la souris sur une émote pour voir son nom.
+- **Mentions** : les `@pseudo` sont mis en avant. Un message qui **te** mentionne (ton compte connecté ou la chaîne
+  du chat), ou qui répond à ton message, est surligné en rouge.
+- Les **liens** sont cliquables (ils s'ouvrent dans un nouvel onglet).
+
+#### Écrire et modérer : connecter ton compte Twitch
+
+**⚙️ → Compte Twitch → Se connecter à Twitch** : un code s'affiche. Ouvre twitch.tv/activate (sur le PC ou le
+téléphone), connecte-toi et valide le code. Ton mot de passe Twitch ne passe jamais par le Stream Deck, et le jeton
+de connexion reste sur le PC (`data/twitch.json`), jamais envoyé au téléphone.
+
+Ensuite, dans le chat :
+- **Écrire** dans la barre en bas du chat (Entrée pour envoyer).
+- **Bouton 😀** : emojis, émotes Twitch (globales et de la chaîne ; celles des abonnés seulement si tu es abonné) et
+  émotes 7TV / BTTV / FFZ, avec une recherche. Touche-en une pour l'ajouter au message.
+- **Tape `@`** : les pseudos des gens qui ont parlé dans le chat sont proposés (Tab ou Entrée pour choisir, ↑ ↓ pour
+  changer, ou touche le pseudo).
+- **Touche un message** : répondre, mentionner, supprimer le message, timeout (1 min, 10 min, 1 h, 24 h), bannir,
+  débannir, shoutout.
+- **Bouton 🛡️** : mode lent, followers / abonnés / émotes seulement, messages uniques, annonce, vider le chat.
+  Sur **ta** chaîne en plus : **raid** (et l'annuler), **marqueur**, **pub** 30/60/90 s.
+- **Commandes** comme sur Twitch : `/ban pseudo raison`, `/unban`, `/timeout pseudo 600`, `/slow 30`, `/slowoff`,
+  `/followers`, `/subscribers`, `/emoteonly` (et leurs versions `…off`), `/clear`, `/announce texte`, `/so pseudo`,
+  `/raid chaîne`, `/unraid`, `/marker`, `/commercial 60`.
+
+Pendant le live, le nombre de **spectateurs** (👁) s'affiche en haut à côté de la durée du live (mis à jour
+environ chaque minute par Twitch), et la durée du live est celle de Twitch. C'est la chaîne du chat (⚙️ › Chat Twitch)
+qui compte : tu peux être connecté avec un compte modérateur et suivre le live d'une autre chaîne.
+
+La modération marche sur ta chaîne et sur celles où ton compte est modérateur. Tu peux aussi créer des **boutons
+Twitch** avec ✏️ (marqueur, pub, raid vers une chaîne, mode lent on/off, émotes seulement, vider le chat, message, annonce…).
+
+⚠️ Toute personne qui a le code d'accès du Stream Deck peut utiliser ces actions avec ton compte : garde ce code pour toi.
+
+**Première fois seulement (pour la personne qui distribue le programme)** : la connexion utilise une « appli » Twitch.
+Crée-la gratuitement sur [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) : URL de redirection
+`http://localhost`, catégorie *Chat Bot*, type de client **Public**. Colle le *Client ID* dans ⚙️ → Compte Twitch, ou
+directement dans `app/twitch.py` (`DEFAULT_CLIENT_ID = "..."`) avant de faire le paquet : les autres n'auront alors
+rien à régler. Un Client ID n'est pas secret.
+
+## 💡 Lampes Philips Hue
+
+Il faut un **pont Hue** branché sur la même box que le PC du serveur. Tout reste dans ton réseau, sans compte Philips.
+
+1. **⚙️ → Lampes Philips Hue → 🔍 Chercher le pont** (ou tape son adresse IP : appli Hue › Réglages › ton pont).
+2. Clique sur **Associer**, puis appuie sur le **gros bouton rond** du pont dans la minute.
+3. Crée tes boutons avec **✏️ → ＋ Ajouter**, en choisissant une lampe, une pièce ou toutes les lampes :
+   - **Allumer / éteindre** (le bouton reste allumé tant que la lampe l'est), allumer, éteindre ;
+   - **Scène Hue** (celles créées dans l'appli Hue), **couleur**, **blanc** chaud / neutre / froid, **luminosité** précise ;
+   - **Clignoter 15 s** (alerte) et **arc-en-ciel** ;
+   - **Curseur de lampe** : fais glisser pour la luminosité (0 = éteint), touche l'icône pour allumer / éteindre.
+
+Pour changer les lampes en même temps que la scène OBS, utilise une action `multi` dans config.json :
+
+```json
+{ "type": "multi", "steps": [
+  { "type": "stream", "do": "scene", "scene": "Jeu" },
+  { "type": "hue", "do": "color", "target": "group:1", "color": "#9147ff", "bri": 60 } ] }
+```
+
+`target` : `light:N` (lampe), `group:N` (pièce ou zone), `group:0` (toutes). Crée d'abord le bouton avec ✏️ pour trouver
+le bon numéro ou l'identifiant de scène dans config.json.
+
+La recherche interroge d'abord ton réseau local ; si rien ne répond, elle demande l'adresse au service de découverte de
+Philips (discovery.meethue.com). La clé du pont reste dans `data/hue.json`, jamais envoyée au téléphone. Si le pont
+change d'adresse IP, le Stream Deck le recherche tout seul.
+
+## 3. Sécurité
+
+- Le téléphone ne peut déclencher **que les boutons de config.json**. Il ne peut pas envoyer de commande arbitraire au PC.
+- Un code d'accès est généré au premier lancement (champ `token` de `data/config.json`). Efface-le pour en générer un nouveau.
+- N'ouvre **pas** le port 8765 sur ta box : le système est fait pour ton réseau local uniquement.
+
+## Problèmes fréquents
+
+| Problème | Solution |
+|---|---|
+| Le téléphone n'arrive pas à se connecter | Vérifie que le PC et le téléphone sont sur le même Wi-Fi, puis autorise Python dans le pare-feu Windows (réseau privé) |
+| Le voyant Streamlabs/OBS est rouge | Touche le voyant pour voir l'erreur : logiciel fermé, télécommande désactivée, ou token/mot de passe faux |
+| Les lampes Hue ne répondent pas | ⚙️ › Lampes Philips Hue affiche l'erreur. Vérifie que le pont est allumé et sur la même box ; au besoin, « Oublier ce pont » puis associe-le à nouveau |
+| « scène introuvable » | Corrige le nom dans config.json : le message liste les noms disponibles |
+| Je ne vois pas l'icône en bas à droite | Clique sur la flèche **^** près de l'horloge (Windows 11 range les nouvelles icônes là) |
+| L'antivirus (Avast, AVG…) a supprimé `Lancer.bat` | Restaure-le depuis la quarantaine et ajoute-le aux exceptions. Ou installe Python (guide `app/aide/installer-python.html`) puis lance une fois `app\outils\Lancer-avec-console.bat` et crée le raccourci depuis l'icône (clic droit › Créer le raccourci sur le Bureau) |
+| « Python n'a pas le module SSL » / « unknown url type: https » | Le Stream Deck corrige ça tout seul pour Anaconda. Sinon, installe Python depuis python.org |
+| Le serveur ne démarre pas | Lance `app/outils/Lancer-avec-console.bat` pour voir l'erreur, ou ouvre `data/journal.log` |
+| Un bouton de lancement ne fait rien | Vérifie le chemin du .exe (clic droit sur le raccourci → *Ouvrir l'emplacement du fichier*) |

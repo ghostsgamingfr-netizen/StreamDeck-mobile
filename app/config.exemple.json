@@ -1,0 +1,379 @@
+{
+  "premier_lancement": true,
+  "title": "Stream Deck",
+  "port": 8765,
+  "token": "",
+  "columns": 4,
+  "twitch": "",
+  "logiciel": "obs",
+  "obs": {
+    "host": "127.0.0.1",
+    "port": 4455,
+    "password": ""
+  },
+  "streamlabs": {
+    "host": "127.0.0.1",
+    "port": 59650,
+    "token": ""
+  },
+  "pages": [
+    {
+      "name": "Stream",
+      "buttons": [
+        {
+          "label": "Live",
+          "icon": "🔴",
+          "color": "#e5484d",
+          "state": "streaming",
+          "confirm": true,
+          "action": {
+            "type": "stream",
+            "do": "toggle_stream"
+          }
+        },
+        {
+          "label": "Enregistrer",
+          "icon": "⏺️",
+          "color": "#f76b15",
+          "state": "recording",
+          "action": {
+            "type": "stream",
+            "do": "toggle_record"
+          }
+        },
+        {
+          "label": "Clip",
+          "icon": "✂️",
+          "color": "#8e4ec6",
+          "action": {
+            "type": "stream",
+            "do": "save_replay"
+          }
+        },
+        {
+          "label": "Micro",
+          "icon": "🎙️",
+          "color": "#30a46c",
+          "state": "muted:Mic/Aux",
+          "action": {
+            "type": "stream",
+            "do": "toggle_mute",
+            "source": "Mic/Aux"
+          }
+        },
+        {
+          "label": "Jeu",
+          "icon": "🎮",
+          "color": "#0090ff",
+          "state": "scene:Jeu",
+          "action": {
+            "type": "stream",
+            "do": "scene",
+            "scene": "Jeu"
+          }
+        },
+        {
+          "label": "Discussion",
+          "icon": "💬",
+          "color": "#0090ff",
+          "state": "scene:Discussion",
+          "action": {
+            "type": "stream",
+            "do": "scene",
+            "scene": "Discussion"
+          }
+        },
+        {
+          "label": "Pause",
+          "icon": "☕",
+          "color": "#0090ff",
+          "state": "scene:Pause",
+          "action": {
+            "type": "stream",
+            "do": "scene",
+            "scene": "Pause"
+          }
+        },
+        {
+          "label": "Son PC",
+          "icon": "🔊",
+          "color": "#30a46c",
+          "state": "muted:Audio du bureau",
+          "action": {
+            "type": "stream",
+            "do": "toggle_mute",
+            "source": "Audio du bureau"
+          }
+        },
+        {
+          "label": "Ending",
+          "icon": "🏁",
+          "color": "#e5484d",
+          "confirm": true,
+          "state": "scene:Fin",
+          "action": {
+            "type": "multi",
+            "steps": [
+              {
+                "type": "stream",
+                "do": "scene",
+                "scene": "Fin"
+              },
+              {
+                "type": "later",
+                "id": "fin",
+                "label": "Fin du live",
+                "ms": 120000,
+                "si_scene": "Fin",
+                "steps": [
+                  {
+                    "type": "stream",
+                    "do": "stop_stream"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "label": "Annuler la fin",
+          "icon": "↩️",
+          "color": "#3a3f4b",
+          "action": {
+            "type": "cancel",
+            "id": "fin"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Audio",
+      "buttons": [
+        {
+          "type": "slider",
+          "label": "Micro",
+          "icon": "🎙️",
+          "color": "#30a46c",
+          "source": "Mic/Aux"
+        },
+        {
+          "type": "slider",
+          "label": "Son du PC",
+          "icon": "🔊",
+          "color": "#0090ff",
+          "source": "Audio du bureau"
+        },
+        {
+          "label": "Tout couper",
+          "icon": "🔇",
+          "color": "#e5484d",
+          "action": {
+            "type": "multi",
+            "steps": [
+              {
+                "type": "stream",
+                "do": "mute",
+                "source": "Mic/Aux"
+              },
+              {
+                "type": "stream",
+                "do": "mute",
+                "source": "Audio du bureau"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Tout rétablir",
+          "icon": "🔈",
+          "color": "#30a46c",
+          "action": {
+            "type": "multi",
+            "steps": [
+              {
+                "type": "stream",
+                "do": "unmute",
+                "source": "Mic/Aux"
+              },
+              {
+                "type": "stream",
+                "do": "unmute",
+                "source": "Audio du bureau"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Apps",
+      "buttons": [
+        {
+          "label": "OBS",
+          "icon": "📹",
+          "color": "#3a3f4b",
+          "action": {
+            "type": "launch",
+            "path": "C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe"
+          }
+        },
+        {
+          "label": "Discord",
+          "icon": "🎧",
+          "color": "#5865f2",
+          "action": {
+            "type": "launch",
+            "path": "%LOCALAPPDATA%\\Discord\\Update.exe",
+            "args": [
+              "--processStart",
+              "Discord.exe"
+            ]
+          }
+        },
+        {
+          "label": "Spotify",
+          "icon": "🎵",
+          "color": "#1db954",
+          "action": {
+            "type": "url",
+            "url": "spotify:"
+          }
+        },
+        {
+          "label": "Steam",
+          "icon": "🕹️",
+          "color": "#1b2838",
+          "action": {
+            "type": "url",
+            "url": "steam://open/main"
+          }
+        },
+        {
+          "label": "Dashboard Twitch",
+          "icon": "📊",
+          "color": "#9146ff",
+          "action": {
+            "type": "url",
+            "url": "https://dashboard.twitch.tv/"
+          }
+        },
+        {
+          "label": "Mode stream",
+          "icon": "🚀",
+          "color": "#e5484d",
+          "action": {
+            "type": "multi",
+            "steps": [
+              {
+                "type": "launch",
+                "path": "C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe"
+              },
+              {
+                "type": "launch",
+                "path": "%LOCALAPPDATA%\\Discord\\Update.exe",
+                "args": [
+                  "--processStart",
+                  "Discord.exe"
+                ]
+              },
+              {
+                "type": "wait",
+                "ms": 1000
+              },
+              {
+                "type": "url",
+                "url": "https://dashboard.twitch.tv/"
+              }
+            ]
+          }
+        },
+        {
+          "label": "Explorateur",
+          "icon": "📁",
+          "color": "#3a3f4b",
+          "action": {
+            "type": "cmd",
+            "command": "explorer"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Média",
+      "buttons": [
+        {
+          "label": "Lecture / Pause",
+          "icon": "⏯️",
+          "color": "#3a3f4b",
+          "action": {
+            "type": "hotkey",
+            "keys": "media_play_pause"
+          }
+        },
+        {
+          "label": "Précédent",
+          "icon": "⏮️",
+          "color": "#3a3f4b",
+          "action": {
+            "type": "hotkey",
+            "keys": "media_prev"
+          }
+        },
+        {
+          "label": "Suivant",
+          "icon": "⏭️",
+          "color": "#3a3f4b",
+          "action": {
+            "type": "hotkey",
+            "keys": "media_next"
+          }
+        },
+        {
+          "label": "Muet PC",
+          "icon": "🔇",
+          "color": "#3a3f4b",
+          "action": {
+            "type": "hotkey",
+            "keys": "volume_mute"
+          }
+        },
+        {
+          "label": "Volume -",
+          "icon": "🔉",
+          "color": "#3a3f4b",
+          "action": {
+            "type": "hotkey",
+            "keys": "volume_down"
+          }
+        },
+        {
+          "label": "Volume +",
+          "icon": "🔊",
+          "color": "#3a3f4b",
+          "action": {
+            "type": "hotkey",
+            "keys": "volume_up"
+          }
+        },
+        {
+          "label": "Mute Discord",
+          "icon": "🎧",
+          "color": "#5865f2",
+          "action": {
+            "type": "hotkey",
+            "keys": "ctrl+shift+m"
+          }
+        },
+        {
+          "label": "Capture",
+          "icon": "📸",
+          "color": "#3a3f4b",
+          "action": {
+            "type": "hotkey",
+            "keys": "win+shift+s"
+          }
+        }
+      ]
+    }
+  ]
+}

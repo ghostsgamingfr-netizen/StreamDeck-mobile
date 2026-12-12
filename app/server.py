@@ -1,0 +1,1716 @@
+#!/usr/bin/env python3
+"""
+Stream Deck mobile — serveur PC.
+Python 3.8+ ; aucune dépendance à installer (bibliothèque standard uniquement).
+
+Lance :  python server.py
+Compatible OBS Studio et Streamlabs Desktop (champ "logiciel" de config.json).
+Puis ouvre sur ton téléphone l'adresse affichée dans la console (même Wi-Fi que le PC).
+"""
+import base64
+import hashlib
+import json
+import os
+import platform
+import re
+import secrets
+import shlex
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+
+
+def _fix_ssl_dlls():
+    """Anaconda lancé sans console (pythonw) ne trouve pas libssl/libcrypto (dans Library\\bin) :
+    sans elles, Python ne connaît pas https (« unknown url type: https »). À faire AVANT http/urllib."""
+    if os.name != "nt":
+        return
+    try:
+        import ssl  # noqa: F401
+        return
+    except ImportError:
+        pass
+    for base in {sys.prefix, sys.base_prefix, os.path.dirname(sys.executable)}:
+        d = os.path.join(base, "Library", "bin")
+        if os.path.isdir(d):
+            os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+            try:
+                os.add_dll_directory(d)
+            except (AttributeError, OSError):
+                pass
+
+
+_fix_ssl_dlls()
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+from urllib.parse import parse_qs, urlparse  # noqa: E402
+
+import hue  # noqa: E402
+import maj  # noqa: E402
+import twitch  # noqa: E402
+
+# app/  = le programme (remplaçable par une nouvelle version)
+# data/ = les fichiers propres à chaque personne (config, affichage, compte Twitch) : à garder lors d'une mise à jour
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(APP_DIR)
+
+
+def _data_dir():
+    if "--data" in sys.argv:
+        i = sys.argv.index("--data")
+        if i + 1 < len(sys.argv):
+            return os.path.abspath(sys.argv[i + 1])
+    return os.path.abspath(os.environ.get("STREAMDECK_DATA") or os.path.join(ROOT, "data"))
+
+
+DATA_DIR = _data_dir()
+CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
+BACKUP_PATH = os.path.join(DATA_DIR, "config.sauvegarde.json")
+UI_PATH = os.path.join(DATA_DIR, "affichage.json")  # disposition de l'interface web (panneaux, zoom, chat…)
+TWITCH_PATH = os.path.join(DATA_DIR, "twitch.json")  # connexion au compte Twitch (secret : ne jamais partager)
+HUE_PATH = os.path.join(DATA_DIR, "hue.json")  # association avec le pont Philips Hue (clé secrète)
+EXAMPLE_PATH = os.path.join(APP_DIR, "config.exemple.json")
+WEB_DIR = os.path.join(APP_DIR, "web")
+USER_FILES = ("config.json", "affichage.json", "config.sauvegarde.json", "twitch.json")
+
+
+def prepare_data():
+    """Crée data/ au premier lancement ; récupère les fichiers d'une ancienne version (rangés à côté de server.py)."""
+    os.makedirs(DATA_DIR, exist_ok=True)
+    for name in USER_FILES:
+        dst = os.path.join(DATA_DIR, name)
+        for old in (os.path.join(ROOT, name), os.path.join(APP_DIR, name)):
+            if not os.path.exists(dst) and os.path.isfile(old):
+                shutil.move(old, dst)
+                print(f"  {name} déplacé dans {DATA_DIR}")
+    if not os.path.exists(CONFIG_PATH):
+        shutil.copyfile(EXAMPLE_PATH, CONFIG_PATH)
+        print(f"  Première utilisation : configuration créée dans {CONFIG_PATH}")
+        print("  Règle l'adresse et le mot de passe d'OBS dans ⚙️ (en haut à droite de la page).")
+SYSTEM = platform.system()
+IS_WIN = SYSTEM == "Windows"
+
+
+# --------------------------------------------------------------------------- #
+#  Configuration (rechargée automatiquement quand config.json change)
+# --------------------------------------------------------------------------- #
+class Config:
+    def __init__(self, path):
+        self.path = path
+        self.mtime = None
+        self.data = {}
+        self.lock = threading.Lock()
+        self.get()
+
+    def get(self):
+        with self.lock:
+            mtime = os.path.getmtime(self.path)
+            if mtime != self.mtime:
+                with open(self.path, encoding="utf-8") as f:
+                    data = json.load(f)
+                if not data.get("token"):
+                    data["token"] = secrets.token_hex(4)
+                    with open(self.path, "w", encoding="utf-8") as f:
+                        json.dump(data, f, indent=2, ensure_ascii=False)
+                    mtime = os.path.getmtime(self.path)
+                self.data, self.mtime = data, mtime
+                OBS.configure(data.get("obs", {}))
+                SL.configure(data.get("streamlabs", {}))
+            return self.data
+
+
+def current_app(cfg):
+    app = str(cfg.get("logiciel", "obs")).lower().replace(" ", "")
+    return "streamlabs" if app.startswith("streamlabs") or app == "slobs" else "obs"
+
+
+# --------------------------------------------------------------------------- #
+#  Client WebSocket minimal (commun à OBS et Streamlabs)
+# --------------------------------------------------------------------------- #
+class StreamError(Exception):
+    pass
+
+
+class WSClient:
+    name = "?"
+    hint = ""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.sock = None
+        self.buf = b""
+        self.req_id = 0
+        self.host, self.port, self.secret = "127.0.0.1", 0, ""
+        self.last_fail = 0.0
+        self.last_err = ""
+
+    def configure_conn(self, host, port, secret):
+        if (host, port, secret) != (self.host, self.port, self.secret):
+            with self.lock:
+                self._close()
+                self.host, self.port, self.secret = host, port, secret
+                self.last_fail = 0
+
+    def _close(self):
+        if self.sock:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+        self.sock, self.buf = None, b""
+
+    def _recv_exact(self, n):
+        while len(self.buf) < n:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise StreamError(f"connexion {self.name} fermée")
+            self.buf += chunk
+        data, self.buf = self.buf[:n], self.buf[n:]
+        return data
+
+    def _send_frame(self, payload, opcode=0x1):
+        n = len(payload)
+        header = bytes([0x80 | opcode])
+        if n < 126:
+            header += bytes([0x80 | n])
+        elif n < 65536:
+            header += bytes([0x80 | 126]) + struct.pack(">H", n)
+        else:
+            header += bytes([0x80 | 127]) + struct.pack(">Q", n)
+        mask = os.urandom(4)
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        self.sock.sendall(header + mask + masked)
+
+    def _close_reason(self, code, reason):
+        return f"{self.name} a fermé la connexion ({code} {reason})"
+
+    def _recv_message(self):
+        message = b""
+        while True:
+            b0, b1 = self._recv_exact(2)
+            fin, opcode, length = b0 & 0x80, b0 & 0x0F, b1 & 0x7F
+            if length == 126:
+                length = struct.unpack(">H", self._recv_exact(2))[0]
+            elif length == 127:
+                length = struct.unpack(">Q", self._recv_exact(8))[0]
+            mask = self._recv_exact(4) if b1 & 0x80 else None
+            payload = self._recv_exact(length)
+            if mask:
+                payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+            if opcode == 0x8:  # close
+                code = struct.unpack(">H", payload[:2])[0] if len(payload) >= 2 else 0
+                raise StreamError(self._close_reason(code, payload[2:].decode(errors="ignore")))
+            if opcode == 0x9:  # ping
+                self._send_frame(payload, 0xA)
+                continue
+            if opcode == 0xA:  # pong
+                continue
+            message += payload
+            if fin:
+                text = message.decode("utf-8").strip()
+                if not text:  # message vide (heartbeat) : on attend le suivant
+                    message = b""
+                    continue
+                return json.loads(text)
+
+    def _send_json(self, obj):
+        self._send_frame(json.dumps(obj).encode("utf-8"))
+
+    def _handshake(self, path, protocol=None):
+        self.sock = socket.create_connection((self.host, self.port), timeout=3)
+        key = base64.b64encode(os.urandom(16)).decode()
+        req = (f"GET {path} HTTP/1.1\r\nHost: {self.host}:{self.port}\r\n"
+               "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+               f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n")
+        if protocol:
+            req += f"Sec-WebSocket-Protocol: {protocol}\r\n"
+        self.sock.sendall((req + "\r\n").encode())
+        raw = b""
+        while b"\r\n\r\n" not in raw:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise StreamError(f"handshake {self.name} refusé")
+            raw += chunk
+        head, self.buf = raw.split(b"\r\n\r\n", 1)
+        status = head.split(b"\r\n")[0].decode(errors="ignore")
+        if " 101 " not in status + " ":
+            raise StreamError(f"handshake {self.name} refusé ({status})")
+
+    def _login(self):
+        raise NotImplementedError
+
+    def _open(self):
+        if time.time() - self.last_fail < 3:
+            raise StreamError(self.last_err)
+        try:
+            self._login()
+            self.sock.settimeout(5)
+        except (OSError, StreamError, ValueError) as e:
+            self._close()
+            self.last_fail = time.time()
+            if isinstance(e, (ConnectionRefusedError, socket.timeout)):
+                self.last_err = f"{self.name} injoignable ({self.name} est lancé ? {self.hint})"
+            else:
+                self.last_err = str(e) or e.__class__.__name__
+            raise StreamError(self.last_err)
+
+    def _exchange(self, msg, is_reply):
+        """Envoie msg et attend la réponse correspondante (ignore les événements)."""
+        if not self.sock:
+            self._open()
+        try:
+            self._send_json(msg)
+            while True:
+                resp = self._recv_message()
+                if is_reply(resp):
+                    return resp
+        except (OSError, StreamError, ValueError) as e:
+            self._close()
+            raise StreamError(f"connexion {self.name} perdue ({e})")
+
+
+# --------------------------------------------------------------------------- #
+#  OBS Studio (obs-websocket v5, OBS 28+ : Outils > Paramètres du serveur WebSocket)
+# --------------------------------------------------------------------------- #
+class OBSClient(WSClient):
+    name = "OBS"
+    hint = "serveur WebSocket activé dans Outils ?"
+
+    def configure(self, cfg):
+        self.configure_conn(cfg.get("host", "127.0.0.1"), int(cfg.get("port", 4455)), cfg.get("password", ""))
+
+    def _close_reason(self, code, reason):
+        if code == 4009:
+            return "mot de passe OBS WebSocket incorrect"
+        return super()._close_reason(code, reason)
+
+    def _login(self):
+        self._handshake("/", "obswebsocket.json")
+        hello = self._recv_message()["d"]
+        identify = {"rpcVersion": 1, "eventSubscriptions": 0}
+        auth = hello.get("authentication")
+        if auth:
+            if not self.secret:
+                raise StreamError("OBS demande un mot de passe : renseigne-le dans ⚙️ › Connexion au logiciel de stream")
+            secret = base64.b64encode(hashlib.sha256((self.secret + auth["salt"]).encode()).digest()).decode()
+            identify["authentication"] = base64.b64encode(
+                hashlib.sha256((secret + auth["challenge"]).encode()).digest()).decode()
+        self._send_json({"op": 1, "d": identify})
+        if self._recv_message().get("op") != 2:
+            raise StreamError("identification OBS échouée")
+
+    def request(self, request_type, data=None):
+        with self.lock:
+            self.req_id += 1
+            rid = str(self.req_id)
+            msg = {"requestType": request_type, "requestId": rid}
+            if data:
+                msg["requestData"] = data
+            resp = self._exchange({"op": 6, "d": msg},
+                                  lambda r: r.get("op") == 7 and r["d"].get("requestId") == rid)
+        d = resp["d"]
+        status = d.get("requestStatus", {})
+        if not status.get("result"):
+            raise StreamError(status.get("comment") or f"requête {request_type} refusée (code {status.get('code')})")
+        return d.get("responseData") or {}
+
+
+# --------------------------------------------------------------------------- #
+#  Streamlabs Desktop (Paramètres > Contrôle à distance > QR code > afficher les détails)
+# --------------------------------------------------------------------------- #
+class StreamlabsClient(WSClient):
+    name = "Streamlabs"
+    hint = "contrôle à distance activé dans les paramètres ?"
+
+    def configure(self, cfg):
+        self.configure_conn(cfg.get("host", "127.0.0.1"), int(cfg.get("port", 59650)), cfg.get("token", ""))
+
+    def _rpc(self, resource, method, args=None, compact=False):
+        self.req_id += 1
+        rid = self.req_id
+        params = {"resource": resource, "args": list(args or [])}
+        if compact:
+            params["compactMode"] = True
+        resp = self._exchange({"jsonrpc": "2.0", "id": rid, "method": method, "params": params},
+                              lambda r: r.get("id") == rid)
+        if resp.get("error"):
+            err = resp["error"]
+            raise StreamError(err.get("message") if isinstance(err, dict) else str(err))
+        return resp.get("result")
+
+    def _login(self):
+        if not self.secret:
+            raise StreamError("token Streamlabs manquant : renseigne-le dans ⚙️ › Connexion au logiciel de stream")
+        self._handshake("/api/websocket")
+        self.req_id += 1
+        rid = self.req_id
+        self._send_json({"jsonrpc": "2.0", "id": rid, "method": "auth",
+                         "params": {"resource": "TcpServerService", "args": [self.secret]}})
+        while True:
+            resp = self._recv_message()
+            if resp.get("id") == rid:
+                break
+        if resp.get("error") or resp.get("result") is False:
+            raise StreamError("token Streamlabs incorrect (Paramètres > Contrôle à distance)")
+
+    def call(self, resource, method, args=None, compact=False):
+        with self.lock:
+            return self._rpc(resource, method, args, compact)
+
+
+OBS = OBSClient()
+SL = StreamlabsClient()
+
+
+# --------------------------------------------------------------------------- #
+#  Raccourcis clavier
+# --------------------------------------------------------------------------- #
+VK = {
+    "ctrl": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B,
+    "enter": 0x0D, "esc": 0x1B, "tab": 0x09, "space": 0x20, "backspace": 0x08,
+    "delete": 0x2E, "insert": 0x2D, "home": 0x24, "end": 0x23,
+    "pageup": 0x21, "pagedown": 0x22, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
+    "printscreen": 0x2C,
+    "volume_mute": 0xAD, "volume_down": 0xAE, "volume_up": 0xAF,
+    "media_next": 0xB0, "media_prev": 0xB1, "media_stop": 0xB2, "media_play_pause": 0xB3,
+}
+VK.update({f"f{i}": 0x6F + i for i in range(1, 25)})
+VK.update({f"numpad{i}": 0x60 + i for i in range(10)})
+EXTENDED = {0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22, 0x25, 0x26, 0x27, 0x28, 0x5B, 0x2C,
+            0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3}
+XDOTOOL = {"ctrl": "ctrl", "win": "super", "esc": "Escape", "enter": "Return",
+           "volume_mute": "XF86AudioMute", "volume_down": "XF86AudioLowerVolume",
+           "volume_up": "XF86AudioRaiseVolume", "media_next": "XF86AudioNext",
+           "media_prev": "XF86AudioPrev", "media_stop": "XF86AudioStop",
+           "media_play_pause": "XF86AudioPlay", "printscreen": "Print",
+           "pageup": "Prior", "pagedown": "Next", "backspace": "BackSpace",
+           "delete": "Delete", "space": "space", "tab": "Tab"}
+
+
+def press_hotkey(keys):
+    if isinstance(keys, str):
+        keys = keys.split("+")
+    keys = [k.strip().lower() for k in keys if k.strip()]
+    if IS_WIN:
+        import ctypes
+        user32 = ctypes.windll.user32
+        codes = []
+        for k in keys:
+            if k in VK:
+                codes.append(VK[k])
+            elif len(k) == 1 and k.isalnum():
+                codes.append(ord(k.upper()))
+            else:
+                raise ValueError(f"touche inconnue : {k}")
+        for c in codes:
+            user32.keybd_event(c, 0, 0x1 if c in EXTENDED else 0, 0)
+            time.sleep(0.01)
+        time.sleep(0.03)
+        for c in reversed(codes):
+            user32.keybd_event(c, 0, (0x1 if c in EXTENDED else 0) | 0x2, 0)
+    elif SYSTEM == "Linux":
+        combo = "+".join(XDOTOOL.get(k, k.upper() if k.startswith("f") and k[1:].isdigit() else k) for k in keys)
+        subprocess.run(["xdotool", "key", combo], check=True)
+    else:
+        raise OSError("les raccourcis clavier sont gérés sous Windows et Linux (xdotool)")
+
+
+# --------------------------------------------------------------------------- #
+#  Actions "stream" : identiques pour OBS et Streamlabs
+# --------------------------------------------------------------------------- #
+def _sl_find(items, name, kind):
+    for it in items or []:
+        if it.get("name") == name:
+            return it
+    names = ", ".join(sorted(str(i.get("name")) for i in items or [])) or "aucune"
+    raise StreamError(f"{kind} « {name} » introuvable dans Streamlabs (disponibles : {names})")
+
+
+def _sl_audio(name):
+    return _sl_find(SL.call("AudioService", "getSources"), name, "source audio")
+
+
+def _need(action, key):
+    if not action.get(key):
+        raise ValueError(f"il manque le champ « {key} » dans l'action")
+    return action[key]
+
+
+def stream_action(action, cfg):
+    do = action.get("do")
+    if current_app(cfg) == "obs":
+        simple = {"toggle_stream": "ToggleStream", "start_stream": "StartStream", "stop_stream": "StopStream",
+                  "toggle_record": "ToggleRecord", "start_record": "StartRecord", "stop_record": "StopRecord",
+                  "save_replay": "SaveReplayBuffer", "start_replay": "StartReplayBuffer",
+                  "stop_replay": "StopReplayBuffer"}
+        if do in simple:
+            return OBS.request(simple[do])
+        if do == "scene":
+            return OBS.request("SetCurrentProgramScene", {"sceneName": _need(action, "scene")})
+        if do == "toggle_mute":
+            return OBS.request("ToggleInputMute", {"inputName": _need(action, "source")})
+        if do in ("mute", "unmute"):
+            return OBS.request("SetInputMute", {"inputName": _need(action, "source"), "inputMuted": do == "mute"})
+    else:
+        if do in ("toggle_stream", "start_stream", "stop_stream", "toggle_record", "start_record", "stop_record"):
+            if not do.startswith("toggle"):  # Streamlabs n'a que "toggle" : on vérifie l'état avant
+                model = SL.call("StreamingService", "getModel")
+                key = "streamingStatus" if do.endswith("stream") else "recordingStatus"
+                running = model.get(key) not in ("offline", None)
+                if running == do.startswith("start"):
+                    return None
+            return SL.call("StreamingService", "toggleStreaming" if do.endswith("stream") else "toggleRecording")
+        if do == "save_replay":
+            return SL.call("StreamingService", "saveReplay")
+        if do == "start_replay":
+            return SL.call("StreamingService", "startReplayBuffer")
+        if do == "stop_replay":
+            return SL.call("StreamingService", "stopReplayBuffer")
+        if do == "scene":
+            scene = _sl_find(SL.call("ScenesService", "getScenes", compact=False), _need(action, "scene"), "scène")
+            return SL.call("ScenesService", "makeSceneActive", [scene["id"]])
+        if do in ("toggle_mute", "mute", "unmute"):
+            src = _sl_audio(_need(action, "source"))
+            muted = (not src.get("muted")) if do == "toggle_mute" else do == "mute"
+            return SL.call(src["resourceId"], "setMuted", [muted])
+    raise ValueError(f"action stream inconnue : {do}")
+
+
+def launch(action):
+    path = os.path.expandvars(os.path.expanduser(action["path"]))
+    args = [os.path.expandvars(a) for a in action.get("args", [])]
+    cwd = action.get("cwd") or (os.path.dirname(path) if os.path.isfile(path) else None)
+    if IS_WIN:
+        if path.lower().endswith(".exe") or args:
+            flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            subprocess.Popen([path, *args], cwd=cwd, creationflags=flags, close_fds=True)
+        else:
+            os.startfile(path)  # raccourcis .lnk, dossiers, documents…
+    elif os.path.isfile(path) and os.access(path, os.X_OK):
+        subprocess.Popen([path, *args], cwd=cwd, start_new_session=True)
+    else:
+        opener = "open" if SYSTEM == "Darwin" else "xdg-open"
+        subprocess.Popen([opener, path, *args], start_new_session=True)
+
+
+# --------------------------------------------------------------------------- #
+#  Minuteurs (actions différées, ex. couper le live 2 minutes après la scène de fin)
+# --------------------------------------------------------------------------- #
+TIMERS = {}  # id -> (threading.Timer, heure de fin, libellé)
+TIMERS_LOCK = threading.Lock()
+
+
+def cancel_timer(tid=None):
+    with TIMERS_LOCK:
+        for i in (list(TIMERS) if tid is None else [tid]):
+            t = TIMERS.pop(i, None)
+            if t:
+                t[0].cancel()
+                print(f"[minuteur] « {t[2]} » annulé")
+
+
+def schedule(action, cfg):
+    tid = action.get("id", "minuteur")
+    label = action.get("label") or tid
+    delay = float(action.get("ms", 0)) / 1000
+    cancel_timer(tid)
+
+    def fire():
+        with TIMERS_LOCK:
+            TIMERS.pop(tid, None)
+        cfg_now = CONFIG.get()
+        wanted = action.get("si_scene")
+        if wanted:  # sécurité : on n'agit que si on est toujours sur cette scène
+            scene = get_state(cfg_now).get("scene")
+            if scene != wanted:
+                print(f"[minuteur] « {label} » ignoré : scène actuelle « {scene} » au lieu de « {wanted} »")
+                return
+        try:
+            run_action({"type": "multi", "steps": action.get("steps", [])}, cfg_now)
+            print(f"[minuteur] « {label} » exécuté")
+        except Exception as e:
+            print(f"[minuteur] « {label} » ERREUR : {e}")
+
+    timer = threading.Timer(delay, fire)
+    timer.daemon = True
+    with TIMERS_LOCK:
+        TIMERS[tid] = (timer, time.time() + delay, label)
+    timer.start()
+
+
+TWITCH = None
+HUE = None
+UPDATER = None
+ONLINE = None  # recherche de nouvelles versions sur GitHub
+RESTART = None  # fonction qui relance le serveur (définie dans main)
+VERSION = maj.version()  # version qui TOURNE (lue une seule fois)
+TWITCH_TOGGLES = {"slow": "slow_mode", "emote_only": "emote_mode", "sub_only": "subscriber_mode",
+                  "followers_only": "follower_mode", "unique": "unique_chat_mode"}
+TWITCH_DO = ("marker", "commercial", "clear", "raid", "unraid", "say", "announce") + tuple(TWITCH_TOGGLES)
+
+
+def twitch_action(a, cfg):
+    do = a.get("do")
+    if do not in TWITCH_DO:
+        raise ValueError(f"action Twitch inconnue : {do}")
+    own = (TWITCH.data or {}).get("login")
+    ch = a.get("channel") or own or cfg.get("twitch")
+    if do in TWITCH_TOGGLES:
+        key = TWITCH_TOGGLES[do]
+        cur = TWITCH.do({"action": "get_settings", "channel": ch})["settings"]
+        req = {"action": "settings", "channel": ch, key: not cur.get(key)}
+        if do == "slow" and req[key]:
+            req["slow_mode_wait_time"] = int(a.get("seconds") or 30)
+        return TWITCH.do(req)
+    req = {k: v for k, v in a.items() if k not in ("type", "do")}
+    req.update({"action": do, "channel": ch})
+    return TWITCH.do(req)
+
+
+def run_action(action, cfg):
+    t = action.get("type")
+    if t == "stream":
+        return stream_action(action, cfg)
+    if t == "launch":
+        launch(action)
+    elif t == "url":
+        webbrowser.open(action["url"])
+    elif t == "hotkey":
+        press_hotkey(action["keys"])
+    elif t == "cmd":
+        subprocess.Popen(action["command"], shell=True, cwd=action.get("cwd"))
+    elif t == "obs":  # requête OBS brute (avancé)
+        return OBS.request(action["request"], action.get("data"))
+    elif t == "streamlabs":  # appel Streamlabs brut (avancé)
+        return SL.call(action["resource"], action["method"], action.get("args"))
+    elif t == "twitch":  # action sur le chat / la chaîne Twitch (compte connecté dans ⚙️)
+        return twitch_action(action, cfg)
+    elif t == "hue":  # lampes Philips Hue (pont associé dans ⚙️)
+        HUE.do(action)
+    elif t == "later":
+        schedule(action, cfg)
+    elif t == "cancel":
+        cancel_timer(action.get("id"))
+    elif t == "wait":
+        time.sleep(float(action.get("ms", 500)) / 1000)
+    elif t == "multi":
+        for step in action.get("steps", []):
+            run_action(step, cfg)
+    else:
+        raise ValueError(f"type d'action inconnu : {t}")
+    return None
+
+
+# --------------------------------------------------------------------------- #
+#  État affiché sur le téléphone (live, enregistrement, scène, micros)
+# --------------------------------------------------------------------------- #
+def collect_mute_inputs(cfg):
+    names = set()
+    for page in cfg.get("pages", []):
+        for b in page.get("buttons", []):
+            st = b.get("state") or ""
+            if st.startswith("muted:") or st.startswith("unmuted:"):
+                names.add(st.split(":", 1)[1])
+            if b.get("type") == "slider" and b.get("source"):
+                names.add(b["source"])
+    return sorted(names)
+
+
+def slider_sources(cfg):
+    return sorted({b["source"] for p in cfg.get("pages", []) for b in p.get("buttons", [])
+                   if b.get("type") == "slider" and b.get("source")})
+
+
+def hue_targets(cfg):
+    """Lampes et pièces dont l'état est affiché (boutons allumés et curseurs)."""
+    out = set()
+    for p in cfg.get("pages", []):
+        for b in p.get("buttons", []):
+            st = str(b.get("state") or "")
+            t = b.get("hue") if b.get("type") == "slider" else st[4:] if st.startswith("hue:") else None
+            if t and hue.TARGET_RE.match(str(t)):
+                out.add(str(t))
+    return sorted(out)
+
+
+def set_volume(cfg, source, pct):
+    """pct = position du curseur 0-100, même courbe que le mixeur d'OBS (cubique)."""
+    defl = max(0.0, min(100.0, float(pct))) / 100
+    if current_app(cfg) == "obs":
+        OBS.request("SetInputVolume", {"inputName": source, "inputVolumeMul": defl ** 3})
+    else:
+        SL.call(_sl_audio(source)["resourceId"], "setDeflection", [defl])
+
+
+def _hms(s):
+    s = max(0, int(s))
+    return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+def _elapsed(iso):
+    """Secondes écoulées depuis un horodatage ISO (Streamlabs), ou None."""
+    try:
+        from datetime import datetime, timezone
+        start = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
+        return max(0, int((datetime.now(timezone.utc) - start).total_seconds()))
+    except (ValueError, TypeError):
+        return None
+
+
+# Durée du live selon l'HORLOGE (comme Twitch) : OBS calcule outputDuration à partir des images envoyées,
+# qui prend du retard dès qu'il y a du lag. On note l'heure de début une fois, puis on compte en temps réel.
+_LIVE_CLOCK = {"start": None, "dur": 0}
+
+
+def _stream_secs(active, dur_ms):
+    c, now = _LIVE_CLOCK, time.time()
+    if not active:
+        c.update(start=None, dur=0)
+        return None
+    dur_ms = float(dur_ms or 0)
+    if c["start"] is None or dur_ms + 5000 < c["dur"]:  # nouveau live (ou serveur relancé pendant le live)
+        c["start"] = now - dur_ms / 1000
+    c["dur"] = dur_ms
+    return int(now - c["start"])
+
+
+_SL_SCENES = {"t": 0, "map": {}}
+
+
+def live_channel(cfg):
+    """Chaîne Twitch qui est en live : celle du chat (⚙️ › Chat Twitch), sinon "twitch" de config.json.
+    Le compte connecté peut être un autre (ex. compte modérateur)."""
+    ui = load_ui() or {}
+    chans = [ui.get("channel")] + [p.get("ch") for c in ui.get("columns") or [] if isinstance(c, dict)
+                                   for p in c.get("panels") or [] if isinstance(p, dict)] + [cfg.get("twitch")]
+    return next((str(c) for c in chans if c), "")
+
+
+def get_state(cfg):
+    app = current_app(cfg)
+    state = {"app": "OBS" if app == "obs" else "Streamlabs", "obs": False, "muted": {}, "version": VERSION,
+             "update": ONLINE.view()["version"]}
+    with TIMERS_LOCK:
+        state["timers"] = [{"id": k, "label": v[2], "left": max(0, round(v[1] - time.time()))}
+                           for k, v in TIMERS.items()]
+    targets = hue_targets(cfg)
+    if targets:
+        state["hue"] = HUE.state(targets)
+    try:
+        if app == "obs":
+            s = OBS.request("GetStreamStatus")
+            r = OBS.request("GetRecordStatus")
+            sc = OBS.request("GetCurrentProgramScene")
+            rec_on = r.get("outputActive", False)
+            state.update({
+                "streaming": s.get("outputActive", False),
+                "streamSecs": _stream_secs(s.get("outputActive"), s.get("outputDuration")),
+                "recording": rec_on,
+                # l'enregistrement peut être mis en pause : on garde la durée d'OBS (qui s'arrête pendant la pause)
+                "recordSecs": int((r.get("outputDuration") or 0) / 1000) if rec_on else None,
+                "recordPaused": bool(r.get("outputPaused")),
+                "scene": sc.get("currentProgramSceneName") or sc.get("sceneName"),
+            })
+            for name in collect_mute_inputs(cfg):
+                try:
+                    state["muted"][name] = OBS.request("GetInputMute", {"inputName": name}).get("inputMuted")
+                except StreamError:
+                    state["muted"][name] = None
+            state["volumes"] = {}
+            for name in slider_sources(cfg):
+                try:
+                    mul = OBS.request("GetInputVolume", {"inputName": name}).get("inputVolumeMul", 0)
+                    state["volumes"][name] = round(max(0.0, mul) ** (1 / 3) * 100, 1)
+                except StreamError:
+                    state["volumes"][name] = None
+        else:
+            m = SL.call("StreamingService", "getModel") or {}
+            streaming = m.get("streamingStatus") not in ("offline", None)
+            recording = m.get("recordingStatus") not in ("offline", None)
+            scene_id = SL.call("ScenesService", "activeSceneId")
+            if scene_id not in _SL_SCENES["map"] or time.time() - _SL_SCENES["t"] > 30:
+                scenes = SL.call("ScenesService", "getScenes") or []
+                _SL_SCENES.update(t=time.time(), map={s.get("id"): s.get("name") for s in scenes})
+            state.update({
+                "streaming": streaming,
+                "streamSecs": _elapsed(m.get("streamingStatusTime")) if streaming else None,
+                "recording": recording,
+                "recordSecs": _elapsed(m.get("recordingStatusTime")) if recording else None,
+                "scene": _SL_SCENES["map"].get(scene_id),
+            })
+            wanted = collect_mute_inputs(cfg)
+            if wanted:
+                audio = {a.get("name"): a for a in SL.call("AudioService", "getSources") or []}
+                state["muted"] = {n: (audio.get(n) or {}).get("muted") for n in wanted}
+                state["volumes"] = {}
+                for n in slider_sources(cfg):
+                    defl = ((audio.get(n) or {}).get("fader") or {}).get("deflection")
+                    state["volumes"][n] = None if defl is None else round(defl * 100, 1)
+        state["obs"] = True
+    except StreamError as e:
+        state["obsError"] = str(e)
+    if state.get("streaming"):
+        info = TWITCH.live_info(lambda: live_channel(cfg))
+        if info:
+            state["viewers"] = info["viewers"]
+            state["viewersChannel"] = info["channel"]
+            # Durée du live = celle de Twitch (comme le tableau de bord) : OBS peut compter plus longtemps,
+            # par ex. après une reconnexion où Twitch repart de zéro.
+            secs = _elapsed(info.get("started"))
+            if secs is not None:
+                state["streamSecs"] = secs
+    elif TWITCH:
+        TWITCH.live.update(info=None, t=0)  # live terminé : le prochain repartira de zéro
+    for k in ("stream", "record"):
+        if state.get(k + "Secs") is not None:
+            state[k + "Time"] = _hms(state[k + "Secs"])
+    return state
+
+
+def describe(cfg):
+    """Liste les scènes et sources audio, pour aider à remplir config.json."""
+    try:
+        if current_app(cfg) == "obs":
+            scenes = [s["sceneName"] for s in OBS.request("GetSceneList").get("scenes", [])][::-1]
+            audio = [i["inputName"] for i in OBS.request("GetInputList").get("inputs", [])]
+        else:
+            scenes = [s.get("name") for s in SL.call("ScenesService", "getScenes") or []]
+            audio = [a.get("name") for a in SL.call("AudioService", "getSources") or []]
+        return {"scenes": scenes, "audio": audio}
+    except StreamError as e:
+        return {"error": str(e)}
+
+
+# --------------------------------------------------------------------------- #
+#  Édition depuis l'interface web (ordre, ajout, modification des boutons)
+#  + sauvegarde de la disposition de l'affichage (affichage.json)
+# --------------------------------------------------------------------------- #
+WRITE_LOCK = threading.Lock()
+STREAM_DO = ("toggle_stream", "start_stream", "stop_stream", "toggle_record", "start_record", "stop_record",
+             "save_replay", "start_replay", "stop_replay", "scene", "toggle_mute", "mute", "unmute")
+STATE_RE = re.compile(r"^(streaming|recording|(scene|muted|unmuted):.{1,100}|hue:(light|group):\d{1,6})$")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _atomic_write(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def load_ui():
+    try:
+        with open(UI_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_ui(ui):
+    if not isinstance(ui, dict):
+        raise ValueError("réglages d'affichage invalides")
+    with WRITE_LOCK:
+        _atomic_write(UI_PATH, ui)
+
+
+def edit_config(mutator):
+    """Relit config.json, applique la modification, garde une copie de l'ancienne version et réécrit."""
+    with WRITE_LOCK:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        mutator(data)
+        shutil.copyfile(CONFIG_PATH, BACKUP_PATH)
+        _atomic_write(CONFIG_PATH, data)
+
+
+def _text(value, limit=80):
+    return str(value if value is not None else "").strip()[:limit]
+
+
+def _required(value, what, limit=200):
+    v = _text(value, limit)
+    if not v:
+        raise ValueError(f"il manque {what}")
+    return v
+
+
+def clean_action(a, local):
+    """Seules ces actions peuvent être créées depuis le navigateur. Les programmes et commandes
+    uniquement depuis le PC lui-même ; le reste (multi, minuteurs…) se fait dans config.json."""
+    if not isinstance(a, dict):
+        raise ValueError("action invalide")
+    t = a.get("type")
+    if t == "stream":
+        do = a.get("do")
+        if do not in STREAM_DO:
+            raise ValueError("action de stream inconnue")
+        out = {"type": "stream", "do": do}
+        if do == "scene":
+            out["scene"] = _required(a.get("scene"), "le nom de la scène")
+        if do in ("toggle_mute", "mute", "unmute"):
+            out["source"] = _required(a.get("source"), "le nom de la source audio")
+        return out
+    if t == "hotkey":
+        keys = [k.strip().lower() for k in str(a.get("keys", "")).split("+") if k.strip()]
+        if not keys or len(keys) > 5:
+            raise ValueError("raccourci clavier invalide (ex. ctrl+shift+f13)")
+        for k in keys:
+            if not (k in VK or (len(k) == 1 and k.isascii() and k.isalnum())):
+                raise ValueError(f"touche inconnue : {k}")
+        return {"type": "hotkey", "keys": "+".join(keys)}
+    if t == "url":
+        url = _required(a.get("url"), "le lien", 500)
+        if not re.match(r"^https?://", url, re.I):
+            raise ValueError("le lien doit commencer par http:// ou https://")
+        return {"type": "url", "url": url}
+    if t == "twitch":
+        do = a.get("do")
+        if do not in TWITCH_DO:
+            raise ValueError("action Twitch inconnue")
+        out = {"type": "twitch", "do": do}
+        if do in ("say", "announce"):
+            out["message"] = _required(a.get("message"), "le message", 500)
+        if do == "raid":
+            out["user"] = _required(a.get("user"), "la chaîne à raid", 30).lstrip("#@").lower()
+            if not twitch.LOGIN_RE.match(out["user"]):
+                raise ValueError("nom de chaîne Twitch invalide")
+        if do == "commercial":
+            out["length"] = int(a.get("length") or 30)
+            if out["length"] not in (30, 60, 90, 120, 150, 180):
+                raise ValueError("durée de pub invalide")
+        if do == "marker" and _text(a.get("description"), 140):
+            out["description"] = _text(a.get("description"), 140)
+        return out
+    if t == "hue":
+        return hue.clean(a)
+    if t in ("launch", "cmd"):
+        if not local:
+            raise ValueError("lancer un programme ou une commande se configure uniquement depuis le PC du serveur")
+        if t == "cmd":
+            return {"type": "cmd", "command": _required(a.get("command"), "la commande", 1000)}
+        out = {"type": "launch", "path": _required(a.get("path"), "le chemin du programme", 500)}
+        args = a.get("args") or []
+        if isinstance(args, str):
+            args = [x[1:-1] if len(x) > 1 and x[0] == x[-1] == '"' else x for x in shlex.split(args, posix=False)]
+        if args:
+            out["args"] = [str(x) for x in args][:30]
+        if _text(a.get("cwd"), 500):
+            out["cwd"] = _text(a.get("cwd"), 500)
+        return out
+    raise ValueError("ce type d'action se configure uniquement dans config.json")
+
+
+def build_button(old, data, local):
+    if not isinstance(data, dict):
+        raise ValueError("bouton invalide")
+    b = dict(old or {})
+    for k, n in (("label", 40), ("icon", 16)):
+        if k in data:
+            b[k] = _text(data[k], n)
+    if "color" in data:
+        if COLOR_RE.match(str(data["color"])):
+            b["color"] = data["color"]
+        else:
+            b.pop("color", None)
+    if data.get("kind") == "slider":
+        b["type"] = "slider"
+        b["source"] = _required(data.get("source"), "le nom de la source audio")
+        for k in ("action", "state", "confirm", "hue"):
+            b.pop(k, None)
+        return b
+    if data.get("kind") == "hue":  # curseur de luminosité d'une lampe ou d'une pièce Hue
+        b["type"] = "slider"
+        b["hue"] = hue.clean_target(data.get("hue"))
+        for k in ("action", "state", "confirm", "source"):
+            b.pop(k, None)
+        return b
+    if b.get("type") == "slider":
+        for k in ("type", "source", "hue"):
+            b.pop(k, None)
+    if data.get("action") is not None:
+        b["action"] = clean_action(data["action"], local)
+    elif not b.get("action"):
+        raise ValueError("choisis une action pour ce bouton")
+    if "confirm" in data:
+        if data["confirm"]:
+            b["confirm"] = True
+        else:
+            b.pop("confirm", None)
+    if "state" in data:
+        st = _text(data["state"], 110)
+        if st and STATE_RE.match(st):
+            b["state"] = st
+        else:
+            b.pop("state", None)
+    return b
+
+
+def apply_edit(cfg, req, local):
+    pages = cfg.setdefault("pages", [])
+    op = req.get("op")
+
+    def page(i):
+        try:
+            return pages[int(i)]
+        except (ValueError, TypeError, IndexError):
+            raise ValueError("page introuvable")
+
+    def buttons(i):
+        return page(i).setdefault("buttons", [])
+
+    def index(lst, i):
+        try:
+            i = int(i)
+            if not 0 <= i < len(lst):
+                raise IndexError
+            return i
+        except (ValueError, TypeError, IndexError):
+            raise ValueError("bouton introuvable (la configuration a peut-être changé, recharge la page)")
+
+    if op == "add":
+        lst = buttons(req.get("page"))
+        b = build_button(None, req.get("button"), local)
+        pos = req.get("to")
+        lst.insert(len(lst) if pos is None else max(0, min(len(lst), int(pos))), b)
+    elif op == "update":
+        lst = buttons(req.get("page"))
+        i = index(lst, req.get("index"))
+        lst[i] = build_button(lst[i], req.get("button"), local)
+    elif op == "delete":
+        lst = buttons(req.get("page"))
+        lst.pop(index(lst, req.get("index")))
+    elif op == "move":
+        src = buttons(req.get("page"))
+        b = src.pop(index(src, req.get("index")))
+        dst = buttons(req.get("toPage", req.get("page")))
+        to = req.get("to")
+        dst.insert(len(dst) if to is None else max(0, min(len(dst), int(to))), b)
+    elif op == "addPage":
+        pages.append({"name": _required(req.get("name"), "le nom de la page", 30), "buttons": []})
+    elif op == "renamePage":
+        page(req.get("page"))["name"] = _required(req.get("name"), "le nom de la page", 30)
+    elif op == "deletePage":
+        if len(pages) < 2:
+            raise ValueError("il faut garder au moins une page")
+        pages.pop(pages.index(page(req.get("page"))))
+    else:
+        raise ValueError(f"opération inconnue : {op}")
+
+
+def public_config(cfg):
+    """Ce que voit le navigateur : pages et boutons SANS les actions."""
+    pages = [{
+        "name": p.get("name", f"Page {i + 1}"),
+        "buttons": [{k: b.get(k) for k in ("type", "label", "icon", "color", "state", "confirm", "source", "hue")}
+                    for b in p.get("buttons", [])],
+    } for i, p in enumerate(cfg.get("pages", []))]
+    return {"columns": cfg.get("columns", 4), "title": cfg.get("title", "Stream Deck"),
+            "twitch": str(cfg.get("twitch") or "").strip().lstrip("#").lower(),
+            "pages": pages, "ui": load_ui(), "setup": bool(cfg.get("premier_lancement")),
+            "version": VERSION, "update": ONLINE.view()}
+
+
+SCENE_ICONS = [(r"jeu|game|gaming|play", "🎮"), (r"chat|tchat|discu|talk|just", "💬"), (r"pause|brb|back|afk", "☕"),
+               (r"d[ée]but|start|intro|bient", "🎬"), (r"fin|end|outro|bye", "🏁"), (r"art|dessin|draw", "🎨"),
+               (r"cam|face", "📷"), (r"music|musique", "🎵")]
+
+
+def _scene_icon(name):
+    for pat, icon in SCENE_ICONS:
+        if re.search(pat, name, re.I):
+            return icon
+    return "🎬"
+
+
+def _rename_sources(o, ren):
+    """Remplace les noms de sources de la config de départ par ceux trouvés dans OBS."""
+    if isinstance(o, list):
+        for x in o:
+            _rename_sources(x, ren)
+    elif isinstance(o, dict):
+        if o.get("source") in ren:
+            o["source"] = ren[o["source"]]
+        st = o.get("state")
+        if isinstance(st, str):
+            for pre in ("muted:", "unmuted:"):
+                if st.startswith(pre) and st[len(pre):] in ren:
+                    o["state"] = pre + ren[st[len(pre):]]
+        for v in o.values():
+            _rename_sources(v, ren)
+
+
+def apply_setup(cfg, req):
+    """Assistant du premier lancement : adapte les boutons de départ aux scènes et sources de la personne."""
+    if req.get("skip"):
+        cfg.pop("premier_lancement", None)
+        return
+    names = lambda v, n: [_required(x, "un nom", 100) for x in (v or [])][:n]
+    scenes, extra = names(req.get("scenes"), 12), names(req.get("extra_audio"), 8)
+    mic, desk, ending = (_text(req.get(k), 100) for k in ("mic", "desk", "ending"))
+    pages = cfg.get("pages") or []
+    if not pages:
+        raise ValueError("aucune page de boutons")
+    ren = {k: v for k, v in (("Mic/Aux", mic), ("Audio du bureau", desk)) if v}
+    _rename_sources(pages, ren)
+    # Boutons de scène : on remplace ceux de la config de départ par les vraies scènes
+    first = pages[0].setdefault("buttons", [])
+    is_scene = lambda b: (b.get("action") or {}).get("type") == "stream" and (b.get("action") or {}).get("do") == "scene"
+    pos = next((i for i, b in enumerate(first) if is_scene(b)), len(first))
+    first[:] = [b for b in first if not is_scene(b)]
+    pos = min(pos, len(first))
+    new = [{"label": s[:40], "icon": _scene_icon(s), "color": "#0090ff", "state": "scene:" + s,
+            "action": {"type": "stream", "do": "scene", "scene": s}} for s in scenes]
+    first[pos:pos] = new
+    # Bouton « Ending » (scène de fin puis arrêt du live) : adapté ou retiré
+    for p in pages:
+        keep = []
+        for b in p.get("buttons", []):
+            a = b.get("action") or {}
+            steps = a.get("steps") or []
+            if a.get("type") == "multi" and any(s.get("type") == "later" and s.get("si_scene") for s in steps):
+                if not ending:
+                    continue
+                for s in steps:
+                    if s.get("type") == "stream" and s.get("do") == "scene":
+                        s["scene"] = ending
+                    if s.get("type") == "later" and s.get("si_scene"):
+                        s["si_scene"] = ending
+                b["state"] = "scene:" + ending
+            elif a.get("type") == "cancel" and not ending:
+                continue
+            keep.append(b)
+        p["buttons"] = keep
+    # Autres pistes audio : un curseur de volume chacune, sur la page « Audio »
+    audio = next((p for p in pages if re.search(r"audio|son", p.get("name", ""), re.I)), pages[min(1, len(pages) - 1)])
+    have = {b.get("source") for b in audio.get("buttons", []) if b.get("type") == "slider"}
+    sliders = [{"type": "slider", "label": s[:40], "icon": "🔊", "color": "#8e4ec6", "source": s} for s in extra if s not in have]
+    last = max((i for i, b in enumerate(audio.get("buttons", [])) if b.get("type") == "slider"), default=-1)
+    audio.setdefault("buttons", [])[last + 1:last + 1] = sliders
+    cfg.pop("premier_lancement", None)
+
+
+def edit_view(b, local):
+    """Détail d'un bouton pour l'éditeur. Programmes et commandes : visibles uniquement depuis le PC."""
+    v = {k: b.get(k) for k in ("label", "icon", "color", "state", "confirm", "source", "hue")}
+    if b.get("type") == "slider":
+        v["kind"] = "hue" if b.get("hue") else "slider"
+        return v
+    v["kind"] = "button"
+    a = b.get("action") or {}
+    t = a.get("type")
+    if t == "stream" and a.get("do") in STREAM_DO:
+        v["action"] = {"type": "stream", "do": a.get("do"), "scene": a.get("scene"), "source": a.get("source")}
+    elif t == "hotkey":
+        keys = a.get("keys")
+        v["action"] = {"type": "hotkey", "keys": "+".join(keys) if isinstance(keys, list) else keys}
+    elif t == "url":
+        v["action"] = {"type": "url", "url": a.get("url")}
+    elif t == "twitch" and a.get("do") in TWITCH_DO:
+        v["action"] = {k: a.get(k) for k in ("type", "do", "message", "user", "length", "description")}
+    elif t == "hue" and a.get("do") in hue.DO:
+        v["action"] = {k: a.get(k) for k in ("type", "do", "target", "scene", "color", "white", "bri")}
+    elif t == "launch" and local:
+        args = a.get("args") or []
+        v["action"] = {"type": "launch", "path": a.get("path"), "cwd": a.get("cwd"),
+                       "args": " ".join(f'"{x}"' if " " in str(x) else str(x) for x in args)}
+    elif t == "cmd" and local:
+        v["action"] = {"type": "cmd", "command": a.get("command")}
+    else:
+        v["action"] = {"type": "advanced", "kind": t or "?"}
+    return v
+
+
+HOST_RE = re.compile(r"^[A-Za-z0-9.\-:\[\]]{1,253}$")
+
+
+def connection_view(cfg, local):
+    """Paramètres de connexion pour le navigateur. Les mots de passe ne sont JAMAIS renvoyés."""
+    obs, sl = cfg.get("obs", {}), cfg.get("streamlabs", {})
+    return {"logiciel": current_app(cfg), "local": local,
+            "obs": {"host": obs.get("host", "127.0.0.1"), "port": int(obs.get("port", 4455)),
+                    "hasPassword": bool(obs.get("password"))},
+            "streamlabs": {"host": sl.get("host", "127.0.0.1"), "port": int(sl.get("port", 59650)),
+                           "hasToken": bool(sl.get("token"))}}
+
+
+def apply_connection(cfg, req, local):
+    """Met à jour logiciel + hôte/port/mot de passe. Un secret absent de la requête reste inchangé.
+    Depuis un autre appareil que le PC du serveur, changer l'adresse oblige à retaper le secret :
+    sinon quelqu'un pourrait rediriger le serveur vers sa machine pour récupérer l'empreinte du mot de passe."""
+    if req.get("logiciel") in ("obs", "streamlabs"):
+        cfg["logiciel"] = req["logiciel"]
+    for key, secret, dflt in (("obs", "password", 4455), ("streamlabs", "token", 59650)):
+        new = req.get(key)
+        if not isinstance(new, dict):
+            continue
+        cur = cfg.setdefault(key, {})
+        host = _text(new.get("host", cur.get("host", "127.0.0.1")), 253)
+        if not HOST_RE.match(host):
+            raise ValueError(f"adresse {key.upper() if key == 'obs' else 'Streamlabs'} invalide : {host}")
+        try:
+            port = int(new.get("port", cur.get("port", dflt)))
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise ValueError("le port doit être un nombre entre 1 et 65535")
+        moved = (host, port) != (cur.get("host", "127.0.0.1"), int(cur.get("port", dflt)))
+        given = isinstance(new.get(secret), str)
+        if moved and not local and not given and cur.get(secret):
+            raise ValueError("depuis un autre appareil que le PC, retape le mot de passe pour changer l'adresse ou le port")
+        cur["host"], cur["port"] = host, port
+        if given:
+            cur[secret] = new[secret][:200]
+
+
+def edit_info(cfg, local):
+    return {"local": local,
+            "pages": [[edit_view(b, local) for b in p.get("buttons", [])] for p in cfg.get("pages", [])]}
+
+
+# --------------------------------------------------------------------------- #
+#  Serveur HTTP
+# --------------------------------------------------------------------------- #
+CONFIG = None
+MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8", ".json": "application/json",
+        ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon"}
+
+
+def lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))  # aucun paquet n'est envoyé
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "StreamDeckMobile/1.0"
+
+    def log_message(self, fmt, *args):
+        line = str(args[0]) if args else ""
+        if "/api/state" not in line and "/api/volume" not in line:
+            sys.stderr.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
+
+    def _send(self, body):
+        """Envoi par morceaux : en un seul gros bloc, la page restait parfois bloquée ~20 s (constaté sous Windows)."""
+        for i in range(0, len(body), 16384):
+            self.wfile.write(body[i:i + 16384])
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self._send(body)
+
+    def _authorized(self, cfg):
+        token = self.headers.get("X-Token") or parse_qs(urlparse(self.path).query).get("t", [""])[0]
+        return secrets.compare_digest(str(token), str(cfg["token"]))
+
+    def _is_local(self):
+        return self.client_address[0] in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+    def _static(self, rel):
+        full = os.path.normpath(os.path.join(WEB_DIR, rel))
+        if not full.startswith(os.path.normpath(WEB_DIR) + os.sep) or not os.path.isfile(full):
+            return self._json({"error": "introuvable"}, 404)
+        with open(full, "rb") as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", MIME.get(os.path.splitext(full)[1], "application/octet-stream"))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self._send(body)
+
+    def do_GET(self):
+        cfg = CONFIG.get()
+        path = urlparse(self.path).path
+        if path == "/":
+            return self._static("index.html")
+        if path == "/pair":
+            if not self._is_local():
+                return self._json({"error": "page disponible uniquement sur le PC"}, 403)
+            return self._static("pair.html")
+        if path == "/api/pairinfo":
+            if not self._is_local():
+                return self._json({"error": "interdit"}, 403)
+            return self._json({"url": f"http://{lan_ip()}:{cfg.get('port', 8765)}/?t={cfg['token']}",
+                               "app": "OBS" if current_app(cfg) == "obs" else "Streamlabs",
+                               "detected": describe(cfg)})
+        if path.startswith("/api/"):
+            if not self._authorized(cfg):
+                return self._json({"error": "code d'accès invalide"}, 401)
+            if path == "/api/config":
+                return self._json(public_config(cfg))
+            if path == "/api/edit-info":
+                info = edit_info(cfg, self._is_same_pc())
+                info["detected"] = describe(cfg)
+                info["hue"] = HUE.inventory()
+                return self._json(info)
+            if path == "/api/state":
+                return self._json(get_state(cfg))
+            if path == "/api/info":  # QR code et infos de connexion (bouton 📱 de l'interface)
+                port = cfg.get("port", 8765)
+                return self._json({"url": f"http://{lan_ip()}:{port}/?t={cfg['token']}",
+                                   "address": f"http://{lan_ip()}:{port}", "token": cfg["token"],
+                                   "app": "OBS" if current_app(cfg) == "obs" else "Streamlabs",
+                                   "connection": connection_view(cfg, self._is_same_pc()),
+                                   "detected": describe(cfg)})
+            if path == "/api/connection":
+                return self._json(connection_view(cfg, self._is_same_pc()))
+            if path == "/api/twitch":  # état du compte Twitch (jamais le jeton)
+                return self._json(TWITCH.status())
+            if path == "/api/hue":  # lampes, pièces et scènes Hue (jamais la clé du pont)
+                return self._json(HUE.inventory())
+            return self._json({"error": "introuvable"}, 404)
+        return self._static(path.lstrip("/"))
+
+    def _is_same_pc(self):
+        """Le navigateur tourne sur le PC du serveur (localhost ou sa propre IP réseau)."""
+        return self._is_local() or self.client_address[0].replace("::ffff:", "") == lan_ip()
+
+    def _body(self, limit):
+        length = int(self.headers.get("Content-Length", 0))
+        if length > limit:
+            raise ValueError("requête trop grosse")
+        req = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(req, dict):
+            raise ValueError("requête invalide")
+        return req
+
+    def _twitch(self, op):
+        """Compte Twitch : connexion par code, déconnexion, Client ID, actions sur le chat."""
+        try:
+            req = self._body(5000)
+            if op == "login":
+                return self._json({"ok": True, **TWITCH.start_login()})
+            if op == "cancel":
+                TWITCH.cancel_login()
+                return self._json({"ok": True, **TWITCH.status()})
+            if op == "logout":
+                TWITCH.logout()
+                self.log_message("compte Twitch déconnecté")
+                return self._json({"ok": True, **TWITCH.status()})
+            if op == "clientid":
+                cid = str(req.get("client_id") or "").strip()
+                if cid and not re.match(r"^[A-Za-z0-9]{10,64}$", cid):
+                    raise ValueError("Client ID invalide (lettres et chiffres uniquement)")
+                edit_config(lambda data: data.__setitem__("twitch_client_id", cid) if cid else data.pop("twitch_client_id", None))
+                CONFIG.get()
+                return self._json({"ok": True, **TWITCH.status()})
+            if op == "do":
+                res = TWITCH.do(req)
+                if req.get("action") not in ("say", "emotes"):
+                    self.log_message("Twitch : %s", req.get("action"))
+                return self._json(res)
+        except (twitch.TwitchError, ValueError, TypeError) as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        except OSError as e:
+            return self._json({"ok": False, "error": f"impossible d'écrire : {e}"}, 500)
+        return self._json({"error": "introuvable"}, 404)
+
+    def _update(self, op):
+        """Mise à jour depuis un zip. Ça remplace le programme : uniquement depuis le navigateur de ce PC."""
+        if not self._is_local():
+            return self._json({"ok": False, "error": "la mise à jour se fait uniquement depuis le navigateur du PC"}, 403)
+        try:
+            if op == "check":
+                length = int(self.headers.get("Content-Length", 0))
+                if not 0 < length <= maj.MAX_ZIP:
+                    raise maj.UpdateError("fichier vide ou trop gros")
+                res = UPDATER.check(self.rfile.read(length), VERSION)
+                self.log_message("mise à jour vérifiée : %s", res["version"])
+                return self._json({"ok": True, **res})
+            if op == "online":  # « Rechercher maintenant »
+                self._body(1000)
+                ONLINE.check()
+                return self._json({"ok": True, "update": ONLINE.view()})
+            if op == "download":
+                self._body(1000)
+                ver, data = ONLINE.download()
+                res = UPDATER.check(data, VERSION)
+                if res["version"] != ver:
+                    raise maj.UpdateError("le fichier publié ne correspond pas à la version annoncée")
+                self.log_message("mise à jour téléchargée : %s", ver)
+                return self._json({"ok": True, **res})
+            if op == "auto":
+                on = bool(self._body(1000).get("on"))
+                edit_config(lambda data: data.__setitem__("maj_auto", on))
+                CONFIG.get()
+                return self._json({"ok": True, "update": ONLINE.view()})
+            if op == "apply":
+                ver = str(self._body(1000).get("version") or "")
+                with WRITE_LOCK:  # pas de réglage en cours d'écriture pendant la sauvegarde
+                    UPDATER.apply(ver)
+                self.log_message("mise à jour installée : %s, redémarrage", ver)
+                self._json({"ok": True})
+                threading.Timer(0.5, RESTART).start()
+                return
+        except (maj.UpdateError, ValueError) as e:
+            self.log_message("mise à jour refusée : %s", e)
+            return self._json({"ok": False, "error": str(e)}, 400)
+        except OSError as e:
+            return self._json({"ok": False, "error": f"mise à jour impossible : {e}"}, 500)
+        return self._json({"error": "introuvable"}, 404)
+
+    def _hue(self, op):
+        """Pont Philips Hue : recherche, association, oubli. Les lampes ne se commandent QUE par les boutons."""
+        try:
+            req = self._body(2000)
+            if op == "search":
+                return self._json({"ok": True, "bridges": [{"host": b["host"], "name": b["name"]} for b in hue.search(lan_ip())]})
+            if op == "pair":  # un essai : le navigateur recommence tant que le bouton du pont n'est pas pressé
+                if not HUE.pair(req.get("host")):
+                    return self._json({"ok": True, "waiting": True})
+                self.log_message("pont Hue associé")
+                return self._json({"ok": True, "hue": HUE.inventory()})
+            if op == "forget":
+                HUE.forget()
+                self.log_message("pont Hue oublié")
+                return self._json({"ok": True, "hue": HUE.inventory()})
+        except (hue.HueError, ValueError, TypeError) as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        except OSError as e:
+            return self._json({"ok": False, "error": f"impossible d'écrire : {e}"}, 500)
+        return self._json({"error": "introuvable"}, 404)
+
+    def do_POST(self):
+        cfg = CONFIG.get()
+        path = urlparse(self.path).path
+        if path not in ("/api/press", "/api/volume", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
+                        "/api/shortcut") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/update/")):
+            return self._json({"error": "introuvable"}, 404)
+        if not self._authorized(cfg):
+            return self._json({"error": "code d'accès invalide"}, 401)
+        if path == "/api/shortcut":  # raccourci Bureau + menu Démarrer : seulement depuis le PC du serveur
+            if not IS_WIN or not self._is_local():
+                return self._json({"ok": False, "error": "uniquement depuis le navigateur du PC (Windows)"}, 403)
+            try:
+                import raccourci
+                raccourci.create_shortcuts(APP_DIR)
+            except OSError as e:
+                return self._json({"ok": False, "error": f"impossible de créer le raccourci : {e}"}, 500)
+            self.log_message("raccourcis créés")
+            return self._json({"ok": True})
+        if path.startswith("/api/twitch/"):
+            return self._twitch(path[len("/api/twitch/"):])
+        if path.startswith("/api/update/"):
+            return self._update(path[len("/api/update/"):])
+        if path.startswith("/api/hue/"):
+            return self._hue(path[len("/api/hue/"):])
+        if path == "/api/connection":
+            local = self._is_same_pc()
+            try:
+                req = self._body(5000)
+                edit_config(lambda data: apply_connection(data, req, local))
+            except (ValueError, TypeError) as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            except OSError as e:
+                return self._json({"ok": False, "error": f"impossible d'écrire config.json : {e}"}, 500)
+            self.log_message("paramètres de connexion modifiés")
+            cfg = CONFIG.get()  # recharge : le client OBS/Streamlabs se reconnecte avec les nouveaux paramètres
+            return self._json({"ok": True, "connection": connection_view(cfg, local), "detected": describe(cfg)})
+        if path == "/api/setup":  # assistant du premier lancement
+            try:
+                req = self._body(20000)
+                edit_config(lambda data: apply_setup(data, req))
+            except (ValueError, TypeError, KeyError, AttributeError) as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            except OSError as e:
+                return self._json({"ok": False, "error": f"impossible d'écrire config.json : {e}"}, 500)
+            self.log_message("assistant de configuration : %s", "ignoré" if req.get("skip") else "boutons adaptés")
+            return self._json({"ok": True, "config": public_config(CONFIG.get())})
+        if path == "/api/ui":
+            try:
+                save_ui(self._body(100000).get("ui"))
+                return self._json({"ok": True})
+            except (ValueError, OSError) as e:
+                return self._json({"ok": False, "error": f"sauvegarde impossible : {e}"}, 400)
+        if path == "/api/edit":
+            local = self._is_same_pc()
+            try:
+                req = self._body(20000)
+                edit_config(lambda data: apply_edit(data, req, local))
+            except (ValueError, TypeError, KeyError) as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            except OSError as e:
+                return self._json({"ok": False, "error": f"impossible d'écrire config.json : {e}"}, 500)
+            self.log_message("édition : %s", req.get("op"))
+            cfg = CONFIG.get()
+            return self._json({"ok": True, "config": public_config(cfg), "edit": edit_info(cfg, local)})
+        try:
+            req = self._body(10000)
+            button = cfg["pages"][int(req["page"])]["buttons"][int(req["button"])]
+        except (ValueError, KeyError, IndexError, TypeError):
+            return self._json({"ok": False, "error": "bouton introuvable"}, 400)
+        try:
+            if button.get("type") == "slider" and button.get("hue"):
+                target = hue.clean_target(button["hue"])
+                if path == "/api/volume":
+                    HUE.slide(target, req["value"])
+                    return self._json({"ok": True})
+                HUE.do({"do": "toggle", "target": target})  # appui sur l'icône = allumer / éteindre
+            elif button.get("type") == "slider":
+                if path == "/api/volume":
+                    set_volume(cfg, button["source"], req["value"])
+                    return self._json({"ok": True})
+                # appui sur l'icône du curseur = couper / rétablir la piste
+                stream_action({"do": "toggle_mute", "source": button["source"]}, cfg)
+            else:
+                run_action(button.get("action", {}), cfg)
+            self.log_message("bouton « %s » OK", button.get("label", "?"))
+            return self._json({"ok": True})
+        except Exception as e:  # on renvoie l'erreur au téléphone
+            self.log_message("bouton « %s » ERREUR : %s", button.get("label", "?"), e)
+            return self._json({"ok": False, "error": str(e)}, 500)
+
+
+# --------------------------------------------------------------------------- #
+#  Démarrage : icône en bas à droite (Windows, sans console) ou console classique
+# --------------------------------------------------------------------------- #
+LOG_PATH = os.path.join(DATA_DIR, "journal.log")
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_NAME = "StreamDeckMobile"
+
+
+def local_url(cfg, anchor=""):
+    """Adresse de l'interface sur ce PC (#qr, #settings, #setup ouvrent directement la bonne fenêtre)."""
+    return f"http://localhost:{cfg.get('port', 8765)}/?t={cfg['token']}{anchor}"
+
+
+def setup_log():
+    """Sans console (pythonw), tout ce qui est affiché part dans data/journal.log."""
+    os.makedirs(DATA_DIR, exist_ok=True)
+    try:
+        if os.path.getsize(LOG_PATH) > 1_000_000:
+            os.replace(LOG_PATH, os.path.join(DATA_DIR, "journal.ancien.log"))
+    except OSError:
+        pass
+    f = open(LOG_PATH, "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stderr = f
+
+
+def _autostart_cmd():
+    import raccourci
+    return f'"{raccourci.pythonw()}" "{os.path.abspath(__file__)}" --no-browser'
+
+
+def autostart_enabled():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            return bool(winreg.QueryValueEx(k, RUN_NAME)[0])
+    except OSError:
+        return False
+
+
+def set_autostart(on):
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+        if on:
+            winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, _autostart_cmd())
+        else:
+            try:
+                winreg.DeleteValue(k, RUN_NAME)
+            except OSError:
+                pass
+
+
+def already_running(port):
+    """Vrai si c'est déjà notre Stream Deck qui occupe le port."""
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/manifest.json", timeout=2) as r:
+            return b"Stream Deck" in r.read()
+    except Exception:
+        return False
+
+
+def print_banner(cfg, console):
+    port = cfg.get("port", 8765)
+    print("  Stream Deck mobile — serveur démarré", time.strftime("le %d/%m/%Y à %H:%M"))
+    if console:  # le code d'accès n'est pas écrit dans le journal
+        print(f"  Sur ton téléphone (même Wi-Fi) : http://{lan_ip()}:{port}/?t={cfg['token']}")
+        print(f"  Code d'accès : {cfg['token']}")
+    print(f"  Sur ce PC : http://localhost:{port}  (QR code : bouton 📱 en haut de la page)")
+    app = "OBS" if current_app(cfg) == "obs" else "Streamlabs"
+    info = describe(cfg)
+    if "error" in info:
+        print(f"  {app} : {info['error']}")
+    else:
+        print(f"  {app} connecté. Scènes : {', '.join(info['scenes']) or '-'}")
+        print(f"  Sources : {', '.join(info['audio']) or '-'}")
+    if console:
+        print("  Ctrl+C pour arrêter")
+    print("=" * 60)
+    return app, info
+
+
+class Server(ThreadingHTTPServer):
+    # Sous Windows, SO_REUSEADDR laisse deux programmes écouter le même port : on demande l'exclusivité,
+    # pour qu'un 2e lancement voie que le Stream Deck tourne déjà.
+    allow_reuse_address = not IS_WIN
+
+    def server_bind(self):
+        if IS_WIN and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def relaunch(httpd, use_tray):
+    """Après une mise à jour : libère le port, relance le serveur avec les mêmes options puis s'arrête."""
+    httpd.shutdown()
+    httpd.server_close()
+    args = [a for a in sys.argv[1:] if a not in ("--no-browser", "--apres-maj", "--tray")] + ["--no-browser", "--apres-maj"]
+    if use_tray:
+        args.append("--tray")
+    flags = subprocess.CREATE_NEW_CONSOLE if IS_WIN and not use_tray else 0
+    subprocess.Popen([sys.executable, os.path.abspath(__file__)] + args, creationflags=flags)
+
+
+def open_server(port):
+    """Ouvre le port. Juste après une mise à jour, laisse le temps à l'ancienne version de se fermer."""
+    end = time.time() + (20 if "--apres-maj" in sys.argv else 0)
+    while True:
+        try:
+            return Server(("0.0.0.0", port), Handler)
+        except OSError:
+            if time.time() >= end:
+                raise
+            time.sleep(0.3)
+
+
+def main():
+    global CONFIG, TWITCH, HUE, UPDATER, ONLINE, RESTART
+    if "--verifier" in sys.argv:  # démarrage à blanc demandé par maj.py : les modules se chargent, c'est tout
+        if IS_WIN:
+            import raccourci  # noqa: F401
+            import tray  # noqa: F401
+        return
+    use_tray = IS_WIN and "--console" not in sys.argv and (sys.stdout is None or "--tray" in sys.argv)
+    if use_tray:
+        setup_log()
+    print("=" * 60)
+    prepare_data()
+    CONFIG = Config(CONFIG_PATH)
+    TWITCH = twitch.Twitch(TWITCH_PATH, lambda: CONFIG.get().get("twitch_client_id", ""))
+    HUE = hue.Hue(HUE_PATH, lan_ip)
+    UPDATER = maj.Updater(DATA_DIR)
+    ONLINE = maj.Online(VERSION, lambda: CONFIG.get().get("maj_auto", True) is not False)
+    cfg = CONFIG.get()
+    port = int(cfg.get("port", 8765))
+    open_browser = "--no-browser" not in sys.argv
+    try:
+        httpd = open_server(port)
+    except OSError as e:
+        if already_running(port):  # déjà lancé (icône en bas à droite) : on ouvre juste l'interface
+            print("  Le Stream Deck tourne déjà : ouverture de l'interface.")
+            if open_browser:
+                webbrowser.open(local_url(cfg))
+            return
+        msg = f"Impossible de démarrer : le port {port} est déjà utilisé par un autre programme ({e}).\n" \
+              f"Change \"port\" dans {CONFIG_PATH} ou ferme l'autre programme."
+        print("  " + msg)
+        if use_tray:
+            import tray
+            tray.message_box(msg, error=True)
+        sys.exit(1)
+
+    if not use_tray:
+        def restart():
+            relaunch(httpd, False)
+            os._exit(0)
+
+        RESTART = restart
+        ONLINE.watch(lambda v: print(f"  Nouvelle version disponible ({v}) : ⚙️ › Mise à jour du Stream Deck"))
+        print_banner(cfg, console=True)
+        if open_browser:
+            # Ouvre directement l'interface (le code d'accès est passé dans l'adresse puis mémorisé par la page)
+            threading.Timer(0.8, lambda: webbrowser.open(local_url(cfg))).start()
+        try:
+            httpd.serve_forever()
+            time.sleep(30)  # arrêt demandé par une mise à jour : restart() termine le programme
+        except KeyboardInterrupt:
+            print("\nArrêt.")
+        return
+
+    import tray
+    show = lambda anchor="": webbrowser.open(local_url(CONFIG.get(), anchor))
+
+    def toggle_autostart():
+        try:
+            set_autostart(not autostart_enabled())
+        except OSError as e:
+            tray.message_box(f"Impossible de modifier le démarrage automatique : {e}", error=True)
+
+    def make_shortcuts():
+        try:
+            import raccourci
+            raccourci.create_shortcuts(APP_DIR)
+            icon.notify("Raccourcis créés", "« Stream Deck mobile » est sur le Bureau et dans le menu Démarrer.")
+        except OSError as e:
+            tray.message_box(f"Impossible de créer les raccourcis : {e}", error=True)
+
+    def menu():
+        new = ONLINE.latest
+        return ([{"label": "🔄 Nouvelle version : mettre à jour…", "action": lambda: show("#maj")}, None] if new else []) + [
+            {"label": "Ouvrir le Stream Deck", "action": show, "default": True},
+            {"label": "Connecter un téléphone (QR code)", "action": lambda: show("#qr")},
+            {"label": "Paramètres", "action": lambda: show("#settings")},
+            {"label": "Assistant de configuration", "action": lambda: show("#setup")},
+            None,
+            {"label": "Lancer au démarrage de Windows", "action": toggle_autostart, "checked": autostart_enabled()},
+            {"label": "Créer le raccourci sur le Bureau", "action": make_shortcuts},
+            {"label": "Ouvrir le journal", "action": lambda: os.startfile(LOG_PATH)},
+            {"label": "Ouvrir le dossier des données", "action": lambda: os.startfile(DATA_DIR)},
+            None,
+            {"label": "Quitter", "action": lambda: icon.stop()},
+        ]
+
+    icon = tray.Tray(os.path.join(APP_DIR, "icone.ico"), "Stream Deck mobile — clic droit pour les options", menu, show)
+
+    def restart():
+        relaunch(httpd, True)
+        icon.stop()  # retire l'icône puis termine le programme (fin de main)
+        time.sleep(5)
+        os._exit(0)
+
+    RESTART = restart
+
+    def after_start():
+        icon.ready.wait(10)
+        if open_browser:
+            show()
+        app, info = print_banner(CONFIG.get(), console=False)
+        state = f"{app} connecté ✓" if "error" not in info else f"{app} : {info['error']}"
+        title = "Stream Deck mobile est à jour ✓" if "--apres-maj" in sys.argv else "Stream Deck mobile est lancé"
+        icon.notify(title, f"{state}\nClic sur l'icône pour ouvrir, clic droit pour les options.")
+
+    ONLINE.watch(lambda v: icon.notify("Nouvelle version du Stream Deck disponible",
+                                       "Clic droit sur l'icône › Mettre à jour. Tes réglages sont conservés."))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    threading.Thread(target=after_start, daemon=True).start()
+    icon.run()  # jusqu'à « Quitter »
+    print("  Arrêt demandé depuis l'icône.")
+    httpd.shutdown()
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    main()

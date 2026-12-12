@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installer Python — Stream Deck mobile</title>
+<style>
+  :root { --bg: #0e0f13; --panel: #171920; --panel2: #1f222b; --line: #2b2f3a; --text: #eceef3; --muted: #9aa0ad;
+          --accent: #9147ff; --ok: #2fbf71; --warn: #ffc53d; --bad: #ff4d5e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  h2 { font-size: 20px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  p { margin: 8px 0; }
+  .lead { color: var(--muted); margin-bottom: 26px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin: 18px 0; }
+  .tag { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: var(--accent); color: #fff; }
+  .tag.grey { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 14px 0 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 0 0 18px 44px; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: -2px; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--panel2); border: 1px solid var(--line); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  b.k { background: var(--panel2); border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px; padding: 0 7px; font-size: 14px; }
+  .note { border-left: 3px solid var(--warn); background: rgba(255,197,61,.08); padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+  .note.ok { border-color: var(--ok); background: rgba(47,191,113,.08); }
+  a { color: #bf94ff; }
+  a.btn { display: inline-block; background: #ffd43b; color: #1b1b1b; font-weight: 700; text-decoration: none; padding: 10px 18px;
+    border-radius: 10px; margin: 6px 0; }
+  a.btn:hover { filter: brightness(1.08); }
+
+  /* Illustrations (dessins simplifiés, pas des captures) */
+  .shot { margin: 12px 0 4px; border-radius: 10px; overflow: hidden; border: 1px solid #3a3f4b; box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    max-width: 620px; }
+  .shot .bar { background: #2b2f3a; color: #cfd3dc; font-size: 12px; padding: 6px 10px; display: flex; justify-content: space-between; }
+  .shot .bar i { font-style: normal; letter-spacing: 8px; color: #8a90a0; }
+  .term { background: #0c0c0c; color: #cccccc; font: 13px/1.5 Consolas, "Cascadia Mono", monospace; padding: 12px 14px; white-space: pre-wrap; }
+  .term .y { color: #f9f1a5; } .term .g { color: #16c60c; } .term .c { color: #61d6d6; }
+  .term .hl { background: rgba(145,71,255,.35); outline: 2px solid var(--accent); border-radius: 3px; padding: 0 3px; }
+  .inst { background: #f3f3f3; color: #1b1b1b; font: 13px/1.45 "Segoe UI", sans-serif; display: grid; grid-template-columns: 120px 1fr; min-height: 250px; }
+  .inst .side { background: linear-gradient(180deg, #3b77a8, #ffd43b); }
+  .inst .body { padding: 16px 18px; min-width: 0; overflow-wrap: anywhere; }
+  .inst .chk { max-width: 100%; }
+  @media (max-width: 600px) { .inst { grid-template-columns: 28px 1fr; } .inst .chk { width: auto; } }
+  .inst .t { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+  .inst .opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 6px; margin: 8px 0; }
+  .inst .opt .ar { color: #2a6db3; font-size: 20px; line-height: 1; }
+  .inst .opt u { color: #1a5fb4; text-decoration: none; font-weight: 600; font-size: 14px; }
+  .inst .opt small { display: block; color: #555; }
+  .inst .opt.hl { outline: 3px solid var(--accent); background: rgba(145,71,255,.08); }
+  .inst .chk { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 13px; padding: 3px 6px; border-radius: 6px; width: max-content; }
+  .inst .chk span { width: 15px; height: 15px; border: 1px solid #777; border-radius: 3px; background: #fff; display: grid; place-items: center; font-size: 12px; }
+  .inst .chk.on span { background: #1a73e8; border-color: #1a73e8; color: #fff; }
+  .inst .chk.hl { outline: 3px solid var(--bad); animation: pulse 1.2s ease-in-out infinite alternate; }
+  .inst .done { display: flex; justify-content: flex-end; margin-top: 30px; }
+  .inst .done b { border: 1px solid #888; background: #e5e5e5; padding: 4px 22px; border-radius: 4px; font-weight: 500; }
+  .inst .done b.hl { outline: 3px solid var(--accent); }
+  @keyframes pulse { to { outline-color: rgba(255,77,94,.3); } }
+  .web { background: #fff; color: #222; font: 14px "Segoe UI", sans-serif; padding: 18px; }
+  .web .pybtn { display: inline-block; background: #ffd43b; border: 2px solid #c9a51b; padding: 8px 16px; border-radius: 6px; font-weight: 700;
+    outline: 3px solid var(--accent); outline-offset: 3px; }
+  .cap { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+  details { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+  summary { cursor: pointer; font-weight: 650; }
+  details p, details ul { color: #d6d9e0; }
+  code { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font-size: 14px; }
+  footer { color: var(--muted); font-size: 14px; margin-top: 30px; text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🐍 Installer Python</h1>
+  <p class="lead">Stream Deck mobile fonctionne grâce à <b>Python</b>, un programme gratuit et officiel (python.org)
+    utilisé par des millions de personnes. Il s'installe <b>une seule fois</b>, ensuite tu n'auras plus jamais besoin de cette page.</p>
+
+  <!-- ===================== Méthode 1 ===================== -->
+  <section class="card">
+    <h2>Méthode 1 — automatique <span class="tag">recommandé</span></h2>
+    <p>La fenêtre noire ouverte par <b>Lancer.bat</b> s'occupe de tout.</p>
+    <ol class="steps">
+      <li>Dans la fenêtre noire, à la question <i>« Installer Python maintenant ? »</i>, tape <b class="k">O</b> puis <b class="k">Entrée</b>.
+        <div class="shot"><div class="bar"><span>Stream Deck mobile</span><i>–▢✕</i></div><div class="term">  Python n'est pas installé sur ce PC.
+  Un guide vient de s'ouvrir dans ton navigateur pour t'accompagner pas à pas.
+
+  Je peux le télécharger et l'installer maintenant : Python 3.x, version stable
+  officielle de python.org, via winget, l'installeur intégré à Windows.
+
+ Installer Python maintenant ? (O = oui, N = non) : <span class="hl">O</span></div></div>
+      </li>
+      <li>La première fois, <b>winget</b> (l'installeur de Windows) peut te demander d'accepter ses conditions :
+        tape <b class="k">Y</b> puis <b class="k">Entrée</b>.
+        <div class="shot"><div class="bar"><span>Stream Deck mobile</span><i>–▢✕</i></div><div class="term">Les conditions de la source « winget » doivent être acceptées…
+Acceptez-vous toutes les conditions de contrat de la source ?
+[Y] Oui  [N] Non: <span class="hl">Y</span></div></div>
+      </li>
+      <li>Python se télécharge (une barre de progression avance). Si Windows affiche
+        <i>« Voulez-vous autoriser cette application à apporter des modifications ? »</i>, clique sur <b>Oui</b>.
+        <div class="shot"><div class="bar"><span>Stream Deck mobile</span><i>–▢✕</i></div><div class="term">Trouvé <span class="c">Python 3.x</span> [Python.Python.3.x]
+Téléchargement en cours https://www.python.org/ftp/python/3.x…/python-3.x…-amd64.exe
+  <span class="g">██████████████████████████████</span>  27.4 MB / 27.4 MB
+Installation en cours…
+<span class="g">Installé correctement</span>
+
+  Python est installé. Lancement du Stream Deck...</div></div>
+      </li>
+      <li>C'est fini ! Le Stream Deck se lance tout seul : <b>une icône apparaît en bas à droite</b> de l'écran
+        (près de l'horloge, parfois cachée derrière la flèche <b>^</b>) et la page s'ouvre dans ton navigateur.</li>
+    </ol>
+    <div class="note">Si la fenêtre dit <i>« Python n'est pas encore détecté »</i> alors que l'installation a réussi :
+      ferme la fenêtre et <b>relance Lancer.bat</b>. Si ça ne suffit pas, redémarre le PC.</div>
+  </section>
+
+  <!-- ===================== Méthode 2 ===================== -->
+  <section class="card">
+    <h2>Méthode 2 — à la main <span class="tag grey">si la méthode 1 ne marche pas</span></h2>
+    <ol class="steps">
+      <li>Ouvre la page officielle de Python et clique sur le gros bouton jaune <b>« Download Python 3.x »</b>.<br>
+        <a class="btn" href="https://www.python.org/downloads/" target="_blank" rel="noopener">Ouvrir python.org/downloads</a>
+        <div class="shot"><div class="bar"><span>python.org</span><i>–▢✕</i></div>
+          <div class="web">Download the latest version for Windows<br><br><span class="pybtn">Download Python 3.x.x</span></div></div>
+      </li>
+      <li>Ouvre le fichier téléchargé (<code>python-3.x.x-amd64.exe</code>, en bas ou en haut à droite du navigateur).</li>
+      <li><b>Le plus important :</b> en bas de la première fenêtre, <b>coche « Add python.exe to PATH »</b>,
+        puis clique sur <b>« Install Now »</b>.
+        <div class="shot"><div class="bar"><span>Python 3.x.x (64-bit) Setup</span><i>–▢✕</i></div>
+          <div class="inst"><div class="side"></div><div class="body">
+            <div class="t">Install Python 3.x.x (64-bit)</div>
+            <div>Select Install Now to install Python with default settings, or choose Customize to enable or disable features.</div>
+            <div class="opt hl"><span class="ar">➜</span><div><u>Install Now</u><small>C:\Users\…\AppData\Local\Programs\Python\Python3xx</small></div></div>
+            <div class="opt"><span class="ar">➜</span><div><u>Customize installation</u><small>Choose location and features</small></div></div>
+            <div class="chk on"><span>✓</span> Use admin privileges when installing py.exe</div>
+            <div class="chk on hl"><span>✓</span> Add python.exe to PATH &nbsp;⬅ coche bien cette case</div>
+          </div></div></div>
+        <p class="cap">Sans cette case, Lancer.bat risque de ne pas trouver Python (il cherche quand même dans les dossiers habituels).</p>
+      </li>
+      <li>Attends la fin de l'installation, puis clique sur <b>« Close »</b>.
+        <div class="shot"><div class="bar"><span>Python 3.x.x (64-bit) Setup</span><i>–▢✕</i></div>
+          <div class="inst"><div class="side"></div><div class="body">
+            <div class="t">Setup was successful</div>
+            <div>New to Python? Start with the online tutorial and documentation…</div>
+            <div class="done"><b class="hl">Close</b></div>
+          </div></div></div>
+      </li>
+      <li><b>Relance Lancer.bat</b> (double-clic). L'icône du Stream Deck apparaît en bas à droite et la page s'ouvre.</li>
+    </ol>
+  </section>
+
+  <!-- ===================== Problèmes ===================== -->
+  <section class="card">
+    <h2>Ça ne marche pas ?</h2>
+    <details><summary>« winget n'est pas reconnu » ou la fenêtre propose seulement l'installation à la main</summary>
+      <p>winget est fourni avec Windows 10 (récent) et Windows 11. S'il manque, utilise la <b>méthode 2</b>, ou installe
+        « <b>Programme d'installation d'application</b> » (App Installer) depuis le Microsoft Store, puis relance Lancer.bat.</p></details>
+    <details><summary>Lancer.bat dit toujours que Python n'est pas installé</summary>
+      <ul><li>Ferme la fenêtre noire et relance Lancer.bat (Windows met parfois quelques secondes à voir le nouveau programme).</li>
+        <li>Redémarre le PC.</li>
+        <li>Si tu as installé à la main sans cocher <b>« Add python.exe to PATH »</b> dans un dossier inhabituel :
+          relance l'installeur de Python, choisis <b>Modify</b> → <b>Next</b> → coche <b>« Add Python to environment variables »</b> → <b>Install</b>.</li></ul></details>
+    <details><summary>Le Microsoft Store s'ouvre quand je tape « python »</summary>
+      <p>C'est un raccourci de Windows qui s'affiche quand Python n'est pas installé. Lancer.bat l'ignore : installe Python
+        avec la méthode 1 ou 2.</p></details>
+    <details><summary>Python est installé mais rien ne se passe quand je lance Lancer.bat</summary>
+      <p>Lance <code>app\outils\Lancer-avec-console.bat</code> : il affiche les messages du serveur dans une fenêtre,
+        ce qui permet de voir le problème. Regarde aussi s'il y a une icône cachée derrière la flèche <b>^</b> en bas à droite.</p></details>
+    <details><summary>Mon antivirus a bloqué ou supprimé Lancer.bat</summary>
+      <p>Certains antivirus (Avast, AVG…) se méfient de tous les fichiers <code>.bat</code>. Lancer.bat ne fait que chercher
+        Python, puis lancer le Stream Deck ; il ne télécharge rien lui-même (c'est winget, l'outil de Microsoft, qui télécharge
+        Python depuis python.org, et seulement si tu réponds O). Tu peux le restaurer depuis la quarantaine de l'antivirus
+        et l'ajouter aux exceptions, ou installer Python avec la méthode 2 puis utiliser le raccourci
+        « Stream Deck mobile » créé depuis l'icône (clic droit › Créer le raccourci sur le Bureau).</p></details>
+    <details><summary>J'ai déjà Python (ou Anaconda / Miniconda)</summary>
+      <p>Lancer.bat le trouve tout seul s'il est installé à l'endroit habituel. Il faut Python <b>3.8 ou plus récent</b>.</p></details>
+  </section>
+
+  <footer>Stream Deck mobile — tu peux fermer cette page une fois Python installé.</footer>
+</main>
+</body>
+</html>

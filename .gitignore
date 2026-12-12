@@ -1,0 +1,13 @@
+# Réglages personnels et secrets : ne JAMAIS publier
+data/
+CLAUDE.md
+.claude/
+.env
+
+# Fichiers générés
+dist/
+__pycache__/
+*.pyc
+*.tmp
+*.log
+*.zip
