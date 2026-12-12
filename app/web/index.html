@@ -186,6 +186,7 @@
   .kv span { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
   .kv code { padding: 8px 10px; background: var(--bg); border-radius: 9px; font-size: 14px; word-break: break-all; color: var(--text); user-select: all; -webkit-user-select: all; }
   .det { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #12261b; color: #bfe8cf; font-size: 13px; line-height: 1.5; }
+  .det.wa { background: #2b220c; color: #ffe3a1; } .det + .det { margin-top: 8px; }
   .det.err { background: #2a1416; color: #ffd7d8; }
   @media (max-width: 480px) {
     header { gap: 5px; padding-left: 10px; padding-right: 10px; }
@@ -430,6 +431,18 @@
   .step .sthead .sb { padding: 6px 8px; }
   .step .fld { margin: 8px 0 2px; }
   .edfoot { flex-wrap: wrap; }
+  .step .step { background: var(--panel); padding: 8px; }
+  .dur { align-items: center !important; } .dur i { font-style: normal; color: var(--muted); }
+
+  /* ---- Santé du live ---- */
+  #health { position: fixed; inset: 0; z-index: 26; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  #obsPill { cursor: pointer; } #obsRate { font-variant-numeric: tabular-nums; }
+  @media (max-width: 899px) { #obsRate { display: none; } }
+  .hgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .hgrid div { background: var(--bg); border-radius: 12px; padding: 10px 12px; }
+  .hgrid span { display: block; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .hgrid b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .hgrid .warn b { color: #ffc53d; } .hgrid .bad b { color: var(--err); }
   nav button.drop, .ptabs button.drop { outline: 3px solid var(--accent); outline-offset: -2px; color: var(--text); }
 
   /* ---- Téléphone : boutons et chat sur le même écran ---- */
@@ -467,7 +480,7 @@
     <span id="timer" class="pill timer hidden">⏳ <span id="timerT"></span></span>
     <span id="rec" class="pill rec hidden">REC <span id="recT"></span></span>
     <span class="pill" title="Connexion au PC"><span id="pcDot" class="dot"></span>PC</span>
-    <span class="pill" id="obsPill" title="Logiciel de stream"><span id="obsDot" class="dot"></span><span id="appName">OBS</span></span>
+    <span class="pill" id="obsPill" title="Logiciel de stream"><span id="obsDot" class="dot"></span><span id="appName">OBS</span><span id="obsRate"></span></span>
     <button class="hbtn" id="fsBtn" title="Plein écran (F)" aria-label="Plein écran"></button>
     <button class="hbtn" id="qrBtn" title="QR code et infos de connexion" aria-label="QR code et infos de connexion">📱</button>
     <button class="hbtn" id="editBtn" title="Modifier les boutons" aria-label="Modifier les boutons">✏️</button>
@@ -498,6 +511,8 @@
   <div class="edfoot"><button class="sb" id="infoConn">⚙️ Réglages de connexion</button><span class="grow"></span><button class="sb primary" id="infoOk">Fermer</button></div>
   <p class="hint">Astuce : sur le téléphone, ajoute la page à l'écran d'accueil pour l'utiliser comme une appli.</p>
 </div></div>
+<div id="health" class="hidden"><div class="edbox infobox" role="dialog" aria-label="Santé du live">
+  <div class="edhead"><h2>📊 Santé du live</h2><button class="hbtn" id="healthX" aria-label="Fermer">✕</button></div><div id="healthB"></div></div></div>
 <div id="setup" class="hidden"><div class="edbox setbox" role="dialog" aria-label="Assistant de configuration"></div></div>
 <div id="editor" class="hidden"><div class="edbox" role="dialog" aria-label="Modifier le bouton"></div></div>
 <datalist id="dlScenes"></datalist><datalist id="dlAudio"></datalist>
@@ -652,7 +667,9 @@
   function isActive(st) {
     if (st?.startsWith("hue:")) return state.hue?.items?.[st.slice(4)]?.on ?? null;  // ne dépend pas d'OBS
     if (st?.startsWith("sound:")) return (state.sounds || []).includes(st.slice(6));
+    if (st?.startsWith("timer:")) return (state.timers || []).some((t) => t.id === st.slice(6));
     if (!st || !state.obs) return null;
+    if (st.startsWith("visible:")) return state.visible?.[st.slice(8)] ?? null;
     if (st === "streaming") return !!state.streaming;
     if (st === "recording") return !!state.recording;
     if (st.startsWith("scene:")) return state.scene === st.slice(6);
@@ -824,6 +841,26 @@
     box._show();
   }
 
+  // Santé du live : le point OBS devient orange ou rouge ; un appui dessus montre les détails
+  const nb = (v, d = 1) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
+  const mbps = (k) => nb(k / 1000) + " Mb/s";
+  function paintHealth() {
+    if ($("health").classList.contains("hidden")) return;
+    const h = state.health, app = state.app || "OBS";
+    if (!state.obs) { $("healthB").innerHTML = `<div class="det err">${esc(app)} : ${esc(state.obsError || "déconnecté")}</div>`; return; }
+    if (!h) { $("healthB").innerHTML = `<div class="det">${esc(app)} connecté ✓</div><p class="hint">${app === "OBS" ? "Les mesures s'affichent pendant un live ou un enregistrement." : "La santé du live est disponible avec OBS Studio uniquement."}</p>`; return; }
+    const pc = (v) => v == null ? "…" : nb(v) + " %", lv = (v, w, b) => v == null ? "" : v >= b ? "bad" : v >= w ? "warn" : "";
+    const cell = (t, v, c = "") => `<div class="${c}"><span>${t}</span><b>${v}</b></div>`;
+    $("healthB").innerHTML = (h.issues.length ? h.issues.map((i) => `<div class="det${i.bad ? " err" : " wa"}"><b>${esc(i.text)}</b><br>${esc(i.advice)}</div>`).join("") : `<div class="det"><b>Tout va bien ✓</b></div>`) +
+      `<div class="hgrid">${state.streaming ? cell("Débit envoyé", h.bitrate == null ? "…" : mbps(h.bitrate), h.bitrate === 0 ? "bad" : "") + cell("Images perdues (réseau)", pc(h.drop), lv(h.drop, 1, 5)) : ""}
+      ${cell("Images sautées (encodage)", pc(h.encode), lv(h.encode, 1, 5))}${cell("Images en retard (rendu)", pc(h.render), lv(h.render, 1, 5))}
+      ${cell("Images par seconde", nb(h.fps, 0))}${cell("Processeur (OBS)", pc(h.cpu), lv(h.cpu, 80, 101))}
+      ${h.disk != null ? cell("Disque libre", nb(h.disk, h.disk < 10 ? 1 : 0) + " Go") : ""}${state.streaming ? cell("Perdues depuis le début", nb(h.dropTotal || 0, 0)) : ""}</div>
+      <p class="hint">Pourcentages des 30 dernières secondes.</p>`;
+  }
+  const closeHealth = () => $("health").classList.add("hidden");
+  $("healthX").onclick = closeHealth;
+  $("health").addEventListener("click", (e) => { if (e.target.id === "health") closeHealth(); });
   function paintState() {
     if (!config) return;
     document.querySelectorAll("#work .sl").forEach(paintSlider);
@@ -838,7 +875,10 @@
     });
     $("setBtn").classList.toggle("new", !!state.update);
     paintStats();
-    $("obsDot").className = "dot " + (state.obs ? "on" : "off");
+    const hl = state.obs && state.health;
+    $("obsDot").className = "dot " + (!state.obs ? "off" : hl && hl.level !== "ok" ? { warn: "warn", bad: "off" }[hl.level] : "on");
+    $("obsRate").textContent = hl && hl.bitrate != null ? mbps(hl.bitrate) : "";
+    paintHealth();
     const app = state.app || "OBS";
     $("appName").textContent = app;
     $("obsPill").title = state.obs ? app + " connecté" : app + " : " + (state.obsError || "déconnecté");
@@ -1614,7 +1654,7 @@
     const he = state.hue?.error || HV?.error;
     setStat("stHue", !HV ? "" : HV.paired ? (he ? "off" : "on") : "", !HV ? "…" : HV.paired ? (he ? "Injoignable" : "Associé") : "Non associé");
     const al = AL();
-    setStat("stAl", al.obs || al.mic ? "on" : "", al.obs || al.mic ? "Activées" : "Désactivées");
+    setStat("stAl", al.obs || al.mic || al.health ? "on" : "", al.obs || al.mic || al.health ? "Activées" : "Désactivées");
     setStat("stMaj", state.update ? "warn" : "", state.update ? "Nouvelle version" : "");
   }
   function closeSettings() { $("settings").classList.add("hidden"); clearTimeout(twPoll); clearTimeout(huePoll); }
@@ -1727,7 +1767,7 @@
   }
 
   // ---- Alertes pendant le live (page ouverte : un navigateur n'a pas le droit de notifier sans HTTPS) ----
-  const AL = () => ({ obs: true, mic: true, src: "", snd: false, ...(L.alerts || {}) });
+  const AL = () => ({ obs: true, mic: true, health: true, src: "", snd: false, ...(L.alerts || {}) });
   const micName = () => { const names = Object.keys(state.muted || {}); return AL().src || names.find((n) => /mic/i.test(n)) || ""; };
   let wasLive = false, beepCtx = null;
   const alSince = {}, alOff = new Set();
@@ -1750,6 +1790,7 @@
       pc: [al.obs && wasLive && !ok, 6000, "🔌 Le Stream Deck ne joint plus le PC"],
       obs: [al.obs && wasLive && ok && !state.obs, 6000, `⚠️ ${app} s'est déconnecté pendant le live`],
       mic: [al.mic && state.streaming && !!mic && state.muted?.[mic] === true, 10000, `🎙️ « ${mic} » est coupé depuis un moment`],
+      health: [al.health && state.streaming && state.health?.level === "bad", 8000, "📊 " + (state.health?.issues?.[0]?.text || "Problème sur le live")],
     };
     let show = "";
     for (const [k, [on, delay]] of Object.entries(tests)) {
@@ -1757,11 +1798,12 @@
       alSince[k] = alSince[k] || now;
       if (!show && !alOff.has(k) && now - alSince[k] >= delay) show = k;
     }
+    if (show && show === alShown) $("alertT").textContent = tests[show][2];
     if (show && show !== alShown) { $("alertT").textContent = tests[show][2]; buzz([200, 100, 200, 100, 400]); if (al.snd) beep(); }
     alShown = show;
     $("alert").classList.toggle("hidden", !show);
   }
-  $("alertX").onclick = () => { if (alShown) alOff.add(alShown); if (alShown !== "mic") wasLive = false; alShown = ""; $("alert").classList.add("hidden"); };
+  $("alertX").onclick = () => { if (alShown) alOff.add(alShown); if (/^(obs|pc)$/.test(alShown)) wasLive = false; alShown = ""; $("alert").classList.add("hidden"); };
 
   function buildAlerts() {
     const al = AL(), names = Object.keys(state.muted || {});
@@ -1769,12 +1811,14 @@
     $("alBox").innerHTML = `<p class="hint">Un bandeau rouge s'affiche en haut de l'écran et le téléphone vibre (Android). La page doit rester ouverte.</p>
       <label class="chk"><input type="checkbox" id="alObs"${al.obs ? " checked" : ""}> Le logiciel de stream ou le PC ne répond plus pendant un live ou un enregistrement</label>
       <label class="chk"><input type="checkbox" id="alMic"${al.mic ? " checked" : ""}> Micro coupé depuis plus de 10 secondes pendant le live</label>
+      <label class="chk"><input type="checkbox" id="alHealth"${al.health ? " checked" : ""}> Le live lague : images perdues, encodage ou connexion (OBS Studio)</label>
       <div class="srow"><label for="alSrc">Micro à surveiller</label><select id="alSrc">${opt("", names.find((n) => /mic/i.test(n)) ? `Automatique (${names.find((n) => /mic/i.test(n))})` : "Automatique", !al.src)}${[...new Set([...names, al.src].filter(Boolean))].map((n) => opt(n, n, n === al.src)).join("")}</select></div>
       ${names.length ? "" : `<p class="hint">⚠️ Aucune source audio dans tes boutons : ajoute un bouton « couper une source » ou un curseur pour ton micro.</p>`}
       <label class="chk"><input type="checkbox" id="alSnd"${al.snd ? " checked" : ""}> Jouer aussi un bip sur cet appareil</label>
       <div class="srow"><button class="sb" id="alTest">Tester l'alerte</button></div>`;
     $("alObs").onchange = (e) => set({ obs: e.target.checked });
     $("alMic").onchange = (e) => set({ mic: e.target.checked });
+    $("alHealth").onchange = (e) => set({ health: e.target.checked });
     $("alSrc").onchange = (e) => set({ src: e.target.value });
     $("alSnd").onchange = (e) => set({ snd: e.target.checked });
     $("alTest").onclick = () => {
@@ -2680,7 +2724,9 @@
       ["stream:toggle_record", "⏺️ Enregistrement : démarrer / arrêter"], ["stream:start_record", "Démarrer l'enregistrement"], ["stream:stop_record", "Arrêter l'enregistrement"],
       ["stream:save_replay", "✂️ Sauvegarder le replay (clip)"], ["stream:start_replay", "Démarrer le replay"], ["stream:stop_replay", "Arrêter le replay"]]],
     ["Scènes et sources", [["stream:scene", "🎬 Changer de scène"], ["stream:toggle_mute", "🎙️ Couper / rétablir une source"],
-      ["stream:mute", "Couper une source"], ["stream:unmute", "Rétablir une source"]]],
+      ["stream:mute", "Couper une source"], ["stream:unmute", "Rétablir une source"],
+      ["stream:toggle_source", "👁️ Afficher / masquer une source"], ["stream:show_source", "Afficher une source"], ["stream:hide_source", "Masquer une source"]]],
+    ["Minuteurs", [["later", "⏲️ Faire plus tard (minuteur)"], ["cancel", "✋ Annuler un minuteur"]]],
     ["Twitch (compte connecté dans ⚙️)", [["tw:marker", "📍 Marqueur dans la vidéo"], ["tw:commercial", "📺 Lancer une pub"],
       ["tw:clear", "🧹 Vider le chat"], ["tw:slow", "🐢 Mode lent : activer / désactiver"], ["tw:emote_only", "😀 Émotes seulement : on / off"],
       ["tw:sub_only", "⭐ Abonnés seulement : on / off"], ["tw:followers_only", "💜 Followers seulement : on / off"],
@@ -2691,19 +2737,22 @@
     ["Soundboard (bêta)", [["sound:play", "🎵 Jouer un son"], ["sound:stop", "⏹️ Arrêter tous les sons"]]],
     ["PC", [["hotkey", "⌨️ Raccourci clavier"], ["url", "🌐 Ouvrir un lien"], ["launch", "🚀 Lancer un programme"], ["cmd", "💻 Commande"]]],
   ];
-  const ICONS = ["🔴", "⏺️", "✂️", "🎙️", "🔇", "🔊", "🎮", "💬", "☕", "🏁", "🎬", "🎵", "📷", "🎧", "⭐", "❤️", "🔥", "🎉", "👋", "🚀", "📢", "⏯️", "⏭️", "🌐", "💡", "🌈", "🧩", "🥁", "👏", "😂"];
+  const ICONS = ["🔴", "⏺️", "✂️", "🎙️", "🔇", "🔊", "🎮", "💬", "☕", "🏁", "🎬", "🎵", "📷", "🎧", "⭐", "❤️", "🔥", "🎉", "👋", "🚀", "📢", "⏯️", "⏭️", "🌐", "💡", "🌈", "🧩", "🥁", "👏", "😂", "⏲️", "✋", "👁️", "🖼️"];
   const COLORS = ["#e5484d", "#f76b15", "#ffc53d", "#30a46c", "#12a594", "#0090ff", "#3e63dd", "#8e4ec6", "#d6409f", "#3a3f4b"];
   const fld = (label, html) => `<div class="fld"><span>${esc(label)}</span>${html}</div>`;
+  const stText = (s) => /^visible:/.test(s) ? "visible : " + s.slice(8).split("\t").filter(Boolean).reverse().join(", scène ") : /^timer:/.test(s) ? "minuteur en cours" : s;
   const autoState = (d) => {
     const a = d.action || {};
     if (a.type === "hue") return /^(toggle|on)$/.test(a.do) && a.target ? "hue:" + a.target : "";
     if (a.type === "sound") return a.do === "play" && a.file ? "sound:" + a.file : "";
+    if (a.type === "later") return a.id ? "timer:" + a.id : "";
     if (a.type === "multi") return autoState({ action: (a.steps || []).find((x) => x.type === "stream" && x.do === "scene") });
     if (a.type !== "stream") return "";
     if (/_stream$/.test(a.do)) return "streaming";
     if (/_record$/.test(a.do)) return "recording";
     if (a.do === "scene" && a.scene) return "scene:" + a.scene;
     if (/mute/.test(a.do) && a.source) return "muted:" + a.source;
+    if (/^(toggle|show)_source$/.test(a.do) && a.source) return `visible:${a.scene || ""}\t${a.source}`;
     return "";
   };
 
@@ -2771,14 +2820,21 @@
   const actVal = (a) => ({ stream: "stream:", twitch: "tw:", hue: "hue:", sound: "sound:" }[a.type] ? ({ twitch: "tw" }[a.type] || a.type) + ":" + a.do : a.type);
   function newAct(v, a, d) {
     if (v === "wait") return { type: "wait", ms: 1000 };
-    if (v.startsWith("stream:")) return { type: "stream", do: v.slice(7), scene: a.scene && a.type === "stream" ? a.scene : "", source: a.source || d.source || "" };
+    if (v === "cancel") return { type: "cancel", id: "" };
+    if (v === "later") {  // l'action actuelle devient la première du minuteur
+      const steps = (a.type === "multi" ? a.steps : [a]).filter((x) => !/^(later|cancel)$/.test(x.type)).map((x) => x.type === "advanced" && x.keep == null ? { ...x, keep: "" } : x);
+      return { type: "later", id: "m" + Math.random().toString(36).slice(2, 10), label: "Minuteur", ms: 60000, si_scene: "", steps: steps.length ? steps : [{ type: "stream", do: "scene", scene: "" }] };
+    }
+    if (/_source$/.test(v)) return { type: "stream", do: v.slice(7), scene: /_source$/.test(a.do) ? a.scene || "" : "", source: /_source$/.test(a.do) ? a.source || "" : "" };
+    if (v.startsWith("stream:")) return { type: "stream", do: v.slice(7), scene: a.scene && a.type === "stream" ? a.scene : "", source: /_source$/.test(a.do) ? d.source || "" : a.source || d.source || "" };
     if (v.startsWith("hue:")) return { type: "hue", do: v.slice(4), target: a.target || d.hue || "" };
     if (v.startsWith("sound:")) return { type: "sound", do: v.slice(6), file: a.file || "", volume: a.volume || 100 };
     if (v.startsWith("tw:")) return { type: "twitch", do: v.slice(3) };
     return { type: v };
   }
-  function actOptions(av, inSteps) {
-    const groups = inSteps ? [["Entre deux actions", [["wait", "⏳ Attendre"]]], ...ACTIONS.slice(1)] : ACTIONS;
+  function actOptions(av, inSteps, inTimer) {
+    let groups = inSteps ? [["Entre deux actions", [["wait", "⏳ Attendre"]]], ...ACTIONS.slice(1)] : ACTIONS;
+    if (inTimer) groups = groups.map(([g, items]) => [g, items.filter(([v]) => v !== "later")]);  // pas de minuteur dans un minuteur
     return groups.map(([g, items]) => `<optgroup label="${esc(g)}">${items.map(([v, t]) => {
       const lock = (v === "launch" || v === "cmd") && !editInfo.local;
       return `<option value="${v}"${v === av ? " selected" : ""}${lock ? " disabled" : ""}>${esc(t)}${lock ? " (depuis le PC uniquement)" : ""}</option>`;
@@ -2792,9 +2848,35 @@
       fld("Volume", `<select data-k="volume">${[...new Set([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, +a.volume || 100])].sort((x, y) => x - y).map((v) => opt(v, v + " %", (+a.volume || 100) === v)).join("")}</select>`) +
       `<p class="hint">Appuyer à nouveau le reprend au début. Pour choisir où il sort (PC ou piste d'OBS) : ⚙️ › Personnalisation › Sons.</p>`;
   }
-  function actFields(a) {
+  const sceneList = (sel, first) => { const all = editInfo.detected?.scenes || []; return opt("", first, !sel) + [...new Set([...all, sel].filter(Boolean))].map((x) => opt(x, x, x === sel)).join(""); };
+  function sourceFields(a, path) {
+    const items = editInfo.items || {}, names = a.scene ? items[a.scene] || [] : [...new Set(Object.values(items).flat())], id = "dlIt" + path.replace(/\//g, "_");
+    return fld("Scène", `<select data-k="scene" data-redraw>${sceneList(a.scene, "Celle affichée à ce moment-là")}</select>`) +
+      fld("Source à " + ({ show_source: "afficher", hide_source: "masquer" }[a.do] || "afficher / masquer"), `<input data-k="source" list="${id}" value="${esc(a.source || "")}" placeholder="nom exact de la source"><datalist id="${id}">${names.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>`) +
+      `<p class="hint">Webcam, image, texte, groupe… Avec OBS Studio uniquement.</p>`;
+  }
+  // Tous les minuteurs des boutons, pour « Annuler un minuteur »
+  function allTimers() {
+    const out = new Map(), walk = (a) => { if (!a) return; if (a.type === "later" && a.id) out.set(a.id, a.label || a.id); (a.steps || []).forEach(walk); };
+    (editInfo.pages || []).flat().forEach((b) => walk(b.action)); walk(ed?.d.action);
+    return out;
+  }
+  function timerFields(a, path) {
+    const ms = +a.ms || 0;
+    return fld("Nom (affiché pendant le compte à rebours)", `<input data-k="tlabel" maxlength="30" value="${esc(a.label || "")}" placeholder="ex. Fin du live">`) +
+      fld("Se déclenche après", `<div class="two dur"><input data-k="tmin" type="number" inputmode="numeric" min="0" max="720" value="${Math.floor(ms / 60000)}" aria-label="Minutes"><i>min</i><input data-k="tsec" type="number" inputmode="numeric" min="0" max="59" value="${Math.round(ms % 60000 / 1000)}" aria-label="Secondes"><i>s</i></div>`) +
+      fld("Seulement si on est encore sur la scène", `<select data-k="si_scene">${sceneList(a.si_scene, "Peu importe la scène")}</select>`) +
+      `<p class="hint">Sécurité : si tu as changé de scène entre-temps, rien ne se passe. Appuyer à nouveau relance le compte à rebours.</p><div class="fld"><span>Puis faire</span></div>` + stepsHtml(a, path, true);
+  }
+  function actFields(a, path = "") {
     const av = actVal(a);
     let extra = "";
+    if (/_source$/.test(av)) return sourceFields(a, path);
+    if (av === "later") return timerFields(a, path);
+    if (av === "cancel") {
+      const t = allTimers();
+      return fld("Minuteur", `<select data-k="id">${opt("", "Tous les minuteurs en cours", !a.id)}${a.id && !t.has(a.id) ? opt(a.id, a.id + " (introuvable)", true) : ""}${[...t].map(([k, v]) => opt(k, v, k === a.id)).join("")}</select>`);
+    }
     if (av === "stream:scene") extra = fld("Scène", `<input data-k="scene" list="dlScenes" value="${esc(a.scene || "")}" placeholder="nom exact de la scène">`);
     else if (/^stream:.*mute$/.test(av)) extra = fld("Source audio", `<input data-k="source" list="dlAudio" value="${esc(a.source || "")}" placeholder="nom exact de la source">`);
     else if (av === "hotkey") extra = fld("Touches", `<input data-k="keys" value="${esc(a.keys || "")}" placeholder="ctrl+shift+f13">`) +
@@ -2817,12 +2899,14 @@
     return extra;
   }
   const ADV = { later: "⏲️ Minuteur", cancel: "Annuler un minuteur", launch: "🚀 Programme", cmd: "💻 Commande", obs: "Requête OBS", streamlabs: "Requête Streamlabs", multi: "🧩 Groupe d'actions" };
-  function stepsHtml(a) {
-    return `<p class="hint">Les actions s'enchaînent de haut en bas. Si l'une échoue, les suivantes ne sont pas lancées.</p>` + a.steps.map((x, n) => `<div class="step" data-step="${n}">
-      <div class="sthead"><b>${n + 1}</b><select data-stepact>${x.type === "advanced" ? opt("advanced", `${ADV[x.kind] || x.kind}${x.info ? ` (${x.info})` : ""} – conservé`, true) : ""}${actOptions(actVal(x), true)}</select>
+  const stepAt = (path) => path === "" ? ed.d.action : path.split("/").reduce((x, n) => x.steps[+n], ed.d.action);
+  function stepsHtml(a, path = "", inTimer = false) {
+    const sub = (n) => (path ? path + "/" : "") + n;
+    return (inTimer ? "" : `<p class="hint">Les actions s'enchaînent de haut en bas. Si l'une échoue, les suivantes ne sont pas lancées.</p>`) + a.steps.map((x, n) => `<div class="step" data-path="${sub(n)}">
+      <div class="sthead"><b>${n + 1}</b><select data-stepact>${x.type === "advanced" ? opt("advanced", `${ADV[x.kind] || x.kind} – conservé`, true) : ""}${actOptions(actVal(x), true, inTimer)}</select>
         <button type="button" class="sb" data-up${n ? "" : " disabled"} aria-label="Monter">↑</button><button type="button" class="sb" data-down${n < a.steps.length - 1 ? "" : " disabled"} aria-label="Descendre">↓</button><button type="button" class="sb danger" data-del aria-label="Supprimer l'action">✕</button></div>
-      ${x.type === "advanced" ? "" : actFields(x)}</div>`).join("") +
-      `<button type="button" class="sb" id="stAdd"${a.steps.length >= 20 ? " disabled" : ""}>＋ Ajouter une action</button>`;
+      ${x.type === "advanced" ? "" : actFields(x, sub(n))}</div>`).join("") +
+      `<button type="button" class="sb" data-add="${path}"${a.steps.length >= 20 ? " disabled" : ""}>＋ Ajouter une action</button>`;
   }
 
   function drawEditor() {
@@ -2846,20 +2930,24 @@
         ? fld("Source audio (nom dans OBS)", `<input data-k="source" list="dlAudio" value="${esc(d.source || "")}" placeholder="ex. Mic/Aux">`) + detHint
         : fld("Action", `<select id="edAct">${acts}</select>`) + extra + detHint +
           `<label class="chk"><input type="checkbox" id="edConf"${d.confirm ? " checked" : ""}> Demander un double appui (sécurité)</label>` +
-          fld("Bouton allumé selon l'état", `<select id="edState">${opt("auto", st ? "Automatique (" + st + ")" : "Automatique (rien pour cette action)", d.stateMode === "auto")}${opt("none", "Jamais", d.stateMode === "none")}${d.stateMode === "keep" ? opt("keep", "Actuel : " + d.state, true) : ""}</select>`)}
+          fld("Bouton allumé selon l'état", `<select id="edState">${opt("auto", st ? "Automatique (" + stText(st) + ")" : "Automatique (rien pour cette action)", d.stateMode === "auto")}${opt("none", "Jamais", d.stateMode === "none")}${d.stateMode === "keep" ? opt("keep", "Actuel : " + stText(d.state), true) : ""}</select>`)}
       ${fld(i == null ? "Ajouter à la page" : "Page", `<select id="edPage">${config.pages.map((pg, k) => opt(k, pg.name, k === d.page)).join("")}</select>`)}
       <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button><button class="sb" id="edDup" title="Copie le bouton enregistré sur la page choisie ci-dessus">📄 Dupliquer</button>`}<span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>`;
 
     box.querySelectorAll("[data-k]").forEach((inp) => inp.addEventListener("input", () => {
       const k = inp.dataset.k;
-      const stepEl = inp.closest("[data-step]");
-      const target = stepEl ? d.action.steps[+stepEl.dataset.step] : ["label", "icon", "color", "hue"].includes(k) || (k === "source" && isSl) ? d : d.action;
+      const stepEl = inp.closest("[data-path]");
+      const target = stepEl ? stepAt(stepEl.dataset.path) : ["label", "icon", "color", "hue"].includes(k) || (k === "source" && isSl) ? d : d.action;
       if (k === "sec") target.ms = Math.round((parseFloat(inp.value.replace(",", ".")) || 0) * 1000);
-      else target[k === "hcolor" ? "color" : k] = inp.value;
+      else if (k === "tlabel") target.label = inp.value;
+      else if (k === "tmin" || k === "tsec") {
+        const v = (q) => Math.max(0, Math.floor(+inp.closest(".dur").querySelector(`[data-k="${q}"]`).value || 0));
+        target.ms = (v("tmin") * 60 + v("tsec")) * 1000;
+      } else target[k === "hcolor" ? "color" : k] = inp.value;
       if (k === "file") { const b = (stepEl || box).querySelector("[data-sndplay]"); if (b) b.disabled = !inp.value; }
       if (k === "color") box.querySelectorAll(".sw").forEach((s) => s.classList.remove("sel"));
       const so = box.querySelector('#edState option[value="auto"]');
-      if (so) { const s = autoState(d); so.textContent = s ? "Automatique (" + s + ")" : "Automatique (rien pour cette action)"; }
+      if (so) { const s = autoState(d); so.textContent = s ? "Automatique (" + stText(s) + ")" : "Automatique (rien pour cette action)"; }
       drawPreview();
     }));
     box.querySelectorAll("[data-icon]").forEach((b) => b.onclick = () => { d.icon = b.dataset.icon; box.querySelector('[data-k="icon"]').value = d.icon; drawPreview(); });
@@ -2882,27 +2970,30 @@
       const v = act.value;
       if (v === "advanced") d.action = ed.orig;
       else if (v === "multi") {  // l'action actuelle devient la première de la liste
-        d.action = ed.orig.type === "multi" ? ed.orig : { type: "multi", steps: [a.type === "advanced" ? { ...a, keep: 0 } : a] };
+        d.action = ed.orig.type === "multi" ? ed.orig : { type: "multi", steps: [a.type === "advanced" ? { ...a, keep: "" } : a] };
         if (d.icon === "⭐") d.icon = "🧩";
       } else {
         d.action = newAct(v, a, d);
-        if (d.icon === "⭐") d.icon = v.startsWith("hue:") ? "💡" : v.startsWith("sound:") ? "🎵" : d.icon;
+        if (d.icon === "⭐") d.icon = v.startsWith("hue:") ? "💡" : v.startsWith("sound:") ? "🎵" : v === "later" ? "⏲️" : v === "cancel" ? "✋" : /_source$/.test(v) ? "👁️" : d.icon;
       }
       drawEditor();
     };
     const redraw = () => { const y = box.scrollTop; drawEditor(); box.scrollTop = y; };
-    const steps = d.action.steps;
-    if (multi) {
-      box.querySelectorAll("[data-step]").forEach((e) => {
-        const n = +e.dataset.step, q = (k) => e.querySelector(k);
+    box.querySelectorAll("[data-redraw]").forEach((x) => x.addEventListener("change", redraw));
+    {
+      box.querySelectorAll("[data-path]").forEach((e) => {
+        const at = e.dataset.path.split("/"), n = +at.pop(), steps = stepAt(at.join("/")).steps, q = (k) => e.querySelector(k);
         q("[data-stepact]").onchange = (ev) => { if (ev.target.value !== "advanced") { steps[n] = newAct(ev.target.value, steps[n], d); redraw(); } };
         q("[data-up]").onclick = () => { steps.splice(n - 1, 0, steps.splice(n, 1)[0]); redraw(); };
         q("[data-down]").onclick = () => { steps.splice(n + 1, 0, steps.splice(n, 1)[0]); redraw(); };
         q("[data-del]").onclick = () => { steps.splice(n, 1); redraw(); };
       });
-      $("stAdd").onclick = () => { steps.push({ type: "stream", do: "scene", scene: "" }); redraw(); $("stAdd").scrollIntoView({ block: "nearest" }); };
+      box.querySelectorAll("[data-add]").forEach((b) => { b.onclick = () => {
+        stepAt(b.dataset.add).steps.push({ type: "stream", do: "scene", scene: "" }); redraw();
+        box.querySelector(`[data-add="${b.dataset.add}"]`).scrollIntoView({ block: "nearest" });
+      }; });
     }
-    const actOf = (e) => { const x = e.closest("[data-step]"); return x ? steps[+x.dataset.step] : d.action; };
+    const actOf = (e) => { const x = e.closest("[data-path]"); return x ? stepAt(x.dataset.path) : d.action; };
     box.querySelectorAll("[data-sndplay]").forEach((b) => { b.onclick = () => { const x = actOf(b); if (x.file) listen(x.file, +x.volume || 100); }; });
     box.querySelectorAll("[data-sndadd]").forEach((b) => { b.onclick = async () => {
       const x = actOf(b), name = await pickSound();
@@ -2954,6 +3045,7 @@
     if (e.key === "Escape" && document.querySelector(".pop")) return closePop();
     if (e.key === "Escape" && ed) return closeEditor();
     if (e.key === "Escape" && SU) return closeSetup();
+    if (e.key === "Escape" && !$("health").classList.contains("hidden")) return closeHealth();
     if (e.key === "Escape" && !$("info").classList.contains("hidden")) return closeInfo();
     if (e.key === "Escape" && !$("settings").classList.contains("hidden")) return closeSettings();
     if (e.ctrlKey || e.metaKey || e.altKey || ed || SU || !$("info").classList.contains("hidden") || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
@@ -3015,7 +3107,7 @@
   // Garde l'écran allumé quand c'est possible (HTTPS uniquement sur certains navigateurs)
   (async () => { try { await navigator.wakeLock?.request("screen"); } catch {} })();
 
-  $("obsPill").onclick = () => toast(state.obs ? (state.app || "OBS") + " connecté ✓" : (state.app || "OBS") + " : " + (state.obsError || "déconnecté"), state.obs);
+  $("obsPill").onclick = () => { $("health").classList.remove("hidden"); paintHealth(); };
 
   load();
 })();

@@ -128,6 +128,7 @@ Chaque bouton ressemble à ceci :
 | `save_replay` / `start_replay` / `stop_replay` | Faire un clip avec le tampon de relecture (le replay buffer doit être démarré) |
 | `scene` + `"scene": "Nom"` | Changer de scène |
 | `toggle_mute` / `mute` / `unmute` + `"source": "Nom"` | Couper ou rétablir une source audio |
+| `toggle_source` / `show_source` / `hide_source` + `"source": "Nom"`, `"scene": "Nom"` | Afficher ou masquer une source (OBS uniquement). Sans `scene` : la scène affichée |
 
 ⚠️ Les noms de scènes et de sources doivent être **exactement** ceux de ton logiciel, majuscules comprises. La console, la fenêtre 📱 et l'éditeur de boutons affichent la liste trouvée. En cas d'erreur, le téléphone affiche aussi les noms disponibles.
 
@@ -154,6 +155,8 @@ Un curseur prend toute la largeur de l'écran :
 | `cmd` : commande Windows | `{ "type": "cmd", "command": "shutdown /h" }` |
 | `hue` : lampes Philips Hue | `{ "type": "hue", "do": "toggle", "target": "group:1" }` (voir plus bas) |
 | `multi` : enchaîner plusieurs actions | `{ "type": "multi", "steps": [ {...}, { "type": "wait", "ms": 1000 }, {...} ] }` |
+| `later` : minuteur | `{ "type": "later", "id": "fin", "label": "Fin du live", "ms": 120000, "si_scene": "Ending", "steps": [ {...} ] }` |
+| `cancel` : annuler un minuteur | `{ "type": "cancel", "id": "fin" }` (sans `id` : tous) |
 | *(avancé)* `streamlabs` | `{ "type": "streamlabs", "resource": "StreamingService", "method": "toggleStreaming", "args": [] }` |
 | *(avancé)* `obs` | `{ "type": "obs", "request": "SetInputVolume", "data": { "inputName": "Mic/Aux", "inputVolumeDb": -10 } }` |
 
@@ -174,18 +177,32 @@ Bouton **✏️** en haut à droite → mode édition :
   Les scènes et sources d'OBS sont proposées automatiquement.
 - **Pages** : ajouter / renommer / supprimer dans ⚙️ → Personnalisation.
 
-Actions disponibles dans l'éditeur : live, enregistrement, replay, scène, couper/rétablir une source, raccourci clavier,
-lien web, **son**, **plusieurs actions à la suite**. **Lancer un programme** et **commande** : uniquement depuis le navigateur du PC du serveur (sécurité).
+Actions disponibles dans l'éditeur : live, enregistrement, replay, scène, couper/rétablir une source, **afficher/masquer une source**,
+raccourci clavier, lien web, **son**, **minuteur**, **plusieurs actions à la suite**. **Lancer un programme** et **commande** : uniquement depuis le navigateur du PC du serveur (sécurité).
 Lampes Philips Hue (pont associé) : voir « 💡 Lampes Philips Hue ».
 Actions Twitch (compte connecté) : marqueur, pub, vider le chat, modes du chat on/off, raid, message, annonce.
-Les actions avancées (minuteurs, requêtes OBS brutes) se font toujours dans config.json ; l'éditeur les conserve, y compris
-au milieu d'un bouton à plusieurs actions.
+Les requêtes OBS ou Streamlabs brutes se font toujours dans config.json ; l'éditeur les conserve, y compris au milieu d'un
+bouton à plusieurs actions ou d'un minuteur.
 
 ### 🧩 Plusieurs actions avec un seul bouton
 
 Dans l'éditeur, choisis **Plusieurs actions à la suite**, puis **＋ Ajouter une action** (20 maximum). Exemple « Be back » :
 changer de scène, couper le micro, lampes en bleu, message dans le chat. ↑ ↓ changent l'ordre et **⏳ Attendre** ajoute une
 pause (60 s maximum). Si une action échoue, les suivantes ne sont pas lancées et le téléphone affiche laquelle a échoué.
+
+### ⏲️ Minuteurs : faire quelque chose plus tard
+
+Action **⏲️ Faire plus tard (minuteur)** : un nom, une durée (12 h maximum) et ce qu'il faut faire à la fin. Le compte à
+rebours s'affiche en haut de l'écran et le bouton reste allumé pendant ce temps. Exemple « Ending » avec **Plusieurs actions à
+la suite** : scène de fin, puis un minuteur de 2 minutes qui arrête le live.
+- **Seulement si on est encore sur la scène…** : si tu as changé de scène entre-temps, rien ne se passe.
+- **✋ Annuler un minuteur** : un minuteur précis, ou tous ceux en cours.
+- Fermer le Stream Deck sur le PC annule les minuteurs en cours.
+
+### 👁️ Afficher ou masquer une source d'OBS
+
+Action **👁️ Afficher / masquer une source** : webcam, cadre, image, texte, groupe… Choisis la scène (ou « Celle affichée à ce
+moment-là ») puis la source. Le bouton est allumé quand la source est visible. OBS Studio uniquement.
 
 ### 🎵 Soundboard (bêta)
 
@@ -250,10 +267,16 @@ tu retrouves ta disposition. Seul le choix « Disposition » reste propre à cha
 **⚙️ → Personnalisation → Chat → Chat et boutons sur le même écran** (ou le bouton « 🎛️ + 💬 » de l'onglet Chat). Glisse la
 petite barre pour régler la taille du chat. Il se place en bas ou en haut, et à côté des boutons en paysage.
 
+### 📊 Santé du live
+
+Touche **OBS** en haut de l'écran : débit envoyé, images perdues, encodage, processeur et place libre sur le disque du PC de
+stream, avec un conseil quand quelque chose ne va pas. Le point devient orange (à surveiller) ou rouge (les spectateurs
+le voient). Les mesures s'affichent pendant un live ou un enregistrement, avec OBS Studio uniquement.
+
 ### 🔔 Alertes pendant le live
 
 Un bandeau rouge s'affiche et le téléphone vibre (Android) si OBS ou le PC ne répond plus pendant un live ou un
-enregistrement, ou si ton micro est coupé depuis plus de 10 secondes en live. Bip en option. Réglages et test :
+enregistrement, ou si ton micro est coupé depuis plus de 10 secondes en live, ou si le live lague (OBS Studio). Bip en option. Réglages et test :
 ⚙️ → Configuration → Alertes pendant le live. La page doit rester ouverte, et le micro doit être utilisé par un bouton ou
 un curseur.
 

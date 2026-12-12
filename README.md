@@ -3,7 +3,9 @@
 Transforme ton téléphone en Stream Deck : une page web servie par ton PC sur ton Wi-Fi, avec de gros boutons pour piloter
 **OBS Studio** ou **Streamlabs Desktop**. Rien à installer sur le téléphone.
 
-- Live, enregistrement, scènes, clips, micro et curseurs de volume
+- Live, enregistrement, scènes, clips, micro et curseurs de volume, sources OBS à afficher ou masquer
+- Santé du live (débit, images perdues, encodage) avec alerte si ça lague
+- Minuteurs (ex. couper le live 2 min après la scène de fin)
 - Chat Twitch (émotes 7TV / BTTV / FFZ), écriture et modération
 - Lampes Philips Hue, raccourcis clavier, lancement de logiciels
 - Boutons à plusieurs actions, soundboard en bêta (21 sons inclus, tes MP3 / WAV, piste audio à part dans OBS), alertes pendant le live

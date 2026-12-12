@@ -53,6 +53,7 @@ from urllib.parse import parse_qs, urlparse  # noqa: E402
 
 import hue  # noqa: E402
 import maj  # noqa: E402
+import sante  # noqa: E402
 import sauvegarde  # noqa: E402
 import sons  # noqa: E402
 import sons_obs  # noqa: E402
@@ -446,8 +447,68 @@ def _need(action, key):
     return action[key]
 
 
+def scene_items(scene):
+    """Sources d'une scène OBS, groupes compris : [(scène ou groupe qui la contient, identifiant, nom, visible)]."""
+    out = []
+    for it in OBS.request("GetSceneItemList", {"sceneName": scene}).get("sceneItems", []):
+        out.append((scene, it.get("sceneItemId"), it.get("sourceName"), bool(it.get("sceneItemEnabled"))))
+        if it.get("isGroup"):
+            for g in OBS.request("GetGroupSceneItemList", {"sceneName": it["sourceName"]}).get("sceneItems", []):
+                out.append((it["sourceName"], g.get("sceneItemId"), g.get("sourceName"), bool(g.get("sceneItemEnabled"))))
+    return out[::-1]  # dans l'ordre affiché par OBS
+
+
+def show_source(do, scene, source):
+    """Affiche / masque une source. scene vide = la scène affichée à ce moment-là."""
+    if not scene:
+        r = OBS.request("GetCurrentProgramScene")
+        scene = r.get("currentProgramSceneName") or r.get("sceneName")
+    items = scene_items(scene)
+    found = [i for i in items if i[2] == source]
+    if not found:
+        raise StreamError(f"source « {source} » introuvable dans la scène « {scene} » (disponibles : "
+                          f"{', '.join(dict.fromkeys(str(i[2]) for i in items)) or 'aucune'})")
+    on = do == "show_source" or do == "toggle_source" and not any(i[3] for i in found)
+    for where, num, _, visible in found:
+        if visible != on:
+            OBS.request("SetSceneItemEnabled", {"sceneName": where, "sceneItemId": num, "sceneItemEnabled": on})
+
+
+def visible_states(cfg, current):
+    """État des boutons « visible:SCÈNE<tab>SOURCE » : {"SCÈNE<tab>SOURCE": True, False ou None si introuvable}."""
+    wanted = {str(b.get("state"))[8:] for p in cfg.get("pages", []) for b in p.get("buttons", [])
+              if str(b.get("state") or "").startswith("visible:") and "\t" in str(b["state"])}
+    cache, out = {}, {}
+    for w in sorted(wanted):
+        scene, source = w.split("\t", 1)
+        scene = scene or current
+        try:
+            if scene not in cache:
+                cache[scene] = scene_items(scene)
+            vis = [i[3] for i in cache[scene] if i[2] == source]
+            out[w] = any(vis) if vis else None
+        except StreamError:
+            out[w] = None
+    return out
+
+
+def items_by_scene(cfg):
+    """Sources de chaque scène, pour les proposer dans l'éditeur."""
+    if current_app(cfg) != "obs":
+        return {}
+    try:
+        return {s["sceneName"]: list(dict.fromkeys(str(i[2]) for i in scene_items(s["sceneName"])))
+                for s in OBS.request("GetSceneList").get("scenes", [])[::-1]}
+    except StreamError:
+        return {}
+
+
 def stream_action(action, cfg):
     do = action.get("do")
+    if do in SOURCE_DO:
+        if current_app(cfg) != "obs":
+            raise ValueError("afficher ou masquer une source n'est possible qu'avec OBS Studio")
+        return show_source(do, action.get("scene"), _need(action, "source"))
     if current_app(cfg) == "obs":
         simple = {"toggle_stream": "ToggleStream", "start_stream": "StartStream", "stop_stream": "StopStream",
                   "toggle_record": "ToggleRecord", "start_record": "StartRecord", "stop_record": "StopRecord",
@@ -550,6 +611,7 @@ def schedule(action, cfg):
 
 TWITCH = None
 HUE = None
+HEALTH = sante.Health()
 SOUNDS = sons.Sounds(SOUNDS_DIR)
 RESTORE = {}  # sauvegarde vérifiée, en attente de confirmation
 UPDATER = None
@@ -738,6 +800,13 @@ def live_channel(cfg):
     return next((str(c) for c in chans if c), "")
 
 
+def obs_stats():
+    try:
+        return OBS.request("GetStats")
+    except StreamError:  # ne doit pas faire croire qu'OBS est déconnecté
+        return {}
+
+
 def get_state(cfg):
     app = current_app(cfg)
     state = {"app": "OBS" if app == "obs" else "Streamlabs", "obs": False, "muted": {}, "version": VERSION,
@@ -770,6 +839,8 @@ def get_state(cfg):
                     state["muted"][name] = OBS.request("GetInputMute", {"inputName": name}).get("inputMuted")
                 except StreamError:
                     state["muted"][name] = None
+            state["visible"] = visible_states(cfg, state["scene"])
+            state["health"] = HEALTH.update(s, rec_on, obs_stats)
             state["volumes"] = {}
             for name in slider_sources(cfg):
                 try:
@@ -840,9 +911,11 @@ def describe(cfg):
 #  + sauvegarde de la disposition de l'affichage (affichage.json)
 # --------------------------------------------------------------------------- #
 WRITE_LOCK = threading.Lock()
-STREAM_DO = ("toggle_stream", "start_stream", "stop_stream", "toggle_record", "start_record", "stop_record",
+SOURCE_DO = ("toggle_source", "show_source", "hide_source")
+STREAM_DO = SOURCE_DO + ("toggle_stream", "start_stream", "stop_stream", "toggle_record", "start_record", "stop_record",
              "save_replay", "start_replay", "stop_replay", "scene", "toggle_mute", "mute", "unmute")
-STATE_RE = re.compile(r"^(streaming|recording|(scene|muted|unmuted):.{1,100}|hue:(light|group):\d{1,6}|sound:.{1,80})$")
+STATE_RE = re.compile(r"^(streaming|recording|(scene|muted|unmuted):.{1,100}|hue:(light|group):\d{1,6}|sound:.{1,80}|timer:[\w-]{1,40}"
+                      r"|visible:[^\t]{0,100}\t[^\t]{1,100})$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -893,48 +966,90 @@ def _required(value, what, limit=200):
 MAX_STEPS = 20
 
 
-def clean_steps(a, local, old):
-    """Bouton à plusieurs actions. Une étape que le navigateur ne peut pas modifier (minuteur, programme vu depuis un
-    téléphone…) revient sous la forme {"type": "advanced", "keep": n} : on reprend l'étape n d'origine telle quelle."""
-    steps = a.get("steps")
+TIMER_ID = re.compile(r"^[\w-]{1,40}$")
+MAX_TIMER = 12 * 3600 * 1000
+
+
+def _kept(root, where):
+    """Étape d'origine à conserver. where = son chemin dans l'action d'origine (« 1/0 »), "" = l'action elle-même."""
+    node = root
+    for p in str(where).split("/") if where != "" else []:
+        steps = node.get("steps") if isinstance(node, dict) else None
+        if not re.match(r"^\d{1,2}$", p) or not isinstance(steps, list) or int(p) >= len(steps):
+            node = None
+            break
+        node = steps[int(p)]
+    if not isinstance(where, str) or not isinstance(node, dict) or node.get("type") == "multi" and where == "":
+        raise ValueError("action introuvable, rouvre l'éditeur")
+    return copy.deepcopy(node)
+
+
+def clean_steps(steps, local, root, in_timer=False):
+    """Liste d'actions d'un bouton ou d'un minuteur. Une étape que le navigateur ne peut pas modifier (requête OBS brute,
+    programme vu depuis un téléphone…) revient sous la forme {"type": "advanced", "keep": chemin} : on la reprend telle quelle."""
     if not isinstance(steps, list) or not steps:
         raise ValueError("ajoute au moins une action")
     if len(steps) > MAX_STEPS:
-        raise ValueError(f"{MAX_STEPS} actions maximum par bouton")
-    if (old or {}).get("type") == "multi":
-        kept = old.get("steps") or []
-    else:
-        kept = [old] if old else []  # le bouton avait une seule action : c'est l'étape 0
+        raise ValueError(f"{MAX_STEPS} actions maximum à la suite")
     out = []
     for n, st in enumerate(steps, start=1):
         try:
-            if not isinstance(st, dict) or st.get("type") == "multi":
+            t = st.get("type") if isinstance(st, dict) else None
+            if not t or t == "multi" or t == "later" and in_timer:
                 raise ValueError("action invalide")
-            if st.get("type") == "advanced":
-                i = st.get("keep")
-                if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(kept):
-                    raise ValueError("action introuvable, rouvre l'éditeur")
-                out.append(copy.deepcopy(kept[i]))
-            elif st.get("type") == "wait":
+            if t == "advanced":
+                out.append(_kept(root, st.get("keep")))
+            elif t == "wait":
                 ms = int(float(st.get("ms") or 0))
                 if not 1 <= ms <= 60000:
                     raise ValueError("la pause doit durer entre 0,001 et 60 secondes")
                 out.append({"type": "wait", "ms": ms})
             else:
-                out.append(clean_action(st, local))
+                out.append(clean_action(st, local, root))
         except (ValueError, TypeError, OverflowError) as e:
             raise ValueError(f"action n° {n} : {e}") from e
-    return {"type": "multi", "steps": out}
+    return out
+
+
+def _known_id(old, tid):
+    """Nom de minuteur écrit à la main dans config.json (espaces, etc.) : gardé tel quel."""
+    return bool(old and tid and f'"id": {json.dumps(tid, ensure_ascii=False)}' in json.dumps(old, ensure_ascii=False))
+
+
+def clean_timer(a, local, root):
+    try:
+        ms = int(float(a.get("ms") or 0))
+    except (ValueError, TypeError, OverflowError):
+        ms = 0
+    if not 1000 <= ms <= MAX_TIMER:
+        raise ValueError("le minuteur doit durer entre 1 seconde et 12 heures")
+    tid = str(a.get("id") or "")
+    out = {"type": "later", "id": tid if TIMER_ID.match(tid) or _known_id(root, tid) else "m" + secrets.token_hex(4),
+           "label": _required(a.get("label"), "le nom du minuteur", 30), "ms": ms}
+    if _text(a.get("si_scene"), 100):
+        out["si_scene"] = _text(a.get("si_scene"), 100)
+    try:
+        out["steps"] = clean_steps(a.get("steps"), local, root, True)
+    except ValueError as e:
+        raise ValueError(f"minuteur « {out['label']} », {e}") from e
+    return out
 
 
 def clean_action(a, local, old=None):
     """Seules ces actions peuvent être créées depuis le navigateur. Les programmes et commandes
-    uniquement depuis le PC lui-même ; le reste (minuteurs, requêtes brutes…) se fait dans config.json."""
+    uniquement depuis le PC lui-même ; le reste (requêtes brutes…) se fait dans config.json. old = action d'origine."""
     if not isinstance(a, dict):
         raise ValueError("action invalide")
     t = a.get("type")
     if t == "multi":
-        return clean_steps(a, local, old)
+        return {"type": "multi", "steps": clean_steps(a.get("steps"), local, old)}
+    if t == "later":
+        return clean_timer(a, local, old)
+    if t == "cancel":
+        tid = str(a.get("id") or "")
+        if tid and not (TIMER_ID.match(tid) or _known_id(old, tid)):
+            raise ValueError("minuteur inconnu")
+        return {"type": "cancel", "id": tid} if tid else {"type": "cancel"}
     if t == "sound":
         return sons.clean(a, SOUNDS_DIR)
     if t == "stream":
@@ -946,6 +1061,10 @@ def clean_action(a, local, old=None):
             out["scene"] = _required(a.get("scene"), "le nom de la scène")
         if do in ("toggle_mute", "mute", "unmute"):
             out["source"] = _required(a.get("source"), "le nom de la source audio")
+        if do in SOURCE_DO:
+            out["source"] = _required(a.get("source"), "le nom de la source à afficher ou masquer", 100)
+            if _text(a.get("scene"), 100):
+                out["scene"] = _text(a.get("scene"), 100)
         return out
     if t == "hotkey":
         keys = [k.strip().lower() for k in str(a.get("keys", "")).split("+") if k.strip()]
@@ -1034,7 +1153,7 @@ def build_button(old, data, local):
         else:
             b.pop("confirm", None)
     if "state" in data:
-        st = _text(data["state"], 110)
+        st = _text(data["state"], 220)
         if st and STATE_RE.match(st):
             b["state"] = st
         else:
@@ -1212,7 +1331,7 @@ def edit_view(b, local):
     return v
 
 
-def action_view(a, local):
+def action_view(a, local, path=""):
     """Action telle que l'éditeur la voit ; "advanced" = conservée mais pas modifiable d'ici."""
     t = a.get("type")
     if t == "stream" and a.get("do") in STREAM_DO:
@@ -1237,16 +1356,21 @@ def action_view(a, local):
         return {"type": "cmd", "command": a.get("command")}
     if t == "wait":
         return {"type": "wait", "ms": a.get("ms", 500)}
-    if t == "multi" and all(isinstance(x, dict) for x in a.get("steps") or []):
+    if t == "cancel":
+        return {"type": "cancel", "id": a.get("id") or ""}
+    if t in ("multi", "later") and isinstance(a.get("steps"), list) and all(isinstance(x, dict) for x in a["steps"]):
         steps = []
-        for i, st in enumerate(a.get("steps") or []):
-            x = action_view(st, local) if st.get("type") != "multi" else {"type": "advanced", "kind": "multi"}
+        for i, st in enumerate(a["steps"]):
+            where = f"{path}/{i}" if path else str(i)
+            inner = st.get("type") == "multi" or st.get("type") == "later" and t == "later"  # imbrication : conservée telle quelle
+            x = {"type": "advanced", "kind": st["type"]} if inner else action_view(st, local, where)
             if x["type"] == "advanced":
-                x["keep"] = i
-                if st.get("type") == "later":
-                    x["info"] = f"{st.get('label') or 'minuteur'}, après {round(float(st.get('ms') or 0) / 1000)} s"
+                x["keep"] = where
             steps.append(x)
-        return {"type": "multi", "steps": steps}
+        if t == "multi":
+            return {"type": "multi", "steps": steps}
+        return {"type": "later", "id": a.get("id") or "minuteur", "label": a.get("label") or a.get("id") or "", "ms": a.get("ms", 0),
+                "si_scene": a.get("si_scene") or "", "steps": steps}
     return {"type": "advanced", "kind": t or "?"}
 
 
@@ -1436,6 +1560,7 @@ class Handler(BaseHTTPRequestHandler):
                 info["detected"] = describe(cfg)
                 info["hue"] = HUE.inventory()
                 info["sounds"] = SOUNDS.list()
+                info["items"] = items_by_scene(cfg)
                 info["soundsInc"] = SOUNDS.included()
                 return self._json(info)
             if path == "/api/state":
@@ -1717,7 +1842,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/edit":
             local = self._is_same_pc()
             try:
-                req = self._body(20000)
+                req = self._body(100000)
                 edit_config(lambda data: apply_edit(data, req, local))
             except (ValueError, TypeError, KeyError) as e:
                 return self._json({"ok": False, "error": str(e)}, 400)
