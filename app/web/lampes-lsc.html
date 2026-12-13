@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajouter une lampe LSC / Smart Life — Stream Deck mobile</title>
+<style>
+  :root { --bg: #0e0f13; --panel: #171920; --panel2: #1f222b; --line: #2b2f3a; --text: #eceef3; --muted: #9aa0ad;
+          --accent: #9147ff; --ok: #2fbf71; --warn: #ffc53d; --bad: #ff4d5e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 28px; margin: 0 0 6px; line-height: 1.25; }
+  h2 { font-size: 20px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  p { margin: 8px 0; }
+  .lead { color: var(--muted); margin-bottom: 26px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin: 18px 0; }
+  .tag { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 14px 0 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 0 0 20px 44px; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: -2px; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--panel2); border: 1px solid var(--line); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .note { border-left: 3px solid var(--warn); background: rgba(255,197,61,.08); padding: 10px 14px; border-radius: 8px; margin: 12px 0; }
+  .note.bad { border-color: var(--bad); background: rgba(255,77,94,.08); }
+  .note.ok { border-color: var(--ok); background: rgba(47,191,113,.08); }
+  a { color: #bf94ff; }
+  a.btn { display: inline-block; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; padding: 10px 18px; border-radius: 10px; margin: 6px 0; }
+  details { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+  summary { cursor: pointer; font-weight: 650; }
+  footer, .cap { color: var(--muted); font-size: 14px; }
+  footer { margin-top: 30px; text-align: center; }
+
+  /* Illustrations : dessins simplifiés, pas des captures */
+  .shot { margin: 12px 0 4px; border-radius: 10px; overflow: hidden; border: 1px solid #3a3f4b; box-shadow: 0 10px 30px rgba(0,0,0,.35); max-width: 620px; }
+  .shot .bar { background: #2b2f3a; color: #cfd3dc; font-size: 12px; padding: 6px 10px; }
+  .web { background: #fff; color: #222; font: 13px/1.45 "Segoe UI", sans-serif; padding: 16px; overflow-x: auto; }
+  .web .t { font-size: 15px; font-weight: 600; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid #e5e6ea; }
+  .row { display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: center; margin: 8px 0; }
+  .row > span:first-child { text-align: right; color: #555; }
+  .row i { font-style: normal; color: #e5484d; }
+  .in { border: 1px solid #cfd2d9; border-radius: 3px; padding: 5px 10px; background: #fff; min-width: 0; }
+  .hl { outline: 3px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
+  .no { opacity: .45; text-decoration: line-through; }
+  .blue { display: inline-block; background: #0050ff; color: #fff; padding: 6px 16px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
+  .grey { display: inline-block; border: 1px solid #cfd2d9; padding: 5px 16px; border-radius: 4px; }
+  .right { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .tabs { display: flex; gap: 16px; border-bottom: 1px solid #e5e6ea; margin-bottom: 12px; white-space: nowrap; }
+  .tabs span { padding: 6px 2px; } .tabs .on { color: #0050ff; border-bottom: 2px solid #0050ff; }
+  .radio { display: flex; gap: 8px; margin: 8px 0; padding: 6px; } .radio::before { content: "○"; color: #777; } .radio.on::before { content: "◉"; color: #0050ff; }
+  .phones { display: flex; gap: 18px; flex-wrap: wrap; margin: 12px 0 4px; }
+  .phone { width: 190px; background: #f4f5f8; color: #222; border: 6px solid #2b2f3a; border-radius: 24px; padding: 14px 12px; font: 12px/1.4 "Segoe UI", sans-serif; min-height: 230px; display: flex; flex-direction: column; }
+  .phone .top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; margin-bottom: 12px; }
+  .phone .ic { width: 28px; height: 28px; display: grid; place-items: center; font-size: 16px; }
+  .phone .it { background: #fff; border-radius: 10px; padding: 9px; margin: 4px 0; }
+  .phone .nav { margin-top: auto; display: flex; justify-content: space-around; padding-top: 10px; color: #777; } .phone .nav b { color: #0050ff; padding: 2px 8px; }
+  .qr { width: 110px; height: 110px; margin: 6px auto; border: 6px solid #fff; background: conic-gradient(#111 25%, #fff 0 50%, #111 0 75%, #fff 0) 0 0 / 18px 18px; }
+  .deck { background: #171920; color: #eceef3; padding: 16px; font-size: 13px; }
+  .deck .b { display: inline-block; background: #0090ff; color: #fff; font-weight: 700; padding: 8px 14px; border-radius: 8px; margin-top: 8px; }
+  .deck .f { background: #0e0f13; border: 1px solid #2b2f3a; border-radius: 8px; padding: 8px 10px; margin: 4px 0 10px; color: #9aa0ad; }
+  .deck .okb { background: #11271b; color: #b9f0cf; border-radius: 8px; padding: 10px; margin-top: 10px; }
+  @media (max-width: 600px) { .row { grid-template-columns: 1fr; gap: 2px; } .row > span:first-child { text-align: left; } .card { padding: 16px; } ol.steps > li { padding-left: 0; padding-top: 38px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>💡 Ajouter une lampe LSC Smart Connect ou Smart Life</h1>
+<p>🧪 <b>Alpha expérimental</b> : testé sur une seule lampe. Ça peut ne pas marcher avec la tienne.</p>
+  <p class="lead">Environ 15 minutes, <b>une seule fois</b>, et gratuit. Ensuite, le Stream Deck parle directement à ta lampe sur ton Wi-Fi.
+    Les images sont des dessins simplifiés : les menus du site Tuya peuvent être un peu différents.</p>
+
+  <section class="card">
+    <h2>Étape 1 — Vérifier que la lampe est compatible <span class="tag">10 secondes</span></h2>
+    <p>Fais-le <b>avant tout le reste</b>. La lampe peut encore être dans l'appli LSC.</p>
+    <ol class="steps">
+      <li>Allume la lampe. Sur le PC du Stream Deck : <b>⚙️ → Lampes LSC / Smart Life → Ma lampe est-elle compatible ?</b>
+        <div class="shot"><div class="bar">Stream Deck — Réglages</div><div class="deck"><b>💡 Lampes LSC / Smart Life</b><br><span class="b hl">🔎 Ma lampe est-elle compatible ?</span>
+          <div class="okb"><b>1 appareil compatible ✓</b></div></div></div></li>
+    </ol>
+    <div class="note bad">Si la réponse est « trop ancien », arrête-toi là : le reste ne servirait à rien.</div>
+  </section>
+
+  <section class="card">
+    <h2>Étape 2 — Passer la lampe dans Smart Life <span class="tag">sur le téléphone</span></h2>
+    <p>Déjà dans Smart Life ? Passe à l'étape 3.</p>
+    <ol class="steps">
+      <li>Installe l'appli <b>Smart Life</b> et crée un compte (pays : France).</li>
+      <li>Dans l'appli LSC, <b>supprime</b> la lampe. Ses scènes et son lien avec Alexa ou Google seront à refaire dans Smart Life.</li>
+      <li>Éteins et rallume la lampe plusieurs fois de suite, jusqu'à ce qu'elle <b>clignote</b>.</li>
+      <li>Dans Smart Life, appuie sur <b>+</b> → <b>Ajouter un appareil</b>, et choisis le même Wi-Fi que ton PC.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Étape 3 — Créer le projet Tuya <span class="tag">sur le PC, site en anglais</span></h2>
+    <p>Tuya fabrique le système de ces lampes. C'est lui qui donne la « clé » de la tienne.</p>
+    <a class="btn" href="https://iot.tuya.com" target="_blank" rel="noopener">Ouvrir iot.tuya.com</a>
+    <ol class="steps">
+      <li>Crée un compte. Si on te demande le type de compte, choisis <b>Skip this step</b>.</li>
+      <li>Menu <b>Cloud</b> → <b>Create Cloud Project</b>, puis remplis comme ceci :
+        <div class="shot"><div class="bar">iot.tuya.com</div><div class="web"><div class="t">Create Cloud Project</div>
+          <div class="row"><span><i>*</i> Project Name :</span><span class="in">streamdeck</span></div>
+          <div class="row"><span>Description :</span><span class="in" style="color:#999">(laisse vide)</span></div>
+          <div class="row"><span><i>*</i> Industry :</span><span class="in hl">Smart Home</span></div>
+          <div class="row"><span><i>*</i> Development Method :</span><span class="in hl">Smart Home &nbsp; <span class="no">Custom</span></span></div>
+          <div class="row"><span><i>*</i> Data Center :</span><span class="in hl">Central Europe Data Center</span></div>
+          <div class="right"><span class="grey">Cancel</span><span class="blue">Create</span></div></div></div>
+        <div class="note"><b>Le piège :</b> « Development Method » doit être <b>Smart Home</b>, pas Custom. Sinon, tu ne pourras pas relier Smart Life.</div></li>
+      <li>On te propose des services : garde <b>IoT Core</b> et <b>Authorization</b>, puis clique sur <b>Authorize</b>.
+        <div class="note ok">IoT Core est un essai gratuit qui expire. Ce n'est pas grave : il ne sert qu'à récupérer la clé. <b>Ne paie rien.</b></div></li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Étape 4 — Relier Smart Life au projet <span class="tag">PC + téléphone</span></h2>
+    <ol class="steps">
+      <li>Dans ton projet, ouvre <b>Devices</b> → <b>Link App Account</b> → <b>Add App Account</b>. Un QR code s'affiche.
+        <div class="shot"><div class="bar">iot.tuya.com</div><div class="web">
+          <div class="tabs"><span>Overview</span><span>Authorization</span><span>Service API</span><span class="on hl">Devices</span></div>
+          <div class="tabs"><span>All Devices</span><span>Link My App</span><span class="on hl">Link App Account</span></div>
+          <div class="right"><span class="blue hl">Add App Account</span></div></div></div></li>
+      <li>Sur le téléphone, ouvre <b>Smart Life</b> → onglet <b>Moi</b> → <b>icône de scan</b> en haut à droite, scanne le QR code et confirme.
+        <div class="phones">
+          <div class="phone"><div class="top"><span>Moi</span><span class="ic hl">⛶</span></div><div class="it">Mon compte</div><div class="it">Gestion de la maison</div><div class="it">Centre de messages</div>
+            <div class="nav"><span>Maison</span><span>Scènes</span><b class="hl">Moi</b></div></div>
+          <div class="phone"><div class="top"><span>Scanner</span></div><div class="qr"></div><div style="text-align:center">Vise le QR code affiché sur le PC</div></div>
+        </div>
+        <div class="note"><b>Le piège :</b> si on te demande d'installer <b>Smart Industry</b>, ne le fais pas. Tu as scanné avec l'appareil photo du téléphone,
+          ou le QR code d'un autre onglet. Reprends celui de <b>Link App Account</b>, en scannant <b>depuis Smart Life</b>.</div></li>
+      <li>Sur le PC, laisse <b>Automatic Link</b> et clique sur <b>OK</b>. Si on te demande une permission, <b>Read Only</b> suffit.
+        <div class="shot"><div class="bar">iot.tuya.com</div><div class="web"><div class="t">Link App Account</div><b>Device Linking Method</b>
+          <div class="radio on hl"><span><b>Automatic Link (Recommended)</b></span></div><div class="radio"><span>Custom Link</span></div>
+          <div class="right"><span class="grey">Cancel</span><span class="blue hl">OK</span></div></div></div></li>
+      <li>La lampe doit être comptée dans la liste : <b>1/1</b> pour une lampe, <b>2/2</b> pour deux…</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Étape 5 — Donner les deux codes au Stream Deck <span class="tag">sur le PC</span></h2>
+    <ol class="steps">
+      <li>Sur le site, ouvre l'onglet <b>Overview</b> : les deux codes y sont.
+        <div class="shot"><div class="bar">iot.tuya.com</div><div class="web">
+          <div class="tabs"><span class="on hl">Overview</span><span>Authorization</span><span>Service API</span><span>Devices</span></div>
+          <div class="row"><span>Access ID/Client ID :</span><span class="in hl">••••••••••••••••</span></div>
+          <div class="row"><span>Access Secret/Client Secret :</span><span class="in hl">••••••••••••••••</span></div></div></div>
+        <div class="note bad">L'<b>Access Secret</b> est comme un mot de passe : ne le montre pas en live et ne l'envoie à personne.</div></li>
+      <li>Allume la lampe, ferme Smart Life, puis colle les codes dans <b>⚙️ → Lampes LSC / Smart Life</b> :
+        <div class="shot"><div class="bar">Stream Deck — Réglages</div><div class="deck">Access ID<div class="f">••••••••••••</div>Access Secret<div class="f">••••••••••••</div><span class="b hl">🔍 Trouver mes lampes</span></div></div>
+        <p class="cap">Les deux codes ne sont pas enregistrés. Seule la clé de la lampe est gardée sur ton PC.</p></li>
+      <li>C'est fini 🎉 Crée tes boutons avec <b>✏️ → ＋ Ajouter</b> : groupe « Lampes », ou « Curseur de lampe » (luminosité, et cercle chromatique avec la petite roue colorée).</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Ça ne marche pas ?</h2>
+    <details><summary>« Access ID ou Access Secret incorrect »</summary><p>Recopie les deux codes depuis l'onglet Overview avec le bouton de copie du site, sans espace avant ou après.</p></details>
+    <details><summary>« Accès refusé » alors que les codes sont bons</summary><p>Vérifie que la lampe est bien comptée dans Devices → Link App Account, et que le projet est dans <b>Central Europe</b>. Sinon, recrée un projet avec le bon centre de données.</p></details>
+    <details><summary>« L'abonnement IoT Core a expiré »</summary><p>Service API → IoT Core → <b>Extend trial period</b> (gratuit). Ce n'est utile que pour ajouter une lampe ou récupérer une nouvelle clé.</p></details>
+    <details><summary>« Clé de lampe refusée »</summary><p>La clé change quand on réassocie la lampe. Refais seulement l'étape 5 : tes boutons restent valables.</p></details>
+    <details><summary>La lampe n'est pas trouvée</summary><p>Elle doit être allumée, en Wi-Fi (pas Zigbee) et sur la même box que le PC. Le pare-feu Windows doit autoriser Python. Ferme aussi Smart Life sur le téléphone.</p></details>
+  </section>
+  <footer>Stream Deck mobile — tu peux fermer cette page une fois la lampe ajoutée.</footer>
+</main>
+</body>
+</html>

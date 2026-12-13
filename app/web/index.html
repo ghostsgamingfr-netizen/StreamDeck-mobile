@@ -435,7 +435,18 @@
   .dur { align-items: center !important; } .dur i { font-style: normal; color: var(--muted); }
 
   /* ---- Santé du live ---- */
-  #health { position: fixed; inset: 0; z-index: 26; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .sl-val { margin-left: auto; }
+  .sl-col { width: 30px; height: 30px; padding: 0; margin: -6px 0 -4px 6px; border-radius: 50%; border: 2px solid rgba(255,255,255,.75); cursor: pointer; flex: none;
+    background: radial-gradient(closest-side, #fff, transparent), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+  #wheel { position: relative; width: min(260px, 70vw); aspect-ratio: 1; margin: 14px auto; border-radius: 50%; touch-action: none; cursor: crosshair; outline-offset: 4px;
+    background: radial-gradient(closest-side, #fff, rgba(255,255,255,0)), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+  #wheelM { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #222, 0 2px 8px rgba(0,0,0,.5); pointer-events: none; }
+  .lbri { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; } .lbri input { flex: 1; min-width: 0; accent-color: var(--accent); }
+  .lcols { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+  .lcols button { aspect-ratio: 1; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); cursor: pointer; } .lcols button:active { transform: scale(.9); }
+  .lwh { margin-top: 12px; }
+  .lwh .sb { flex: 1; }
+  #lamp, #health { position: fixed; inset: 0; z-index: 26; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
   #obsPill { cursor: pointer; } #obsRate { font-variant-numeric: tabular-nums; }
   @media (max-width: 899px) { #obsRate { display: none; } }
   .hgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
@@ -513,6 +524,8 @@
 </div></div>
 <div id="health" class="hidden"><div class="edbox infobox" role="dialog" aria-label="Santé du live">
   <div class="edhead"><h2>📊 Santé du live</h2><button class="hbtn" id="healthX" aria-label="Fermer">✕</button></div><div id="healthB"></div></div></div>
+<div id="lamp" class="hidden"><div class="edbox infobox" role="dialog" aria-label="Couleur de la lampe">
+  <div class="edhead"><h2 id="lampT">🎨 Lampe</h2><button class="hbtn" id="lampX" aria-label="Fermer">✕</button></div><div id="lampB"></div></div></div>
 <div id="setup" class="hidden"><div class="edbox setbox" role="dialog" aria-label="Assistant de configuration"></div></div>
 <div id="editor" class="hidden"><div class="edbox" role="dialog" aria-label="Modifier le bouton"></div></div>
 <datalist id="dlScenes"></datalist><datalist id="dlAudio"></datalist>
@@ -795,7 +808,7 @@
     const box = el("div", "sl");
     box.dataset.p = p; box.dataset.i = i;
     box.style.setProperty("--c", b.color || "#0090ff");
-    box.innerHTML = `<button class="sl-ic"></button><div class="sl-body"><div class="sl-top"><span class="sl-lb"></span><span class="sl-val">…</span></div><input type="range" min="0" max="100" step="0.5" value="0"></div>`;
+    box.innerHTML = `<button class="sl-ic"></button><div class="sl-body"><div class="sl-top"><span class="sl-lb"></span><span class="sl-val">…</span>${b.hue ? `<button class="sl-col hidden" aria-label="Couleur de la lampe" title="Roue des couleurs"></button>` : ""}</div><input type="range" min="0" max="100" step="0.5" value="0"></div>`;
     box.querySelector(".sl-ic").textContent = b.icon || (b.hue ? "💡" : "🔊");
     const name = b.label || b.source || "Lampe";
     box.querySelector(".sl-lb").textContent = name;
@@ -817,11 +830,83 @@
       clearTimeout(timer); send(); buzz(8);
       releaseTimer = setTimeout(() => { delete box.dataset.dragging; }, 1200);
     });
+    if (b.hue) box.querySelector(".sl-col").onclick = () => { if (!editing) openLamp(b, p, i); };
     box.querySelector(".sl-ic").addEventListener("click", (ev) => { if (!editing) press(p, i, ev.currentTarget, b); });
     box._show = show;
     show();
     return box;
   }
+
+  // ---- Roue des couleurs d'une lampe (bouton rond du curseur) : angle = teinte, distance au centre = saturation ----
+  const LAMP_COLORS = ["#ff0000", "#ff6a00", "#ffc800", "#00ff3c", "#00ffd0", "#0022ff", "#7a00ff", "#ff00aa"];
+  const hsHex = (h, s) => "#" + [5, 3, 1].map((n) => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0"); }).join("");
+  const hexHs = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16)), mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+    return [!d ? 0 : 60 * (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4), mx ? d / mx : 0];
+  };
+  function openLamp(b, p, i) {
+    let next = null, busy = false, part = "";
+    const mine = {};   // réglages tout juste envoyés, pas encore revenus du PC
+    const gap = b.hue.startsWith("group:") ? 400 : 60;   // le pont Hue accepte peu d'ordres par seconde pour une pièce
+    const send = async (body) => {   // un envoi à la fois : seul le dernier réglage compte
+      next = { ...body, ...(part ? { part } : {}) };
+      if (!body.toggle) mine[part] = { ...mine[part], ...(body.white ? { color: "" } : body), at: Date.now() };
+      if (busy) return;
+      busy = true;
+      while (next) {
+        const x = next; next = null;
+        try { await api("/api/color", { method: "POST", body: JSON.stringify({ page: p, button: i, ...x }) }); }
+        catch (e) { toast(`${b.label || "Lampe"} : ${e.message}`); next = null; }
+        await new Promise((r) => setTimeout(r, gap));
+      }
+      busy = false;
+    };
+    const item = () => { const s = state.hue?.items?.[b.hue] || {}; const v = part ? s.parts?.[part] || {} : s, m = mine[part]; return m && Date.now() - m.at < 5000 ? { ...v, ...m } : v; };
+    const parts = state.hue?.items?.[b.hue]?.parts;
+    $("lampT").textContent = "🎨 " + (b.label || "Lampe");
+    $("lampB").innerHTML = `${parts ? `<div class="seg" id="lampP"><button type="button" data-p="" class="sel">Tout</button>${Object.keys(parts).map((k) => `<button type="button" data-p="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</div>` : ""}
+      <div id="wheel" tabindex="0" role="slider" aria-label="Roue des couleurs" aria-valuemin="0" aria-valuemax="359"><i id="wheelM"></i></div>
+      <label class="lbri">🔅<input type="range" id="lampBri" min="1" max="100" aria-label="Luminosité">🔆</label>
+      <div class="lcols">${LAMP_COLORS.map((c) => `<button data-c="${c}" style="background:${c}" aria-label="Couleur ${c}"></button>`).join("")}</div>
+      <div class="srow lwh">${[["chaud", "Blanc chaud"], ["neutre", "Neutre"], ["froid", "Froid"]].map(([v, t]) => `<button class="sb" data-w="${v}">${t}</button>`).join("")}<button class="sb" id="lampPow" aria-label="Allumer ou éteindre">⏻</button></div>`;
+    const wheel = $("wheel"), mark = $("wheelM"), bri = $("lampBri");
+    let hs = [0, 0];
+    const place = (h, s, hex) => {
+      hs = [h, s];
+      const a = h * Math.PI / 180;
+      mark.style.left = 50 + Math.sin(a) * s * 50 + "%"; mark.style.top = 50 - Math.cos(a) * s * 50 + "%";
+      mark.style.background = hex || hsHex(h, s); wheel.setAttribute("aria-valuenow", Math.round(h));
+    };
+    const load = () => { const s = item(); if (s.color) place(...hexHs(s.color), s.color); else place(0, 0, "#fff"); bri.value = s.bri || 100; };
+    const pickAt = (ev) => {
+      const r = wheel.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 2 - 1, y = (ev.clientY - r.top) / r.height * 2 - 1;
+      const h = (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, s = Math.min(1, Math.hypot(x, y));
+      place(h, s); send({ color: hsHex(h, s) });
+    };
+    let drag = false;
+    wheel.onpointerdown = (ev) => { drag = true; try { wheel.setPointerCapture(ev.pointerId); } catch {} buzz(8); pickAt(ev); };
+    wheel.onpointermove = (ev) => { if (drag) pickAt(ev); };
+    wheel.onpointerup = wheel.onpointercancel = () => { drag = false; };
+    wheel.onkeydown = (ev) => {
+      const d = { ArrowRight: [5, 0], ArrowLeft: [-5, 0], ArrowUp: [0, .05], ArrowDown: [0, -.05] }[ev.key];
+      if (!d) return;
+      ev.preventDefault(); ev.stopPropagation();
+      const h = (hs[0] + d[0] + 360) % 360, s = Math.max(0, Math.min(1, hs[1] + d[1]));
+      place(h, s); send({ color: hsHex(h, s) });
+    };
+    bri.oninput = () => send({ bri: +bri.value });
+    $("lampPow").onclick = () => { buzz(8); send({ toggle: true }); };
+    $("lampB").querySelectorAll("[data-c]").forEach((e) => { e.onclick = () => { buzz(8); place(...hexHs(e.dataset.c), e.dataset.c); send({ color: e.dataset.c }); }; });
+    $("lampB").querySelectorAll("[data-w]").forEach((e) => { e.onclick = () => { buzz(8); place(0, 0, "#fff"); send({ white: e.dataset.w }); }; });
+    $("lampB").querySelectorAll("[data-p]").forEach((e) => { e.onclick = () => {
+      part = e.dataset.p; $("lampP").querySelectorAll("button").forEach((x) => x.classList.toggle("sel", x === e)); load();
+    }; });
+    load();
+    $("lamp").classList.remove("hidden");
+  }
+  const closeLamp = () => $("lamp").classList.add("hidden");
+  $("lampX").onclick = closeLamp;
+  $("lamp").addEventListener("click", (e) => { if (e.target.id === "lamp") closeLamp(); });
 
   function paintSlider(box) {
     const b = config.pages[+box.dataset.p]?.buttons[+box.dataset.i];
@@ -831,7 +916,8 @@
       if (s && !box.dataset.dragging) box.querySelector("input").value = s.on ? Math.max(1, s.bri) : 0;
       box.classList.toggle("off", !!s && !s.on);
       box.style.opacity = s ? "" : ".55";
-      box.title = state.hue?.error || "";
+      box.querySelector(".sl-col").classList.toggle("hidden", s?.color == null);
+      box.title = s ? "" : b.hue.startsWith("lsc:") ? "Lampe injoignable" : state.hue?.error || "";
       return box._show();
     }
     const vol = state.volumes?.[b.source];
@@ -1642,6 +1728,7 @@
 
   // Voyants : vert = connecté, rouge = problème, gris = pas utilisé
   let HV = null;  // dernier état connu du pont Hue
+  let LV = null;  // lampes LSC / Smart Life
   function setStat(id, dot, text) {
     const e = $(id);
     if (e && e.dataset.v !== dot + text) { e.dataset.v = dot + text; e.innerHTML = text ? `<i class="dot ${dot}"></i>${esc(text)}` : ""; }
@@ -1653,6 +1740,7 @@
     setStat("stTw", TW.logged ? (TW.missing?.length ? "warn" : "on") : "", TW.logged ? TW.name || TW.login : "Non connecté");
     const he = state.hue?.error || HV?.error;
     setStat("stHue", !HV ? "" : HV.paired ? (he ? "off" : "on") : "", !HV ? "…" : HV.paired ? (he ? "Injoignable" : "Associé") : "Non associé");
+    setStat("stLsc", !LV ? "" : LV.lights.some((l) => l.error) ? "off" : LV.paired ? "on" : "", !LV ? "…" : LV.paired ? LV.lights.filter((l) => !l.part).length + (LV.lights.filter((l) => !l.part).length > 1 ? " lampes" : " lampe") : "Non associées");
     const al = AL();
     setStat("stAl", al.obs || al.mic || al.health ? "on" : "", al.obs || al.mic || al.health ? "Activées" : "Désactivées");
     setStat("stMaj", state.update ? "warn" : "", state.update ? "Nouvelle version" : "");
@@ -1671,6 +1759,7 @@
         ${sec("conn", "🎬 OBS / Streamlabs", wait("connBox"), "stObs")}
         ${sec("tw", "💜 Compte Twitch", wait("twBox"), "stTw")}
         ${sec("hue", "💡 Lampes Philips Hue", wait("hueBox"), "stHue")}
+        ${sec("lsc", "💡 Lampes LSC / Smart Life <small class=\"beta\">alpha expérimental</small>", wait("lscBox"), "stLsc")}
         ${sec("al", "🔔 Alertes pendant le live", `<div id="alBox"></div>`, "stAl")}
         ${sec("bk", "💾 Sauvegarder / restaurer", wait("bkBox"))}
         ${sec("maj", "🔄 Mise à jour du Stream Deck", `<div id="majBox"></div>`, "stMaj")}
@@ -1759,6 +1848,7 @@
     buildConn();
     buildTw();
     buildHue();
+    buildLsc();
     buildMaj();
     buildAlerts();
     buildBackup();
@@ -1842,7 +1932,7 @@
     const KIND = { "mes-reglages": "💾 Sauvegarde", "reglages": "🔄 Avant une mise à jour", "avant-restauration": "↩️ Avant une restauration" };
     const kind = (n) => KIND[Object.keys(KIND).find((k) => n.startsWith(k + "-"))] || n;
     box.innerHTML = `<p class="hint">Garde une copie de tes boutons, pages, apparence et sons, pour changer de PC ou revenir en arrière.</p>
-      <label class="chk"><input type="checkbox" id="bkSec"> Inclure mes connexions (mot de passe OBS, Twitch, Hue)</label>
+      <label class="chk"><input type="checkbox" id="bkSec"> Inclure mes connexions (mot de passe OBS, Twitch, lampes)</label>
       <p class="hint">Coche seulement pour toi (changement de PC) : ce fichier contiendra tes mots de passe. Sans la case, tu peux le partager, mais il montre tes boutons, y compris les programmes et commandes.</p>
       <div class="srow"><button class="sb primary" id="bkGo">💾 Sauvegarder</button><button class="sb" id="bkPick">📂 Restaurer un fichier</button><input type="file" id="bkFile" accept=".zip" hidden></div>
       <div id="bkMsg"></div>
@@ -1857,7 +1947,7 @@
       } catch (e) { bad(e); }
     };
     const ask = (x) => {
-      msg(`<div class="det${x.programs.length ? " err" : ""}"><b>Remplacer tes réglages actuels par cette sauvegarde ?</b><br>${x.buttons} boutons sur ${x.pages.length} page${x.pages.length > 1 ? "s" : ""} (${x.pages.map(esc).join(", ")})${x.sounds ? `, ${x.sounds} son${x.sounds > 1 ? "s" : ""}` : ""}.<br>${x.connections ? "Les connexions (OBS, Twitch, Hue) sont aussi remplacées." : "Tes connexions actuelles sont gardées."}
+      msg(`<div class="det${x.programs.length ? " err" : ""}"><b>Remplacer tes réglages actuels par cette sauvegarde ?</b><br>${x.buttons} boutons sur ${x.pages.length} page${x.pages.length > 1 ? "s" : ""} (${x.pages.map(esc).join(", ")})${x.sounds ? `, ${x.sounds} son${x.sounds > 1 ? "s" : ""}` : ""}.<br>${x.connections ? "Les connexions (OBS, Twitch, lampes) sont aussi remplacées." : "Tes connexions actuelles sont gardées."}
           ${x.programs.length ? `<br><br>⚠️ Ces boutons lancent des programmes sur ton PC. Vérifie que tu les reconnais :<br>${x.programs.map((p) => "• " + esc(p)).join("<br>")}` : ""}</div>
         <div class="srow"><button class="sb primary" id="bkYes">Restaurer</button><button class="sb" id="bkNo">Annuler</button></div>
         <p class="hint">Tes réglages actuels sont sauvegardés juste avant : tu pourras revenir en arrière.</p>`);
@@ -2052,6 +2142,68 @@
         setTimeout(wait, 1500);
       };
     }
+  }
+
+  // ---- Lampes LSC / Smart Life (Tuya) : pilotées sur le Wi-Fi local, il faut récupérer leur clé une fois ----
+  async function buildLsc(h, again) {
+    const box = $("lscBox");
+    if (!box) return;
+    if (!h) { try { h = await api("/api/lsc"); } catch (e) { box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; return; } }
+    LV = h; paintStats();
+    const post = (op, body = {}) => api("/api/lsc/" + op, { method: "POST", body: JSON.stringify(body) });
+    const list = h.lights.filter((l) => !l.part).map((l) => `<b>${esc(l.name)}</b> ${l.error ? "⚠️ " + esc(l.error) : "✓"}${h.lights.some((x) => x.part && x.id.startsWith(l.id + "-")) ? " (tige et base réglables à part)" : ""}`).join("<br>");
+    if (h.paired && !again) {
+      box.innerHTML = `<div class="det">${list}</div><p class="hint">Ajoute tes boutons avec ✏️ › ＋ Ajouter : actions « Lampes », ou « Curseur de lampe » pour la luminosité.</p>
+        <div class="srow"><button class="sb" id="lscRe">Vérifier</button>${h.local ? `<button class="sb" id="lscAdd">＋ Nouvelle lampe / nouvelle clé</button><button class="sb danger" id="lscOut">Oublier</button>` : ""}</div>${h.local ? "" : `<p class="hint">Pour ajouter une lampe, ouvre cette page sur le PC du Stream Deck.</p>`}`;
+      $("lscRe").onclick = (e) => { e.target.disabled = true; buildLsc(); };
+      if (h.local) {
+        $("lscAdd").onclick = () => buildLsc(h, true);
+        $("lscOut").onclick = async () => {
+          if (!confirm("Oublier ces lampes ? Leurs boutons ne marcheront plus tant que tu n'as pas récupéré leur clé à nouveau.")) return;
+          try { buildLsc((await post("forget")).lsc); } catch (e) { toast(e.message); }
+        };
+      }
+      return;
+    }
+    if (!h.local) { box.innerHTML = `<p class="hint">Lampes Wi-Fi LSC Smart Connect (Action) et autres lampes de l'appli Smart Life. Pour les ajouter, ouvre cette page <b>sur le PC du Stream Deck</b>.</p>`; return; }
+    const a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+    box.innerHTML = `<p class="hint">Lampes Wi-Fi LSC Smart Connect (Action) et autres lampes de l'appli <b>Smart Life</b>. Le Stream Deck leur parle directement sur ton Wi-Fi, mais il lui faut leur clé, que Tuya (le fabricant du système) donne gratuitement. Environ 15 minutes, une seule fois.</p>
+      <div class="det wa">🧪 <b>Alpha expérimental</b> : testé sur une seule lampe, ça peut ne pas marcher avec la tienne.<br><b>Pour utilisateurs avancés.</b> Il faut créer un compte développeur sur un site en anglais. Vérifie d'abord que ta lampe est compatible : c'est rapide, sans compte, et ça marche même si elle est encore dans l'appli LSC.</div>
+      <div class="srow"><button class="sb primary" id="lscChk">🔎 Ma lampe est-elle compatible ?</button></div><div id="lscChkR"></div>
+      <details class="lscg" id="lscG"><summary>📖 Guide pas à pas</summary><p><a class="sb" style="display:inline-block;text-decoration:none" href="/lampes-lsc.html" target="_blank" rel="noopener">🖼️ Ouvrir le guide en images</a></p><ol class="hint">
+        <li>Mets tes lampes dans l'appli <b>Smart Life</b>. L'appli LSC ne convient pas : supprime la lampe de LSC, remets-la en association (éteins et rallume-la plusieurs fois jusqu'à ce qu'elle clignote), puis ajoute-la dans Smart Life.</li>
+        <li>Crée un compte sur ${a("https://iot.tuya.com", "iot.tuya.com")} (type de compte : « Skip this step »).</li>
+        <li><b>Cloud › Create Cloud Project</b>. Industry : <b>Smart Home</b>, Development Method : <b>Smart Home</b>, Data Center : <b>Central Europe</b>. Garde les services <b>IoT Core</b> et <b>Authorization</b>.</li>
+        <li>Dans le projet : <b>Devices › Link App Account › Add App Account</b>. Scanne le QR code <b>depuis Smart Life</b> (onglet Moi, icône de scan en haut à droite), pas avec l'appareil photo.</li>
+        <li>Choisis <b>Automatic Link</b>, puis <b>OK</b>. Ta lampe doit être comptée (1/1).</li>
+        <li>Onglet <b>Overview</b> : copie l'<b>Access ID</b> et l'<b>Access Secret</b> ci-dessous.</li></ol>
+        <p class="hint">L'essai gratuit d'IoT Core finit par expirer : ce n'est pas grave, il ne sert qu'à récupérer les clés. Ne paie rien.</p></details>
+      ${fld("Access ID", `<input class="txt" id="lscId" spellcheck="false" autocomplete="off">`)}
+      ${fld("Access Secret", `<input class="txt" id="lscSec" type="password" autocomplete="new-password">`)}
+      <p class="hint">Ces deux codes ne sont pas enregistrés. Allume tes lampes et ferme Smart Life avant de continuer.</p>
+      <div class="srow"><button class="sb" id="lscGo">🔍 Trouver mes lampes</button>${again ? `<button class="sb" id="lscBack">Retour</button>` : ""}</div><div id="lscMsg"></div>`;
+    $("lscChk").onclick = async () => {
+      const b = $("lscChk"); b.disabled = true; $("lscChkR").innerHTML = `<p class="hint">Recherche… (10 s, lampe allumée)</p>`;
+      let out;
+      try {
+        const f = (await post("check")).found, n = f.ok.length, o = f.old.length;
+        out = (n ? `<div class="det"><b>${n > 1 ? n + " appareils compatibles" : "1 appareil compatible"} ✓</b><br>${f.ok.map((x) => x.name ? `${esc(x.name)} (déjà ajoutée)` : esc(x.ip)).join(", ")}<br>${f.ok.some((x) => !x.name) ? "Tu peux suivre le guide ci-dessous." : ""}</div>` : "") +
+          (o ? `<div class="det err"><b>${o > 1 ? o + " appareils trop anciens" : "1 appareil trop ancien"}</b> (${f.old.map(esc).join(", ")})<br>Pas encore géré${o > 1 ? "s" : ""} par le Stream Deck.</div>` : "") ||
+          `<div class="det err"><b>Aucune lampe trouvée</b><br>Vérifie qu'elle est allumée, en Wi-Fi (pas Zigbee), sur la même box que ce PC, et que le pare-feu Windows autorise Python. Ferme aussi Smart Life et LSC sur ton téléphone, puis réessaie.</div>`;
+        if (n && $("lscG") && f.ok.some((x) => !x.name)) $("lscG").open = true;
+      } catch (e) { out = `<div class="det err">${esc(e.message)}</div>`; }
+      if ($("lscChkR")) { $("lscChkR").innerHTML = out; b.disabled = false; }
+    };
+    if (again) $("lscBack").onclick = () => buildLsc(h);
+    $("lscGo").onclick = async () => {
+      const go = $("lscGo"); go.disabled = true; $("lscMsg").innerHTML = `<p class="hint">Recherche des lampes… (10 à 20 s)</p>`;
+      try {
+        const x = await post("pair", { id: $("lscId").value, secret: $("lscSec").value });
+        toast(x.added > 1 ? x.added + " lampes ajoutées ✓" : "Lampe ajoutée ✓", true);
+        if (editInfo) editInfo.lsc = x.lsc;
+        buildLsc(x.lsc);
+      } catch (e) { if ($("lscMsg")) { $("lscMsg").innerHTML = `<div class="det err">${esc(e.message)}</div>`; go.disabled = false; } }
+    };
   }
 
   // ---- Lampes Philips Hue : association avec le pont (bouton rond), la clé reste sur le PC ----
@@ -2731,9 +2883,9 @@
       ["tw:clear", "🧹 Vider le chat"], ["tw:slow", "🐢 Mode lent : activer / désactiver"], ["tw:emote_only", "😀 Émotes seulement : on / off"],
       ["tw:sub_only", "⭐ Abonnés seulement : on / off"], ["tw:followers_only", "💜 Followers seulement : on / off"],
       ["tw:raid", "🚀 Raid vers une chaîne"], ["tw:unraid", "↩️ Annuler le raid"], ["tw:say", "💬 Envoyer un message"], ["tw:announce", "📢 Annonce dans le chat"]]],
-    ["Lampes Philips Hue (pont associé dans ⚙️)", [["hue:toggle", "💡 Allumer / éteindre"], ["hue:on", "Allumer"], ["hue:off", "Éteindre"],
+    ["Lampes (Hue, LSC / Smart Life)", [["hue:toggle", "💡 Allumer / éteindre"], ["hue:on", "Allumer"], ["hue:off", "Éteindre"],
       ["hue:scene", "🌅 Scène Hue"], ["hue:color", "🎨 Couleur"], ["hue:white", "🤍 Blanc (chaud, neutre, froid)"], ["hue:bri", "🔆 Luminosité précise"],
-      ["hue:blink", "🚨 Clignoter 15 s (alerte)"], ["hue:loop", "🌈 Arc-en-ciel : activer / arrêter"]]],
+      ["hue:blink", "🚨 Clignoter 15 s (alerte)"], ["hue:loop", "🌈 Arc-en-ciel (Hue) : activer / arrêter"]]],
     ["Soundboard (bêta)", [["sound:play", "🎵 Jouer un son"], ["sound:stop", "⏹️ Arrêter tous les sons"]]],
     ["PC", [["hotkey", "⌨️ Raccourci clavier"], ["url", "🌐 Ouvrir un lien"], ["launch", "🚀 Lancer un programme"], ["cmd", "💻 Commande"]]],
   ];
@@ -2785,15 +2937,16 @@
   }
 
   // Liste des pièces et des lampes Hue ; garde la valeur actuelle même si le pont ne répond pas
-  function hueSelect(key, cur, onlyDim) {
-    const h = editInfo.hue || {}, lights = (h.lights || []).filter((l) => !onlyDim || l.dim || l.id === cur);
-    const known = [...(h.groups || []), ...lights].some((x) => x.id === cur);
-    return `<select data-k="${key}">${cur && !known ? opt(cur, `Actuelle (${cur})`, true) : cur ? "" : opt("", "Choisis…", true)}
-      <optgroup label="Pièces et zones">${(h.groups || []).map((g) => opt(g.id, g.name, g.id === cur)).join("")}</optgroup>
-      <optgroup label="Lampes">${lights.map((l) => opt(l.id, l.name, l.id === cur)).join("")}</optgroup></select>`;
+  function hueSelect(key, cur, onlyDim, onlyHue) {
+    const h = editInfo.hue || {}, ok = (l) => !onlyDim || l.dim || l.id === cur, lights = (h.lights || []).filter(ok);
+    let lsc = onlyHue ? [] : (editInfo.lsc?.lights || []).filter(ok);
+    if (lsc.filter((l) => !l.part).length > 1) lsc = [{ id: "lsc:all", name: "Toutes les lampes LSC / Smart Life" }, ...lsc];
+    const known = [...(h.groups || []), ...lights, ...lsc].some((x) => x.id === cur), grp = (t, l) => l.length ? `<optgroup label="${t}">${l.map((x) => opt(x.id, x.name, x.id === cur)).join("")}</optgroup>` : "";
+    return `<select data-k="${key}">${cur && !known ? opt(cur, `Actuelle (${cur})`, true) : cur ? "" : opt("", "Choisis…", true)}${grp("Pièces et zones Hue", h.groups || [])}${grp("Lampes Hue", lights)}${grp("LSC / Smart Life", lsc)}</select>`;
   }
-  const hueHint = () => {
+  const hueHint = (onlyHue) => {
     const h = editInfo.hue || {};
+    if (!onlyHue && !h.paired) return editInfo.lsc?.paired ? "" : `<p class="hint">⚠️ Associe d'abord tes lampes dans ⚙️ › Configuration.</p>`;
     return !h.paired ? `<p class="hint">⚠️ Associe d'abord ton pont dans ⚙️ › Lampes Philips Hue.</p>` : h.error ? `<p class="hint">⚠️ ${esc(h.error)}</p>` : "";
   };
   function hueFields(a) {
@@ -2801,9 +2954,9 @@
     if (a.do === "scene") {
       const sc = editInfo.hue?.scenes || [], rooms = [...new Set(sc.map((s) => s.room))];
       return fld("Scène (créée dans l'appli Hue)", `<select data-k="scene">${a.scene ? (sc.some((s) => s.id === a.scene) ? "" : opt(a.scene, "Actuelle", true)) : opt("", "Choisis…", true)}${rooms.map((r) =>
-        `<optgroup label="${esc(r)}">${sc.filter((s) => s.room === r).map((s) => opt(s.id, s.name, s.id === a.scene)).join("")}</optgroup>`).join("")}</select>`) + hueHint();
+        `<optgroup label="${esc(r)}">${sc.filter((s) => s.room === r).map((s) => opt(s.id, s.name, s.id === a.scene)).join("")}</optgroup>`).join("")}</select>`) + hueHint(true);
     }
-    let x = fld("Lampe ou pièce", hueSelect("target", a.target || "", a.do === "bri"));
+    let x = fld("Lampe ou pièce", hueSelect("target", a.target || "", a.do === "bri", a.do === "loop"));
     if (a.do === "color") {
       a.color = a.color || "#8e4ec6";
       x += fld("Couleur de la lampe", `<input type="color" data-k="hcolor" value="${esc(a.color)}" aria-label="Couleur de la lampe" style="width:100%;height:44px">`) + bri("Luminosité", true);
@@ -2813,7 +2966,7 @@
       x += fld("Blanc", `<select data-k="white">${[["chaud", "Chaud"], ["neutre", "Neutre"], ["froid", "Froid"]].map(([v, t]) => opt(v, t, a.white === v)).join("")}</select>`) + bri("Luminosité", true);
     }
     if (a.do === "bri") { a.bri = a.bri || 50; x += bri("Luminosité"); }
-    return x + hueHint();
+    return x + hueHint(a.do === "loop");
   }
 
   // --- Une action : valeur du menu, changement de type et champs à remplir (bouton simple ou étape d'un multi) ---
@@ -2926,7 +3079,7 @@
       ${fld("Nom", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="${isHue ? "ex. Bureau" : isSl ? "ex. Micro" : "ex. Jeu"}">`)}
       ${fld("Icône", `<div class="two"><input data-k="icon" maxlength="16" value="${esc(d.icon || "")}" style="width:72px;flex:none;text-align:center;font-size:20px"><div class="picks">${ICONS.map((x) => `<button type="button" data-icon="${x}">${x}</button>`).join("")}</div></div>`)}
       ${fld("Couleur", `<div class="picks">${COLORS.map((c) => `<button type="button" class="sw${(d.color || "").toLowerCase() === c ? " sel" : ""}" data-color="${c}" style="background:${c}" aria-label="Couleur ${c}"></button>`).join("")}<input type="color" data-k="color" value="${/^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "#3a3f4b"}" aria-label="Autre couleur"></div>`)}
-      ${isHue ? fld("Lampe ou pièce", hueSelect("hue", d.hue || "", true)) + hueHint() : isSl
+      ${isHue ? fld("Lampe ou pièce", hueSelect("hue", d.hue || "", true)) + `<p class="hint">Le curseur règle la luminosité. Pour la couleur, touche la petite roue colorée à côté : elle ouvre un cercle chromatique (lampes couleur).</p>` + hueHint() : isSl
         ? fld("Source audio (nom dans OBS)", `<input data-k="source" list="dlAudio" value="${esc(d.source || "")}" placeholder="ex. Mic/Aux">`) + detHint
         : fld("Action", `<select id="edAct">${acts}</select>`) + extra + detHint +
           `<label class="chk"><input type="checkbox" id="edConf"${d.confirm ? " checked" : ""}> Demander un double appui (sécurité)</label>` +
@@ -3045,6 +3198,7 @@
     if (e.key === "Escape" && document.querySelector(".pop")) return closePop();
     if (e.key === "Escape" && ed) return closeEditor();
     if (e.key === "Escape" && SU) return closeSetup();
+    if (e.key === "Escape" && !$("lamp").classList.contains("hidden")) return closeLamp();
     if (e.key === "Escape" && !$("health").classList.contains("hidden")) return closeHealth();
     if (e.key === "Escape" && !$("info").classList.contains("hidden")) return closeInfo();
     if (e.key === "Escape" && !$("settings").classList.contains("hidden")) return closeSettings();

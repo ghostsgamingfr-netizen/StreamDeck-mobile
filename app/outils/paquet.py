@@ -75,6 +75,11 @@ def secrets_to_check():
         found += [str(hue[k]) for k in ("key", "id", "host") if hue.get(k)]
     except (OSError, ValueError):
         pass
+    try:
+        with open(os.path.join(ROOT, "data", "tuya.json"), encoding="utf-8") as f:
+            found += [str(v) for u, x in json.load(f).items() for v in (u, x.get("key"), x.get("id")) if v]
+    except (OSError, ValueError, AttributeError):
+        pass
     return found
 
 

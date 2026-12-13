@@ -337,7 +337,8 @@ Il faut un **pont Hue** branché sur la même box que le PC du serveur. Tout res
    - **Allumer / éteindre** (le bouton reste allumé tant que la lampe l'est), allumer, éteindre ;
    - **Scène Hue** (celles créées dans l'appli Hue), **couleur**, **blanc** chaud / neutre / froid, **luminosité** précise ;
    - **Clignoter 15 s** (alerte) et **arc-en-ciel** ;
-   - **Curseur de lampe** : fais glisser pour la luminosité (0 = éteint), touche l'icône pour allumer / éteindre.
+   - **Curseur de lampe** : fais glisser pour la luminosité (0 = éteint), touche l'icône pour allumer / éteindre,
+     et la petite **roue colorée** pour ouvrir le cercle chromatique (couleur, luminosité, blancs ; lampes couleur).
 
 Pour changer les lampes en même temps que la scène OBS, choisis **Plusieurs actions à la suite** avec ✏️. Dans config.json :
 
@@ -353,6 +354,29 @@ le bon numéro ou l'identifiant de scène dans config.json.
 La recherche interroge d'abord ton réseau local ; si rien ne répond, elle demande l'adresse au service de découverte de
 Philips (discovery.meethue.com). La clé du pont reste dans `data/hue.json`, jamais envoyée au téléphone. Si le pont
 change d'adresse IP, le Stream Deck le recherche tout seul.
+
+## 💡 Lampes LSC / Smart Life (alpha expérimental)
+
+> 🧪 **Alpha expérimental** : testé sur une seule lampe. Ça peut ne pas marcher avec la tienne, ou changer dans une prochaine version.
+
+Lampes **Wi-Fi** LSC Smart Connect (Action) et autres lampes de l'appli Smart Life (système Tuya, protocole 3.5). Le Stream Deck
+leur parle directement sur le Wi-Fi de la maison ; Internet ne sert qu'à récupérer leur clé, une seule fois.
+
+**Pour utilisateurs avancés** : il faut créer un compte développeur gratuit sur un site en anglais (environ 15 minutes).
+
+1. Sur le PC : **⚙️ → Lampes LSC / Smart Life → 🔎 Ma lampe est-elle compatible ?** (sans compte, même si elle est encore dans l'appli LSC).
+2. Si oui, suis le guide (bouton **🖼️ Ouvrir le guide en images**) : lampe dans l'appli **Smart Life**, puis compte sur iot.tuya.com.
+3. Colle l'**Access ID** et l'**Access Secret**, puis **🔍 Trouver mes lampes**. Ces deux codes ne sont pas enregistrés.
+4. Crée tes boutons avec **✏️ → ＋ Ajouter** : allumer / éteindre, couleur, blanc, luminosité, clignoter, curseur de lampe
+   (luminosité, et cercle chromatique avec la petite roue colorée).
+
+- **Lampadaire en deux parties** (LSC Floor Lamp) : la **tige** et la **base** sont proposées à part, en plus de la lampe entière.
+  Le cercle chromatique d'un curseur de la lampe entière permet aussi de choisir **Tout / Tige / Base**.
+- Si tu réassocies une lampe, sa clé change : refais l'étape 3 (**＋ Nouvelle lampe / nouvelle clé**). Tes boutons restent valables.
+- L'essai gratuit « IoT Core » de Tuya expire : les lampes déjà ajoutées continuent de marcher. Prolonge-le seulement pour en ajouter.
+- Pas encore gérés : les lampes plus anciennes (protocoles 3.1 à 3.4), les modèles Zigbee, les scènes de Smart Life et l'arc-en-ciel.
+- Dans config.json, la cible s'écrit `lsc:…` (ou `lsc:all` pour toutes, `lsc:…-tige` / `lsc:…-base` pour un lampadaire), avec le même type d'action `hue`.
+- Les clés restent dans `data/tuya.json`, jamais envoyées au téléphone.
 
 ## 3. Sécurité
 

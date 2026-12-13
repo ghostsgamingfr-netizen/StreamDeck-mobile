@@ -43,7 +43,7 @@ def create(data_dir, secrets, kind="mes-reglages"):
     path = os.path.join(folder(data_dir), f"{kind}-{time.strftime('%Y-%m-%d_%Hh%Mm%S')}.zip")
     with zipfile.ZipFile(path + ".tmp", "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("config.json", json.dumps(cfg, indent=2, ensure_ascii=False))
-        for n in ("affichage.json",) + (("twitch.json", "hue.json") if secrets else ()):
+        for n in ("affichage.json",) + (("twitch.json", "hue.json", "tuya.json") if secrets else ()):
             if os.path.isfile(os.path.join(data_dir, n)):
                 z.write(os.path.join(data_dir, n), n)
         lib = sons.Sounds(os.path.join(data_dir, "sons"))
@@ -92,7 +92,7 @@ def read(data):
                 total += i.file_size
                 if total > MAX_ZIP:
                     raise ValueError("sauvegarde trop grosse")
-                if n in ("config.json", "affichage.json", "twitch.json", "hue.json") and i.file_size <= MAX_JSON:
+                if n in ("config.json", "affichage.json", "twitch.json", "hue.json", "tuya.json") and i.file_size <= MAX_JSON:
                     found[n] = json.loads(z.read(i).decode("utf-8"))
                 elif n.startswith("sons/") and sons.valid_name(n[5:]) and i.file_size <= sons.MAX_FILE:
                     content = z.read(i)
@@ -134,7 +134,7 @@ def restore(data_dir, content, write):
     for n, b in sounds.items():
         with open(os.path.join(data_dir, "sons", n), "wb") as f:
             f.write(b)
-    for n in ("affichage.json", "twitch.json", "hue.json"):
+    for n in ("affichage.json", "twitch.json", "hue.json", "tuya.json"):
         if n in found:
             write(os.path.join(data_dir, n), found[n])
     write(os.path.join(data_dir, "config.json"), cfg)

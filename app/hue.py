@@ -15,7 +15,7 @@ import threading
 import time
 
 DO = ("toggle", "on", "off", "bri", "color", "white", "scene", "blink", "loop")
-TARGET_RE = re.compile(r"^(light|group):\d{1,6}$")
+TARGET_RE = re.compile(r"^((light|group):\d{1,6}|lsc:[A-Za-z0-9]{3,40}(-tige|-base)?)$")  # lsc: = lampes Tuya (tuya.py)
 SCENE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 HOST_RE = re.compile(r"^(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?$")
@@ -49,6 +49,15 @@ def hex_to_xy(color):
     z = r * 0.0193 + g * 0.1192 + b * 0.9505
     s = x + y + z
     return [0.3127, 0.3290] if s <= 0 else [round(x / s, 4), round(y / s, 4)]
+
+
+def xy_to_hex(xy):
+    """Inverse de hex_to_xy, à pleine luminosité (pour placer le repère sur la roue des couleurs)."""
+    x, y = float(xy[0]), max(float(xy[1]), 0.0001)
+    X, Z = x / y, (1 - x - y) / y
+    rgb = [max(0.0, c) for c in (X * 3.2406 - 1.5372 - Z * 0.4986, -X * 0.9689 + 1.8758 + Z * 0.0415, X * 0.0557 - 0.2040 + Z * 1.0570)]
+    top = max(rgb) or 1
+    return "#" + "".join(f"{round(255 * (12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055)):02x}" for c in (v / top for v in rgb))
 
 
 def to_bri(pct):
@@ -263,7 +272,14 @@ class Hue:
         if not sts:
             return None
         lit = [s for s in sts if s.get("on") and s.get("reachable", True)]
-        return {"on": bool(lit), "bri": round(sum(s.get("bri", 254) for s in lit) / len(lit) / 2.54) if lit else 0}
+        out = {"on": bool(lit), "bri": round(sum(s.get("bri", 254) for s in lit) / len(lit) / 2.54) if lit else 0}
+        tinted = [s for s in lit or sts if "xy" in s] or [s for s in sts if "xy" in s]
+        if tinted:  # présent seulement si la couleur se règle ; "" = blanc
+            try:
+                out["color"] = "" if tinted[0].get("colormode") == "ct" else xy_to_hex(tinted[0]["xy"])
+            except (TypeError, ValueError, IndexError):
+                out["color"] = ""
+        return out
 
     def state(self, targets):
         """État pour le téléphone. Ne bloque jamais : la lecture se fait en arrière-plan."""
@@ -310,7 +326,9 @@ class Hue:
             for i in self.members(target):
                 st = (self.lights.get(i) or {}).get("state")
                 if st is not None:
-                    st.update({k: v for k, v in body.items() if k in ("on", "effect") or k == "bri" and "bri" in st})
+                    st.update({k: v for k, v in body.items() if k in ("on", "effect") or k in ("bri", "xy") and k in st})
+                    if "xy" in body or "ct" in body:
+                        st["colormode"] = "xy" if "xy" in body else "ct"
             self.t = time.time()
 
     def _fresh(self):
@@ -374,7 +392,7 @@ class Hue:
 def clean_target(v):
     v = str(v or "").strip()
     if not TARGET_RE.match(v):
-        raise ValueError("choisis une lampe ou une pièce Hue")
+        raise ValueError("choisis une lampe ou une pièce")
     return v
 
 
@@ -390,6 +408,8 @@ def clean(a):
             raise ValueError("choisis une scène Hue")
         return out
     out["target"] = clean_target(a.get("target"))
+    if do == "loop" and out["target"].startswith("lsc:"):
+        raise ValueError("l'arc-en-ciel marche uniquement avec les lampes Hue")
     if do == "color":
         out["color"] = str(a.get("color") or "")
         if not COLOR_RE.match(out["color"]):

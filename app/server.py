@@ -52,6 +52,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E40
 from urllib.parse import parse_qs, urlparse  # noqa: E402
 
 import hue  # noqa: E402
+import tuya  # noqa: E402
 import maj  # noqa: E402
 import sante  # noqa: E402
 import sauvegarde  # noqa: E402
@@ -79,6 +80,7 @@ BACKUP_PATH = os.path.join(DATA_DIR, "config.sauvegarde.json")
 UI_PATH = os.path.join(DATA_DIR, "affichage.json")  # disposition de l'interface web (panneaux, zoom, chat…)
 TWITCH_PATH = os.path.join(DATA_DIR, "twitch.json")  # connexion au compte Twitch (secret : ne jamais partager)
 HUE_PATH = os.path.join(DATA_DIR, "hue.json")  # association avec le pont Philips Hue (clé secrète)
+TUYA_PATH = os.path.join(DATA_DIR, "tuya.json")  # lampes LSC / Smart Life et leurs clés (secret)
 SOUNDS_DIR = os.path.join(DATA_DIR, "sons")  # sons du soundboard
 EXAMPLE_PATH = os.path.join(APP_DIR, "config.exemple.json")
 WEB_DIR = os.path.join(APP_DIR, "web")
@@ -611,6 +613,7 @@ def schedule(action, cfg):
 
 TWITCH = None
 HUE = None
+LSC = None
 HEALTH = sante.Health()
 SOUNDS = sons.Sounds(SOUNDS_DIR)
 RESTORE = {}  # sauvegarde vérifiée, en attente de confirmation
@@ -693,7 +696,7 @@ def run_action(action, cfg):
     elif t == "twitch":  # action sur le chat / la chaîne Twitch (compte connecté dans ⚙️)
         return twitch_action(action, cfg)
     elif t == "hue":  # lampes Philips Hue (pont associé dans ⚙️)
-        HUE.do(action)
+        lamps_of(action.get("target")).do(action)
     elif t == "sound":  # soundboard : joué par OBS ou par ce PC
         sound_action(action, cfg)
     elif t == "later":
@@ -731,6 +734,11 @@ def collect_mute_inputs(cfg):
 def slider_sources(cfg):
     return sorted({b["source"] for p in cfg.get("pages", []) for b in p.get("buttons", [])
                    if b.get("type") == "slider" and b.get("source")})
+
+
+def lamps_of(target):
+    """Lampes Tuya (LSC, Smart Life) ou Philips Hue, selon la cible."""
+    return LSC if str(target or "").startswith("lsc:") else HUE
 
 
 def hue_targets(cfg):
@@ -818,7 +826,10 @@ def get_state(cfg):
         state["sounds"] = list({**SOUNDS.playing, **OBS_SOUNDS.playing})
     targets = hue_targets(cfg)
     if targets:
-        state["hue"] = HUE.state(targets)
+        mine = [t for t in targets if t.startswith("lsc:")]
+        others = [t for t in targets if t not in mine]
+        state["hue"] = HUE.state(others) if others else {"error": None, "items": {}}
+        state["hue"]["items"].update(LSC.state(mine))
     try:
         if app == "obs":
             s = OBS.request("GetStreamStatus")
@@ -914,7 +925,7 @@ WRITE_LOCK = threading.Lock()
 SOURCE_DO = ("toggle_source", "show_source", "hide_source")
 STREAM_DO = SOURCE_DO + ("toggle_stream", "start_stream", "stop_stream", "toggle_record", "start_record", "stop_record",
              "save_replay", "start_replay", "stop_replay", "scene", "toggle_mute", "mute", "unmute")
-STATE_RE = re.compile(r"^(streaming|recording|(scene|muted|unmuted):.{1,100}|hue:(light|group):\d{1,6}|sound:.{1,80}|timer:[\w-]{1,40}"
+STATE_RE = re.compile(r"^(streaming|recording|(scene|muted|unmuted):.{1,100}|hue:(light|group):\d{1,6}|hue:lsc:[A-Za-z0-9]{3,40}(-tige|-base)?|sound:.{1,80}|timer:[\w-]{1,40}"
                       r"|visible:[^\t]{0,100}\t[^\t]{1,100})$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -1559,6 +1570,7 @@ class Handler(BaseHTTPRequestHandler):
                 info = edit_info(cfg, self._is_same_pc())
                 info["detected"] = describe(cfg)
                 info["hue"] = HUE.inventory()
+                info["lsc"] = LSC.inventory()
                 info["sounds"] = SOUNDS.list()
                 info["items"] = items_by_scene(cfg)
                 info["soundsInc"] = SOUNDS.included()
@@ -1596,6 +1608,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"local": True, "files": sauvegarde.listing(DATA_DIR)})
             if path == "/api/hue":  # lampes, pièces et scènes Hue (jamais la clé du pont)
                 return self._json(HUE.inventory())
+            if path == "/api/lsc":  # lampes LSC / Smart Life (jamais les clés)
+                return self._json({**LSC.inventory(), "local": self._is_local()})
             return self._json({"error": "introuvable"}, 404)
         return self._static(path.lstrip("/"))
 
@@ -1672,7 +1686,7 @@ class Handler(BaseHTTPRequestHandler):
     def _backup(self, op):
         """Sauvegarde / restauration des réglages. Une sauvegarde peut contenir des programmes à lancer et des mots de
         passe : uniquement depuis le navigateur de ce PC."""
-        global TWITCH, HUE
+        global TWITCH, HUE, LSC
         if not self._is_local():
             return self._json({"ok": False, "error": "uniquement depuis le navigateur du PC"}, 403)
         try:
@@ -1708,6 +1722,8 @@ class Handler(BaseHTTPRequestHandler):
                     TWITCH = new_twitch()
                 if "hue.json" in content[0]:
                     HUE = hue.Hue(HUE_PATH, lan_ip)
+                if "tuya.json" in content[0]:
+                    LSC = tuya.Lamps(TUYA_PATH)
                 self.log_message("réglages restaurés")
                 return self._json({"ok": True, "config": public_config(CONFIG.get())})
         except (ValueError, TypeError, KeyError) as e:
@@ -1783,11 +1799,32 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": f"impossible d'écrire : {e}"}, 500)
         return self._json({"error": "introuvable"}, 404)
 
+    def _lsc(self, op):
+        """Lampes LSC / Smart Life : récupération des clés, oubli. Codes Tuya : seulement depuis le PC du serveur."""
+        if not self._is_local():
+            return self._json({"ok": False, "error": "uniquement depuis le navigateur du PC du Stream Deck"}, 403)
+        try:
+            req = self._body(2000)
+            if op == "pair":
+                n = LSC.pair(str(req.get("id") or "").strip()[:100], str(req.get("secret") or "").strip()[:100])
+                self.log_message("%d lampe(s) LSC / Smart Life ajoutée(s)", n)
+                return self._json({"ok": True, "added": n, "lsc": {**LSC.inventory(), "local": True}})
+            if op == "check":
+                return self._json({"ok": True, "found": LSC.check()})
+            if op == "forget":
+                LSC.forget()
+                return self._json({"ok": True, "lsc": {**LSC.inventory(), "local": True}})
+        except (hue.HueError, ValueError, TypeError) as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        except OSError as e:
+            return self._json({"ok": False, "error": f"impossible d'écrire : {e}"}, 500)
+        return self._json({"error": "introuvable"}, 404)
+
     def do_POST(self):
         cfg = CONFIG.get()
         path = urlparse(self.path).path
-        if path not in ("/api/press", "/api/volume", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
-                        "/api/shortcut") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/update/", "/api/sound/", "/api/backup/")):
+        if path not in ("/api/press", "/api/volume", "/api/color", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
+                        "/api/shortcut") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
             return self._json({"error": "introuvable"}, 404)
         if not self._authorized(cfg):
             return self._json({"error": "code d'accès invalide"}, 401)
@@ -1811,6 +1848,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._update(path[len("/api/update/"):])
         if path.startswith("/api/hue/"):
             return self._hue(path[len("/api/hue/"):])
+        if path.startswith("/api/lsc/"):
+            return self._lsc(path[len("/api/lsc/"):])
         if path == "/api/connection":
             local = self._is_same_pc()
             try:
@@ -1859,10 +1898,20 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if button.get("type") == "slider" and button.get("hue"):
                 target = hue.clean_target(button["hue"])
-                if path == "/api/volume":
-                    HUE.slide(target, req["value"])
+                if path == "/api/color":  # roue des couleurs du curseur : uniquement la lampe de ce curseur (ou une de ses parties)
+                    do = next((k for k in ("white", "bri", "toggle") if req.get(k)), "color")
+                    if req.get("part"):
+                        if not target.startswith("lsc:") or "-" in target:
+                            raise ValueError("cette lampe n'a pas de partie séparée")
+                        target = hue.clean_target(f"{target}-{req['part']}")
+                    lamps_of(target).do({"do": do, "target": target, do: req.get(do)})
                     return self._json({"ok": True})
-                HUE.do({"do": "toggle", "target": target})  # appui sur l'icône = allumer / éteindre
+                if path == "/api/volume":
+                    lamps_of(target).slide(target, req["value"])
+                    return self._json({"ok": True})
+                lamps_of(target).do({"do": "toggle", "target": target})  # appui sur l'icône = allumer / éteindre
+            elif path == "/api/color":
+                raise ValueError("ce bouton n'est pas un curseur de lampe")
             elif button.get("type") == "slider":
                 if path == "/api/volume":
                     set_volume(cfg, button["source"], req["value"])
@@ -1998,7 +2047,7 @@ def open_server(port):
 
 
 def main():
-    global CONFIG, TWITCH, HUE, UPDATER, ONLINE, RESTART
+    global CONFIG, TWITCH, HUE, LSC, UPDATER, ONLINE, RESTART
     if "--verifier" in sys.argv:  # démarrage à blanc demandé par maj.py : les modules se chargent, c'est tout
         if IS_WIN:
             import raccourci  # noqa: F401
@@ -2012,6 +2061,7 @@ def main():
     CONFIG = Config(CONFIG_PATH)
     TWITCH = new_twitch()
     HUE = hue.Hue(HUE_PATH, lan_ip)
+    LSC = tuya.Lamps(TUYA_PATH)
     UPDATER = maj.Updater(DATA_DIR)
     ONLINE = maj.Online(VERSION, lambda: CONFIG.get().get("maj_auto", True) is not False)
     cfg = CONFIG.get()
