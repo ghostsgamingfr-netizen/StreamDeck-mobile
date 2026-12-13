@@ -107,7 +107,7 @@ def read(data):
         and all(isinstance(b, dict) for b in p.get("buttons", [])) for p in pages)
     if not ok or not all(isinstance(v, dict) for v in found.values()):
         raise ValueError("ce fichier n'est pas une sauvegarde du Stream Deck")
-    programs = [str(a.get("path") or a.get("command") or "")[:120] for a in _actions(pages) if a.get("type") in ("launch", "cmd")]
+    programs = [str(a.get("path") or a.get("command") or "")[:120] for a in _actions([pages, cfg.get("evenements")]) if a.get("type") in ("launch", "cmd")]
     return (found, sounds), {"pages": [str(p.get("name") or "?")[:30] for p in pages][:30],
                              "buttons": sum(len(p.get("buttons", [])) for p in pages), "sounds": len(sounds),
                              "connections": isinstance(cfg.get("obs"), dict) or isinstance(cfg.get("streamlabs"), dict),

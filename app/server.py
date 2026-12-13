@@ -53,6 +53,8 @@ from urllib.parse import parse_qs, urlparse  # noqa: E402
 
 import hue  # noqa: E402
 import tuya  # noqa: E402
+import evenements  # noqa: E402
+import sequence  # noqa: E402
 import maj  # noqa: E402
 import sante  # noqa: E402
 import sauvegarde  # noqa: E402
@@ -614,6 +616,8 @@ def schedule(action, cfg):
 TWITCH = None
 HUE = None
 LSC = None
+EVENTS = None  # réactions au live (subs, bits, raids)
+SEQ = sequence.Sequences()
 HEALTH = sante.Health()
 SOUNDS = sons.Sounds(SOUNDS_DIR)
 RESTORE = {}  # sauvegarde vérifiée, en attente de confirmation
@@ -696,7 +700,7 @@ def run_action(action, cfg):
     elif t == "twitch":  # action sur le chat / la chaîne Twitch (compte connecté dans ⚙️)
         return twitch_action(action, cfg)
     elif t == "hue":  # lampes Philips Hue (pont associé dans ⚙️)
-        lamps_of(action.get("target")).do(action)
+        lamp_do(action)
     elif t == "sound":  # soundboard : joué par OBS ou par ce PC
         sound_action(action, cfg)
     elif t == "later":
@@ -739,6 +743,16 @@ def slider_sources(cfg):
 def lamps_of(target):
     """Lampes Tuya (LSC, Smart Life) ou Philips Hue, selon la cible."""
     return LSC if str(target or "").startswith("lsc:") else HUE
+
+
+def lamp_do(action):
+    """Commande de lampe. Une séquence joue en arrière-plan ; toute autre commande arrête celle en cours."""
+    target = action.get("target") if action.get("do") != "scene" else None
+    driver = lamps_of(target)
+    if action.get("do") == "seq":
+        return SEQ.play(driver, hue.clean(action))
+    SEQ.cancel(driver.seq_members(hue.clean_target(target) if target else None))
+    driver.do(action)
 
 
 def hue_targets(cfg):
@@ -1172,9 +1186,54 @@ def build_button(old, data, local):
     return b
 
 
+def build_event(old, data, local):
+    """Réaction au live : mêmes règles que les boutons pour l'action."""
+    if not isinstance(data, dict) or data.get("event") not in evenements.TYPES:
+        raise ValueError("choisis ce qui déclenche la réaction")
+    r = {"event": data["event"], "label": _text(data.get("label"), 40), "on": (old or {}).get("on", True) is not False}
+    if r["event"] in evenements.COUNTED:
+        try:
+            r["min"] = int(float(data.get("min") or 1))
+        except (TypeError, ValueError, OverflowError):
+            r["min"] = 0
+        if not 1 <= r["min"] <= 1000000:
+            raise ValueError("la quantité minimum doit être entre 1 et 1 000 000")
+    if data.get("action") is not None:
+        r["action"] = clean_action(data["action"], local, (old or {}).get("action"))
+    elif (old or {}).get("action"):
+        r["action"] = old["action"]
+    else:
+        raise ValueError("choisis une action")
+    return r
+
+
+def apply_event(cfg, req, local):
+    if not isinstance(cfg.get("evenements"), list):
+        cfg["evenements"] = []
+    lst, op = cfg["evenements"], req.get("op")
+    if op == "eventAdd":
+        if len(lst) >= evenements.MAX_RULES:
+            raise ValueError(f"{evenements.MAX_RULES} réactions maximum")
+        lst.append(build_event(None, req.get("event"), local))
+        return
+    i = req.get("index")
+    if not isinstance(i, int) or not 0 <= i < len(lst) or not isinstance(lst[i], dict):
+        raise ValueError("réaction introuvable, recharge la page")
+    if op == "eventUpdate":
+        lst[i] = build_event(lst[i], req.get("event"), local)
+    elif op == "eventToggle":
+        lst[i]["on"] = bool(req.get("on"))
+    elif op == "eventDelete":
+        lst.pop(i)
+    else:
+        raise ValueError(f"opération inconnue : {op}")
+
+
 def apply_edit(cfg, req, local):
     pages = cfg.setdefault("pages", [])
     op = req.get("op")
+    if str(op).startswith("event"):
+        return apply_event(cfg, req, local)
 
     def page(i):
         try:
@@ -1355,7 +1414,7 @@ def action_view(a, local, path=""):
     if t == "twitch" and a.get("do") in TWITCH_DO:
         return {k: a.get(k) for k in ("type", "do", "message", "user", "length", "description")}
     if t == "hue" and a.get("do") in hue.DO:
-        return {k: a.get(k) for k in ("type", "do", "target", "scene", "color", "white", "bri")}
+        return {k: a.get(k) for k in ("type", "do", "target", "scene", "color", "white", "bri", "colors", "ms", "secs")}
     if t == "sound":
         return {"type": "sound", "do": "stop"} if a.get("do") == "stop" else {
             "type": "sound", "do": "play", "file": a.get("file"), "volume": a.get("volume", 100)}
@@ -1427,8 +1486,15 @@ def apply_connection(cfg, req, local):
             cur[secret] = new[secret][:200]
 
 
+def event_view(r, local):
+    return {"event": r.get("event"), "min": r.get("min") or 1, "label": r.get("label") or "", "on": r.get("on", True) is not False,
+            "action": action_view(r.get("action") or {}, local)}
+
+
 def edit_info(cfg, local):
+    lst = cfg.get("evenements")
     return {"local": local,
+            "events": [event_view(r if isinstance(r, dict) else {}, local) for r in (lst if isinstance(lst, list) else [])],
             "pages": [[edit_view(b, local) for b in p.get("buttons", [])] for p in cfg.get("pages", [])]}
 
 
@@ -1600,6 +1666,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 return self._send(body)
+            if path == "/api/events":  # réactions au live : connexion au chat et derniers événements
+                return self._json(EVENTS.status())
             if path == "/api/sounds":
                 return self._json({"sounds": SOUNDS.list(), "included": SOUNDS.included(), "output": sound_output(cfg)})
             if path == "/api/backup":
@@ -1820,14 +1888,28 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": f"impossible d'écrire : {e}"}, 500)
         return self._json({"error": "introuvable"}, 404)
 
+    def _event_test(self, cfg):
+        """Bouton « Essayer » : lance une réaction enregistrée dans config.json."""
+        try:
+            i = self._body(500).get("index")
+            lst = cfg.get("evenements")
+            if not isinstance(i, int) or not isinstance(lst, list) or not 0 <= i < len(lst) or not isinstance(lst[i].get("action"), dict):
+                raise ValueError("réaction introuvable, recharge la page")
+            run_action(lst[i]["action"], cfg)
+            return self._json({"ok": True})
+        except Exception as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+
     def do_POST(self):
         cfg = CONFIG.get()
         path = urlparse(self.path).path
         if path not in ("/api/press", "/api/volume", "/api/color", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
-                        "/api/shortcut") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
+                        "/api/shortcut", "/api/events/test") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
             return self._json({"error": "introuvable"}, 404)
         if not self._authorized(cfg):
             return self._json({"error": "code d'accès invalide"}, 401)
+        if path == "/api/events/test":
+            return self._event_test(cfg)
         if path == "/api/shortcut":  # raccourci Bureau + menu Démarrer : seulement depuis le PC du serveur
             if not IS_WIN or not self._is_local():
                 return self._json({"ok": False, "error": "uniquement depuis le navigateur du PC (Windows)"}, 403)
@@ -1904,12 +1986,13 @@ class Handler(BaseHTTPRequestHandler):
                         if not target.startswith("lsc:") or "-" in target:
                             raise ValueError("cette lampe n'a pas de partie séparée")
                         target = hue.clean_target(f"{target}-{req['part']}")
-                    lamps_of(target).do({"do": do, "target": target, do: req.get(do)})
+                    lamp_do({"do": do, "target": target, do: req.get(do)})
                     return self._json({"ok": True})
                 if path == "/api/volume":
+                    SEQ.cancel(lamps_of(target).seq_members(target))
                     lamps_of(target).slide(target, req["value"])
                     return self._json({"ok": True})
-                lamps_of(target).do({"do": "toggle", "target": target})  # appui sur l'icône = allumer / éteindre
+                lamp_do({"do": "toggle", "target": target})  # appui sur l'icône = allumer / éteindre
             elif path == "/api/color":
                 raise ValueError("ce bouton n'est pas un curseur de lampe")
             elif button.get("type") == "slider":
@@ -2047,7 +2130,7 @@ def open_server(port):
 
 
 def main():
-    global CONFIG, TWITCH, HUE, LSC, UPDATER, ONLINE, RESTART
+    global CONFIG, TWITCH, HUE, LSC, EVENTS, UPDATER, ONLINE, RESTART
     if "--verifier" in sys.argv:  # démarrage à blanc demandé par maj.py : les modules se chargent, c'est tout
         if IS_WIN:
             import raccourci  # noqa: F401
@@ -2062,6 +2145,7 @@ def main():
     TWITCH = new_twitch()
     HUE = hue.Hue(HUE_PATH, lan_ip)
     LSC = tuya.Lamps(TUYA_PATH)
+    EVENTS = evenements.Events(CONFIG.get, lambda: live_channel(CONFIG.get()), lambda a: run_action(a, CONFIG.get()), lambda: SEQ.wait(90))
     UPDATER = maj.Updater(DATA_DIR)
     ONLINE = maj.Online(VERSION, lambda: CONFIG.get().get("maj_auto", True) is not False)
     cfg = CONFIG.get()
@@ -2083,6 +2167,7 @@ def main():
             tray.message_box(msg, error=True)
         sys.exit(1)
 
+    EVENTS.start()  # après l'ouverture du port : un 2e lancement ne doit pas réagir aussi
     if not use_tray:
         def restart():
             relaunch(httpd, False)

@@ -355,6 +355,20 @@ La recherche interroge d'abord ton réseau local ; si rien ne répond, elle dema
 Philips (discovery.meethue.com). La clé du pont reste dans `data/hue.json`, jamais envoyée au téléphone. Si le pont
 change d'adresse IP, le Stream Deck le recherche tout seul.
 
+## ⚡ Réactions au live
+
+Un sub, des subs offerts, des bits ou un raid lancent une action tout seuls : séquence de couleurs sur tes lampes, son, scène…
+
+1. ⚙️ › **Réactions au live** › **＋ Ajouter une réaction**.
+2. Choisis l'événement (et une quantité minimum pour les bits, les subs offerts et les raids), puis l'action.
+3. **▶ Essayer** la lance tout de suite, sans attendre un vrai sub.
+
+- Le PC lit ton chat Twitch : aucune connexion de compte, et la page peut être fermée. Le Stream Deck doit être lancé sur le PC.
+- La chaîne écoutée est celle du chat (⚙️ › Personnalisation › Chat).
+- **Séquence de couleurs** : 1 à 8 couleurs, puis la lampe revient comme avant. Elle existe aussi pour les boutons normaux.
+- Plusieurs paliers (100 bits, 1000 bits…) : seul le plus haut atteint se lance. 10 subs offerts d'un coup = une seule réaction.
+- Les follows et les points de chaîne ne sont pas gérés : ils n'apparaissent pas dans le chat.
+
 ## 💡 Lampes LSC / Smart Life (alpha expérimental)
 
 > 🧪 **Alpha expérimental** : testé sur une seule lampe. Ça peut ne pas marcher avec la tienne, ou changer dans une prochaine version.

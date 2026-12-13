@@ -430,6 +430,9 @@
   .step .sthead select { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
   .step .sthead .sb { padding: 6px 8px; }
   .step .fld { margin: 8px 0 2px; }
+  .ev { display: flex; align-items: center; gap: 6px; } .ev .chk { flex: 1; min-width: 0; margin: 0; } .ev small { color: var(--muted); }
+  .sqc { position: relative; display: inline-flex; margin: 0 6px 6px 0; } .sqc input { width: 44px; height: 38px; }
+  .picks .sqc button { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; min-width: 0; padding: 0; border-radius: 50%; font-size: 11px; line-height: 1; background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
   .edfoot { flex-wrap: wrap; }
   .step .step { background: var(--panel); padding: 8px; }
   .dur { align-items: center !important; } .dur i { font-style: normal; color: var(--muted); }
@@ -1761,6 +1764,7 @@
         ${sec("hue", "💡 Lampes Philips Hue", wait("hueBox"), "stHue")}
         ${sec("lsc", "💡 Lampes LSC / Smart Life <small class=\"beta\">alpha expérimental</small>", wait("lscBox"), "stLsc")}
         ${sec("al", "🔔 Alertes pendant le live", `<div id="alBox"></div>`, "stAl")}
+        ${sec("ev", "⚡ Réactions au live", wait("evBox"), "stEv")}
         ${sec("bk", "💾 Sauvegarder / restaurer", wait("bkBox"))}
         ${sec("maj", "🔄 Mise à jour du Stream Deck", `<div id="majBox"></div>`, "stMaj")}
         <div class="srow"><button class="sb" id="sWizard">🧭 Assistant de configuration (avec tuto OBS)</button>
@@ -1851,6 +1855,7 @@
     buildLsc();
     buildMaj();
     buildAlerts();
+    buildEvents();
     buildBackup();
     buildSounds();
     paintStats();
@@ -1917,6 +1922,58 @@
       buzz([200, 100, 200, 100, 400]); if (AL().snd) beep();
       setTimeout(() => { if (!alShown) $("alert").classList.add("hidden"); }, 4000);
     };
+  }
+
+  // ---- Réactions au live : sub, subs offerts, bits, raid → une action (lampes, son, scène…) ----
+  const EV = { allsub: ["⭐ Un sub, réabo ou sub offert", "Sub"], sub: ["⭐ Un sub ou réabo (pas offert)", "Sub"], gift: ["🎁 Des subs offerts", "Subs offerts"], bits: ["💎 Des bits", "Bits"], raid: ["🚀 Un raid", "Raid"] };
+  const EV_UNIT = { gift: "subs offerts d'un coup", bits: "bits", raid: "personnes" };
+  let evPoll = null;
+  function paintEvStat() {
+    const n = (editInfo?.events || []).filter((e) => e.on).length;
+    setStat("stEv", n ? "on" : "", n ? n + (n > 1 ? " actives" : " active") : "Aucune");
+  }
+  async function pollEvents() {
+    clearTimeout(evPoll);
+    if (!$("evSt") || $("settings").classList.contains("hidden")) return;
+    if ($("evSt").closest("details").open) try {
+      const st = await api("/api/events"), on = editInfo.events.some((e) => e.on);
+      if (!$("evSt")) return;
+      $("evSt").innerHTML = (!st.channel ? `⚠️ Aucune chaîne : écris ton pseudo Twitch dans ⚙️ › Personnalisation › Chat.`
+        : !on ? `Chaîne : <b>${esc(st.channel)}</b>` : st.connected ? `<i class="dot on"></i> À l'écoute de <b>${esc(st.channel)}</b>`
+        : st.error ? `<i class="dot off"></i> ${esc(st.error)}, nouvel essai bientôt` : `<i class="dot warn"></i> Connexion au chat de <b>${esc(st.channel)}</b>…`) +
+        (st.last.length ? `<br>` + st.last.map((x) => `${x.bad ? "⚠️ " : ""}${new Date(x.t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${esc(x.text)}${x.bad || x.n ? "" : " (pas de réaction)"}`).join("<br>") : "");
+    } catch {}
+    evPoll = setTimeout(pollEvents, 3000);
+  }
+  async function buildEvents() {
+    if (!editInfo) { try { await refreshEditInfo(); } catch (e) { if ($("evBox")) $("evBox").innerHTML = `<p class="hint">⚠️ ${esc(e.message)}</p>`; return; } }
+    const box = $("evBox"), list = editInfo.events || [];
+    if (!box) return;
+    box.innerHTML = `<p class="hint">Un sub, des bits ou un raid sur ta chaîne, et hop : tes lampes jouent une séquence de couleurs, un son part, une scène change… Le PC écoute ton chat Twitch, sans connexion de compte, même page fermée.</p>
+      ${list.map((e, i) => `<div class="step ev"><label class="chk"><input type="checkbox" data-evon="${i}"${e.on ? " checked" : ""}> <span><b>${esc(e.label || EV[e.event]?.[1] || "?")}</b><br><small>${esc(EV[e.event]?.[0] || "?")}${EV_UNIT[e.event] && e.min > 1 ? ` · à partir de ${e.min}` : ""}</small></span></label>
+        <button type="button" class="sb" data-evtry="${i}">▶ Essayer</button><button type="button" class="sb" data-eved="${i}" aria-label="Modifier">✏️</button></div>`).join("")}
+      <div class="srow"><button type="button" class="sb primary" id="evAdd">＋ Ajouter une réaction</button></div>
+      <p class="hint" id="evSt"></p>`;
+    box.querySelectorAll("[data-evon]").forEach((e) => { e.onchange = () => editOp({ op: "eventToggle", index: +e.dataset.evon, on: e.checked }); });
+    box.querySelectorAll("[data-eved]").forEach((e) => { e.onclick = () => openEvent(+e.dataset.eved); });
+    box.querySelectorAll("[data-evtry]").forEach((e) => { e.onclick = async () => {
+      e.disabled = true;
+      try { await api("/api/events/test", { method: "POST", body: JSON.stringify({ index: +e.dataset.evtry }) }); toast("Réaction lancée ✓", true); } catch (x) { toast(x.message); }
+      e.disabled = false;
+    }; });
+    $("evAdd").onclick = () => openEvent(null);
+    paintEvStat(); pollEvents();
+  }
+  async function openEvent(i) {
+    try { await refreshEditInfo(); } catch (e) { return toast(e.message); }
+    const src = i == null ? null : editInfo.events[i];
+    if (i != null && !src) return toast("Réaction introuvable : recharge la page");
+    const lamp = [...(editInfo.lsc?.lights || []), ...(editInfo.hue?.lights || [])].find((l) => l.color);
+    const d = src ? JSON.parse(JSON.stringify(src)) : { event: "allsub", min: 1, label: "", action: lamp ? { type: "hue", do: "seq", target: lamp.id } : { type: "sound", do: "play", file: "", volume: 100 } };
+    d.kind = "event";
+    ed = { p: 0, i, d, orig: d.action, armed: false, clean: () => "", was: "" };
+    drawEditor();
+    $("editor").classList.remove("hidden");
   }
 
   // ---- Sauvegarder / restaurer ses réglages (sur le PC du serveur uniquement) ----
@@ -2807,7 +2864,7 @@
       config = r.config;
       editInfo = { detected: {}, ...(editInfo || {}), ...r.edit };
       render();
-      if (!$("settings").classList.contains("hidden")) { buildPages(); buildPanels(); }
+      if (!$("settings").classList.contains("hidden")) { buildPages(); buildPanels(); buildEvents(); }
       if (okMsg) toast(okMsg, true);
       return true;
     } catch (e) {
@@ -2885,7 +2942,7 @@
       ["tw:raid", "🚀 Raid vers une chaîne"], ["tw:unraid", "↩️ Annuler le raid"], ["tw:say", "💬 Envoyer un message"], ["tw:announce", "📢 Annonce dans le chat"]]],
     ["Lampes (Hue, LSC / Smart Life)", [["hue:toggle", "💡 Allumer / éteindre"], ["hue:on", "Allumer"], ["hue:off", "Éteindre"],
       ["hue:scene", "🌅 Scène Hue"], ["hue:color", "🎨 Couleur"], ["hue:white", "🤍 Blanc (chaud, neutre, froid)"], ["hue:bri", "🔆 Luminosité précise"],
-      ["hue:blink", "🚨 Clignoter 15 s (alerte)"], ["hue:loop", "🌈 Arc-en-ciel (Hue) : activer / arrêter"]]],
+      ["hue:seq", "✨ Séquence de couleurs, puis retour à la normale"], ["hue:blink", "🚨 Clignoter 15 s (alerte)"], ["hue:loop", "🌈 Arc-en-ciel (Hue) : activer / arrêter"]]],
     ["Soundboard (bêta)", [["sound:play", "🎵 Jouer un son"], ["sound:stop", "⏹️ Arrêter tous les sons"]]],
     ["PC", [["hotkey", "⌨️ Raccourci clavier"], ["url", "🌐 Ouvrir un lien"], ["launch", "🚀 Lancer un programme"], ["cmd", "💻 Commande"]]],
   ];
@@ -2949,6 +3006,8 @@
     if (!onlyHue && !h.paired) return editInfo.lsc?.paired ? "" : `<p class="hint">⚠️ Associe d'abord tes lampes dans ⚙️ › Configuration.</p>`;
     return !h.paired ? `<p class="hint">⚠️ Associe d'abord ton pont dans ⚙️ › Lampes Philips Hue.</p>` : h.error ? `<p class="hint">⚠️ ${esc(h.error)}</p>` : "";
   };
+  const SEQS = [["💜 Twitch", ["#9146ff", "#ff00aa", "#0022ff"]], ["🌈 Arc-en-ciel", ["#ff0000", "#ff8800", "#ffee00", "#00ff3c", "#00c8ff", "#0022ff", "#aa00ff"]],
+    ["🚨 Police", ["#ff0000", "#0022ff"]], ["🔥 Feu", ["#ff2a00", "#ff7a00", "#ffb300", "#ff4a00"]], ["🏆 Or", ["#ffb300", "#fff0c0"]]];
   function hueFields(a) {
     const bri = (label, none) => fld(label, `<select data-k="bri">${none ? opt("", "Ne pas changer", !a.bri) : ""}${[...new Set([1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, +a.bri || 100])].sort((x, y) => x - y).map((v) => opt(v, v + " %", +a.bri === v)).join("")}</select>`);
     if (a.do === "scene") {
@@ -2964,6 +3023,15 @@
     if (a.do === "white") {
       a.white = a.white || "chaud";
       x += fld("Blanc", `<select data-k="white">${[["chaud", "Chaud"], ["neutre", "Neutre"], ["froid", "Froid"]].map(([v, t]) => opt(v, t, a.white === v)).join("")}</select>`) + bri("Luminosité", true);
+    }
+    if (a.do === "seq") {
+      a.colors = a.colors?.length ? a.colors : [...SEQS[0][1]]; a.ms = a.ms || 500; a.secs = a.secs || 8; a.bri = a.bri || 100;
+      const num = (k, label, vals, txt) => fld(label, `<select data-k="${k}">${[...new Set([...vals, +a[k]])].sort((x, y) => x - y).map((v) => opt(v, txt(v), +a[k] === v)).join("")}</select>`);
+      x += fld("Couleurs, dans l'ordre", `<div class="picks">${a.colors.map((v, n) => `<span class="sqc"><input type="color" data-k="seq${n}" value="${esc(v)}" aria-label="Couleur ${n + 1}">${a.colors.length > 1 ? `<button type="button" data-seqdel="${n}" aria-label="Retirer la couleur ${n + 1}">✕</button>` : ""}</span>`).join("")}${a.colors.length < 8 ? `<button type="button" data-seqadd aria-label="Ajouter une couleur">＋</button>` : ""}</div>`) +
+        fld("Ou un modèle", `<div class="srow" style="flex-wrap:wrap;justify-content:flex-start">${SEQS.map(([t], n) => `<button type="button" class="sb" data-seqset="${n}">${t}</button>`).join("")}</div>`) +
+        num("ms", "Temps par couleur", [300, 500, 800, 1000, 2000, 3000], (v) => String(v / 1000).replace(".", ",") + " s") +
+        num("secs", "Durée totale", [3, 5, 8, 10, 15, 20, 30, 60], (v) => v + " secondes") + bri("Luminosité") +
+        `<p class="hint">Ensuite, la lampe revient comme avant.${/^group:/.test(a.target || "") ? " Pour une pièce Hue, compte au moins 1 seconde par couleur." : ""}</p>`;
     }
     if (a.do === "bri") { a.bri = a.bri || 50; x += bri("Luminosité"); }
     return x + hueHint(a.do === "loop");
@@ -3011,7 +3079,7 @@
   // Tous les minuteurs des boutons, pour « Annuler un minuteur »
   function allTimers() {
     const out = new Map(), walk = (a) => { if (!a) return; if (a.type === "later" && a.id) out.set(a.id, a.label || a.id); (a.steps || []).forEach(walk); };
-    (editInfo.pages || []).flat().forEach((b) => walk(b.action)); walk(ed?.d.action);
+    [...(editInfo.pages || []).flat(), ...(editInfo.events || [])].forEach((b) => walk(b.action)); walk(ed?.d.action);
     return out;
   }
   function timerFields(a, path) {
@@ -3063,7 +3131,7 @@
   }
 
   function drawEditor() {
-    const { d, i } = ed, a = d.action, isHue = d.kind === "hue", isSl = d.kind === "slider" || isHue;
+    const { d, i } = ed, a = d.action, isHue = d.kind === "hue", isEv = d.kind === "event", isSl = d.kind === "slider" || isHue;
     const av = actVal(a), multi = !isSl && a.type === "multi";
     const det = editInfo.detected || {};
     let acts = actOptions(av, false);
@@ -3073,7 +3141,13 @@
     const detHint = needNames && det.error ? `<p class="hint">⚠️ ${esc(det.error)} : tape les noms à la main.</p>` : "";
     const st = autoState(d);
     const box = $("editor").firstElementChild;
-    box.innerHTML = `
+    box.innerHTML = isEv ? `
+      <div class="edhead"><h2>⚡ ${i == null ? "Ajouter une réaction" : "Modifier la réaction"}</h2><button class="hbtn" id="edX" aria-label="Fermer">✕</button></div>
+      ${fld("Quand il y a", `<select data-k="event" data-redraw>${Object.entries(EV).map(([k, v]) => opt(k, v[0], k === d.event)).join("")}</select>`)}
+      ${EV_UNIT[d.event] ? fld("À partir de (" + EV_UNIT[d.event] + ")", `<input data-k="min" type="number" min="1" max="1000000" value="${+d.min || 1}">`) + `<p class="hint">Tu peux créer plusieurs paliers : seul le plus haut atteint se lance.</p>` : ""}
+      ${fld("Faire", `<select id="edAct">${acts}</select>`)}${extra}${detHint}
+      ${fld("Nom (facultatif)", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="ex. Fête des subs">`)}
+      <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button>`}<span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>` : `
       <div class="edhead"><div class="edprev" id="edPrev"></div><h2>${i == null ? "Ajouter" : "Modifier"}</h2><button class="hbtn" id="edX" aria-label="Fermer">✕</button></div>
       <div class="seg"><button type="button" data-kind="button" class="${isSl ? "" : "sel"}">Bouton</button><button type="button" data-kind="slider" class="${d.kind === "slider" ? "sel" : ""}">Curseur de volume</button><button type="button" data-kind="hue" class="${isHue ? "sel" : ""}">Curseur de lampe</button></div>
       ${fld("Nom", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="${isHue ? "ex. Bureau" : isSl ? "ex. Micro" : "ex. Jeu"}">`)}
@@ -3090,8 +3164,9 @@
     box.querySelectorAll("[data-k]").forEach((inp) => inp.addEventListener("input", () => {
       const k = inp.dataset.k;
       const stepEl = inp.closest("[data-path]");
-      const target = stepEl ? stepAt(stepEl.dataset.path) : ["label", "icon", "color", "hue"].includes(k) || (k === "source" && isSl) ? d : d.action;
-      if (k === "sec") target.ms = Math.round((parseFloat(inp.value.replace(",", ".")) || 0) * 1000);
+      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue"].includes(k) || isEv && ["event", "min"].includes(k)) || (k === "source" && isSl) ? d : d.action;
+      if (/^seq\d$/.test(k)) target.colors[+k.slice(3)] = inp.value;
+      else if (k === "sec") target.ms = Math.round((parseFloat(inp.value.replace(",", ".")) || 0) * 1000);
       else if (k === "tlabel") target.label = inp.value;
       else if (k === "tmin" || k === "tsec") {
         const v = (q) => Math.max(0, Math.floor(+inp.closest(".dur").querySelector(`[data-k="${q}"]`).value || 0));
@@ -3146,6 +3221,8 @@
         box.querySelector(`[data-add="${b.dataset.add}"]`).scrollIntoView({ block: "nearest" });
       }; });
     }
+    for (const [k, fn] of [["seqdel", (x, n) => x.colors.splice(n, 1)], ["seqadd", (x) => x.colors.push("#ffffff")], ["seqset", (x, n) => { x.colors = [...SEQS[n][1]]; }]])
+      box.querySelectorAll(`[data-${k}]`).forEach((b) => { b.onclick = () => { fn(actOf(b), +b.dataset[k]); redraw(); }; });
     const actOf = (e) => { const x = e.closest("[data-path]"); return x ? stepAt(x.dataset.path) : d.action; };
     box.querySelectorAll("[data-sndplay]").forEach((b) => { b.onclick = () => { const x = actOf(b); if (x.file) listen(x.file, +x.volume || 100); }; });
     box.querySelectorAll("[data-sndadd]").forEach((b) => { b.onclick = async () => {
@@ -3161,12 +3238,13 @@
     };
     if ($("edConf")) $("edConf").onchange = (e) => { d.confirm = e.target.checked; };
     if ($("edState")) $("edState").onchange = (e) => { d.stateMode = e.target.value; };
-    $("edPage").onchange = (e) => { d.page = +e.target.value; };
+    if ($("edPage")) $("edPage").onchange = (e) => { d.page = +e.target.value; };
     $("edX").onclick = closeEditor;
     $("edCancel").onclick = closeEditor;
     $("edSave").onclick = saveEditor;
     if ($("edDel")) $("edDel").onclick = async (e) => {
       if (!ed.armed) { ed.armed = true; e.target.textContent = "Confirmer ?"; e.target.classList.add("armed"); return; }
+      if (isEv) { if (await editOp({ op: "eventDelete", index: ed.i }, "Supprimée")) closeEditor(); return; }
       if (await editOp({ op: "delete", page: ed.p, index: ed.i }, "Supprimé")) closeEditor();
     };
     drawPreview();
@@ -3174,6 +3252,12 @@
 
   async function saveEditor() {
     const { p, i, d } = ed;
+    if (d.kind === "event") {
+      const event = { event: d.event, min: +d.min || 0, label: d.label || "", ...(d.action.type !== "advanced" ? { action: d.action } : {}) };
+      $("edSave").disabled = true;
+      if (await editOp(i == null ? { op: "eventAdd", event } : { op: "eventUpdate", index: i, event }, "Enregistré ✓")) closeEditor(); else $("edSave").disabled = false;
+      return;
+    }
     const payload = { kind: d.kind, label: d.label || "", icon: d.icon || "", color: d.color || "" };
     if (d.kind === "slider") payload.source = d.source || "";
     else if (d.kind === "hue") payload.hue = d.hue || "";

@@ -8,6 +8,7 @@ Transforme ton téléphone en Stream Deck : une page web servie par ton PC sur t
 - Minuteurs (ex. couper le live 2 min après la scène de fin)
 - Chat Twitch (émotes 7TV / BTTV / FFZ), écriture et modération
 - Lampes Philips Hue, et LSC / Smart Life en Wi-Fi (alpha expérimental), raccourcis clavier, lancement de logiciels
+- Réactions au live : un sub, des bits ou un raid lancent une séquence de couleurs, un son, une scène…
 - Boutons à plusieurs actions, soundboard en bêta (21 sons inclus, tes MP3 / WAV, piste audio à part dans OBS), alertes pendant le live
 - Chat et boutons sur le même écran du téléphone
 - Sauvegarde et restauration des réglages

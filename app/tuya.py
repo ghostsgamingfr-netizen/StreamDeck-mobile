@@ -787,3 +787,52 @@ class Lamps:
             lamps, part = self._of(target)
             self._each(lamps, lambda dps: lamp_build(dps, a, part))
             time.sleep(0.1)
+
+    # ---- Séquences de couleurs (sequence.py) ----
+    def seq_members(self, target=None):
+        """Lampe entière, même pour une partie : tige et base partagent l'interrupteur général."""
+        uid = target[4:].partition("-")[0] if target else "all"
+        return {"lsc:" + u for u in self.lamps if uid in ("all", u)}
+
+    def seq_ready(self, target):
+        lamps, part = self._of(target)
+        for x in lamps:
+            if not x.dps:
+                x.read()
+            lamp_view(x.dps, part)
+        if not any("24" in x.dps for x in lamps):
+            raise TuyaError("cette lampe ne gère pas les couleurs")
+        return self.seq_members(target)
+
+    def seq_snap(self, target):
+        snap = []
+        for x in self._of(target)[0]:
+            x.read()
+            if "24" in x.dps:
+                snap.append((x, {k: x.dps[k] for k in ("20", "101", "102", "21", "22", "23", "24", "105", "106") if x.dps.get(k) not in (None, "")}))
+        return snap
+
+    def seq_step(self, target, color, bri):
+        lamps, part = self._of(target)
+        a = {"do": "color", "color": color, "bri": bri}
+        self._each([x for x in lamps if "24" in x.dps], lambda dps: lamp_build(dps, a, part))
+
+    def seq_restore(self, snap):
+        error = None
+        for x, old in snap:
+            look = {k: v for k, v in old.items() if not isinstance(v, bool)}
+            if old.get("21") == "white":
+                look.pop("24", None)  # l'envoyer repasserait la lampe en couleur
+            try:
+                for _ in range(3):  # la lampe ignore parfois un ordre : on relit pour être sûr
+                    x.act(lambda dps: look)
+                    time.sleep(0.2)
+                    x.act(lambda dps: {k: v for k, v in old.items() if isinstance(v, bool)})
+                    time.sleep(0.6)
+                    x.read()
+                    if all(x.dps.get(k) == old[k] for k in old if k in look or isinstance(old[k], bool)):
+                        break
+            except TuyaError as e:
+                error = e
+        if error:
+            raise error

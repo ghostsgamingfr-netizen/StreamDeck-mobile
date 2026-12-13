@@ -14,7 +14,7 @@ import socket
 import threading
 import time
 
-DO = ("toggle", "on", "off", "bri", "color", "white", "scene", "blink", "loop")
+DO = ("toggle", "on", "off", "bri", "color", "white", "scene", "blink", "loop", "seq")
 TARGET_RE = re.compile(r"^((light|group):\d{1,6}|lsc:[A-Za-z0-9]{3,40}(-tige|-base)?)$")  # lsc: = lampes Tuya (tuya.py)
 SCENE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -389,6 +389,53 @@ class Hue:
             self._put(target, {"on": False} if pct < 1 else {"on": True, "bri": to_bri(pct), "transitiontime": 2})
 
 
+    # ---- Séquences de couleurs (sequence.py) ----
+    def seq_members(self, target=None):
+        return {"light:" + i for i in (self.members(target) if target else self.lights)}
+
+    def seq_ready(self, target):
+        self._fresh()
+        lv = self.level(target)
+        if not lv:
+            raise HueError("lampe ou pièce introuvable sur le pont Hue")
+        if "color" not in lv:
+            raise HueError("cette lampe ne gère pas les couleurs")
+        return self.seq_members(target)
+
+    def seq_snap(self, target):
+        self.load()
+        snap = {i: dict(self.lights[i]["state"]) for i in self.members(target) if (self.lights.get(i) or {}).get("state")}
+        if any(s.get("effect") == "colorloop" for s in snap.values()):
+            self._put(target, {"effect": "none"})
+        return snap
+
+    def seq_step(self, target, color, bri):
+        self._put(target, {"on": True, "xy": hex_to_xy(color), "bri": to_bri(bri), "transitiontime": 2})
+
+    def seq_restore(self, snap):
+        error = None
+        for i, s in snap.items():
+            if not s.get("reachable", True):
+                continue
+            body = {"on": True, **({"bri": s["bri"]} if "bri" in s else {})}
+            if "ct" in s and s.get("colormode") == "ct":
+                body["ct"] = s["ct"]
+            elif "xy" in s:
+                body["xy"] = s["xy"]
+            try:
+                self._put("light:" + i, body)  # le pont refuse une couleur sur une lampe éteinte : on l'éteint après
+                if not s.get("on"):
+                    time.sleep(0.1)
+                    self._put("light:" + i, {"on": False})
+                elif s.get("effect") == "colorloop":
+                    self._put("light:" + i, {"effect": "colorloop"})
+            except HueError as e:
+                error = e
+            time.sleep(0.1)
+        if error:
+            raise error
+
+
 def clean_target(v):
     v = str(v or "").strip()
     if not TARGET_RE.match(v):
@@ -414,6 +461,20 @@ def clean(a):
         out["color"] = str(a.get("color") or "")
         if not COLOR_RE.match(out["color"]):
             raise ValueError("couleur de lampe invalide")
+    if do == "seq":  # suite de couleurs, puis retour à l'état de départ
+        cols = a.get("colors")
+        if not isinstance(cols, list) or not 1 <= len(cols) <= 8 or not all(COLOR_RE.match(str(c)) for c in cols):
+            raise ValueError("choisis entre 1 et 8 couleurs")
+        out["colors"] = [str(c) for c in cols]
+        for k, default, low, high, what in (("ms", 500, 300, 5000, "le temps par couleur doit être entre 0,3 et 5 secondes"),
+                                            ("secs", 8, 1, 60, "la séquence doit durer entre 1 et 60 secondes"),
+                                            ("bri", 100, 1, 100, "la luminosité doit être entre 1 et 100 %")):
+            try:
+                out[k] = int(float(a.get(k) or default))
+            except (TypeError, ValueError, OverflowError):
+                out[k] = 0
+            if not low <= out[k] <= high:
+                raise ValueError(what)
     if do == "white":
         out["white"] = a.get("white") or "chaud"
         if out["white"] not in WHITES:
