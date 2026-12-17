@@ -355,6 +355,16 @@ La recherche interroge d'abord ton réseau local ; si rien ne répond, elle dema
 Philips (discovery.meethue.com). La clé du pont reste dans `data/hue.json`, jamais envoyée au téléphone. Si le pont
 change d'adresse IP, le Stream Deck le recherche tout seul.
 
+## 🔑 Code d'activation
+
+Le Stream Deck a besoin d'un **code d'activation** pour fonctionner. Sans code, ou quand il a expiré, tout est bloqué
+(sauf la mise à jour).
+
+- Demande ton code à la personne qui t'a fourni le Stream Deck, puis colle-le sur l'écran de blocage.
+- Un code peut durer de 1 mois à toujours, et être réservé à un PC : on te demandera alors l'**identifiant de ce PC**,
+  affiché sur l'écran de blocage et dans ⚙️ › Code d'activation.
+- Pour prolonger : ⚙️ › **Code d'activation** › colle le nouveau code.
+
 ## ⚡ Réactions au live
 
 Un sub, des subs offerts, des bits ou un raid lancent une action tout seuls : séquence de couleurs sur tes lampes, son, scène…

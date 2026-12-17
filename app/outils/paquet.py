@@ -47,6 +47,11 @@ SKIP_EXT = {".pyc", ".tmp"}
 def secrets_to_check():
     """Valeurs personnelles qui ne doivent apparaître dans aucun fichier du paquet."""
     found = []
+    try:  # clé secrète des codes d'activation (dev/codes.py), rangée hors du dépôt
+        with open(os.path.join(os.path.dirname(ROOT), "cles-codes", "cle-secrete.txt"), encoding="utf-8") as f:
+            found.append(f.read().split("clé :")[-1].strip())
+    except OSError:
+        pass
     try:
         with open(os.path.join(ROOT, "data", "config.json"), encoding="utf-8") as f:
             cfg = json.load(f)

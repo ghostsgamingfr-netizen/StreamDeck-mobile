@@ -54,6 +54,7 @@ from urllib.parse import parse_qs, urlparse  # noqa: E402
 import hue  # noqa: E402
 import tuya  # noqa: E402
 import evenements  # noqa: E402
+import licence  # noqa: E402
 import sequence  # noqa: E402
 import maj  # noqa: E402
 import sante  # noqa: E402
@@ -82,6 +83,7 @@ BACKUP_PATH = os.path.join(DATA_DIR, "config.sauvegarde.json")
 UI_PATH = os.path.join(DATA_DIR, "affichage.json")  # disposition de l'interface web (panneaux, zoom, chat…)
 TWITCH_PATH = os.path.join(DATA_DIR, "twitch.json")  # connexion au compte Twitch (secret : ne jamais partager)
 HUE_PATH = os.path.join(DATA_DIR, "hue.json")  # association avec le pont Philips Hue (clé secrète)
+LICENCE_PATH = os.path.join(DATA_DIR, "licence.json")  # code d'activation
 TUYA_PATH = os.path.join(DATA_DIR, "tuya.json")  # lampes LSC / Smart Life et leurs clés (secret)
 SOUNDS_DIR = os.path.join(DATA_DIR, "sons")  # sons du soundboard
 EXAMPLE_PATH = os.path.join(APP_DIR, "config.exemple.json")
@@ -616,6 +618,7 @@ def schedule(action, cfg):
 TWITCH = None
 HUE = None
 LSC = None
+LICENCE = None  # code d'activation : sans lui, tout est bloqué
 EVENTS = None  # réactions au live (subs, bits, raids)
 SEQ = sequence.Sequences()
 HEALTH = sante.Health()
@@ -681,7 +684,12 @@ def sound_action(action, cfg):
         SOUNDS.do({**action, "volume": vol})
 
 
+LOCKED = "Stream Deck bloqué : il faut un code d'activation"
+
+
 def run_action(action, cfg):
+    if not LICENCE.ok():  # boutons, minuteurs et réactions au live
+        raise ValueError(LOCKED)
     t = action.get("type")
     if t == "stream":
         return stream_action(action, cfg)
@@ -1630,6 +1638,13 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/"):
             if not self._authorized(cfg):
                 return self._json({"error": "code d'accès invalide"}, 401)
+            if path == "/api/licence":
+                return self._json(LICENCE.status())
+            if not LICENCE.ok():  # bloqué : seulement de quoi entrer un code ou mettre à jour
+                if path in ("/api/config", "/api/state"):
+                    return self._json({"locked": True, "licence": LICENCE.status(), "version": VERSION, "number": NUMBER,
+                                       "update": ONLINE.view(), "ui": load_ui(), "pages": [], "title": cfg.get("title", "Stream Deck")})
+                return self._json({"ok": False, "locked": True, "error": LOCKED}, 403)
             if path == "/api/config":
                 return self._json(public_config(cfg))
             if path == "/api/edit-info":
@@ -1904,10 +1919,21 @@ class Handler(BaseHTTPRequestHandler):
         cfg = CONFIG.get()
         path = urlparse(self.path).path
         if path not in ("/api/press", "/api/volume", "/api/color", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
-                        "/api/shortcut", "/api/events/test") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
+                        "/api/shortcut", "/api/events/test", "/api/licence") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
             return self._json({"error": "introuvable"}, 404)
         if not self._authorized(cfg):
             return self._json({"error": "code d'accès invalide"}, 401)
+        if path == "/api/licence":  # entrer ou changer le code d'activation
+            try:
+                st = LICENCE.set(str(self._body(2000).get("code") or ""))
+            except licence.CodeError as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            except (ValueError, TypeError, OSError) as e:
+                return self._json({"ok": False, "error": f"code non enregistré : {e}"}, 400)
+            self.log_message("code d'activation enregistré")
+            return self._json({"ok": True, "licence": st})
+        if not LICENCE.ok() and not path.startswith("/api/update/"):
+            return self._json({"ok": False, "locked": True, "error": LOCKED}, 403)
         if path == "/api/events/test":
             return self._event_test(cfg)
         if path == "/api/shortcut":  # raccourci Bureau + menu Démarrer : seulement depuis le PC du serveur
@@ -2085,6 +2111,9 @@ def print_banner(cfg, console):
     else:
         print(f"  {app} connecté. Scènes : {', '.join(info['scenes']) or '-'}")
         print(f"  Sources : {', '.join(info['audio']) or '-'}")
+    lic = LICENCE.status()
+    print("  Code d'activation :", "permanent" if lic["permanent"] else f"valable jusqu'au {lic['until']}" if lic["ok"]
+          else f"ABSENT ou refusé ({lic['error'] or 'aucun code'}) : le Stream Deck est bloqué. Identifiant du PC : {lic['pc']}")
     if console:
         print("  Ctrl+C pour arrêter")
     print("=" * 60)
@@ -2130,7 +2159,7 @@ def open_server(port):
 
 
 def main():
-    global CONFIG, TWITCH, HUE, LSC, EVENTS, UPDATER, ONLINE, RESTART
+    global CONFIG, TWITCH, HUE, LSC, EVENTS, LICENCE, UPDATER, ONLINE, RESTART
     if "--verifier" in sys.argv:  # démarrage à blanc demandé par maj.py : les modules se chargent, c'est tout
         if IS_WIN:
             import raccourci  # noqa: F401
@@ -2142,6 +2171,7 @@ def main():
     print("=" * 60)
     prepare_data()
     CONFIG = Config(CONFIG_PATH)
+    LICENCE = licence.Licence(LICENCE_PATH)
     TWITCH = new_twitch()
     HUE = hue.Hue(HUE_PATH, lan_ip)
     LSC = tuya.Lamps(TUYA_PATH)
@@ -2236,6 +2266,8 @@ def main():
         app, info = print_banner(CONFIG.get(), console=False)
         state = f"{app} connecté ✓" if "error" not in info else f"{app} : {info['error']}"
         title = "Stream Deck mobile est à jour ✓" if "--apres-maj" in sys.argv else "Stream Deck mobile est lancé"
+        if not LICENCE.ok():
+            title, state = "Stream Deck bloqué", "Il faut un code d'activation."
         icon.notify(title, f"{state}\nClic sur l'icône pour ouvrir, clic droit pour les options.")
 
     ONLINE.watch(lambda v: icon.notify("Nouvelle version du Stream Deck disponible",

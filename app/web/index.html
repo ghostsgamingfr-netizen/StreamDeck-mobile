@@ -353,6 +353,11 @@
   #toast.info { background: var(--panel2); border-color: var(--line2); color: var(--text); }
   #toast.show { opacity: 1; }
 
+  #lock { position: fixed; inset: 0; z-index: 45; background: var(--bg); overflow-y: auto; display: flex; justify-content: center; padding: 24px 16px; }
+  .lkbox { width: 100%; max-width: 440px; margin: auto 0; display: flex; flex-direction: column; gap: 12px; }
+  .lkbox h2 { margin: 0; font-size: 22px; } .lkbox p { margin: 0; }
+  .lkbox textarea, #licCode { font: 600 14px/1.5 ui-monospace, Consolas, monospace; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); resize: vertical; word-break: break-all; width: 100%; box-sizing: border-box; }
+  .lkbox .sb.primary { font-size: 16px; padding: 12px; }
   #login { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
   #login h2 { margin: 0; font-size: 20px; }
   #login p { margin: 0; color: var(--muted); max-width: 320px; }
@@ -533,6 +538,15 @@
 <div id="editor" class="hidden"><div class="edbox" role="dialog" aria-label="Modifier le bouton"></div></div>
 <datalist id="dlScenes"></datalist><datalist id="dlAudio"></datalist>
 
+<div id="lock" class="hidden"><div class="lkbox">
+  <h2>🔒 Stream Deck bloqué</h2>
+  <p>Il faut un <b>code d'activation</b> pour utiliser le Stream Deck. Demande-le à la personne qui te l'a fourni, puis colle-le ici.</p>
+  <div id="lockErr" class="det err hidden"></div>
+  <textarea id="lockCode" rows="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SDM-…"></textarea>
+  <button class="sb primary" id="lockGo">Activer</button>
+  <p class="hint">Identifiant de ce PC : <b id="lockPc">…</b><br>À donner si on te demande un code réservé à ce PC.</p>
+  <details class="sec" id="lockMaj"><summary><span class="nm">🔄 Mise à jour du Stream Deck</span></summary><div class="in"><div id="majBox"></div></div></details>
+</div></div>
 <div id="login" class="hidden">
   <h2>🎛️ Stream Deck</h2>
   <p>Entre le code d'accès affiché dans la console du PC (ou scanne le QR code).</p>
@@ -1767,6 +1781,7 @@
         ${sec("ev", "⚡ Réactions au live", wait("evBox"), "stEv")}
         ${sec("bk", "💾 Sauvegarder / restaurer", wait("bkBox"))}
         ${sec("maj", "🔄 Mise à jour du Stream Deck", `<div id="majBox"></div>`, "stMaj")}
+        ${sec("lic", "🔑 Code d'activation", `<div id="licBox"></div>`, "stLic")}
         <div class="srow"><button class="sb" id="sWizard">🧭 Assistant de configuration (avec tuto OBS)</button>
         ${onServerPc() ? `<button class="sb" id="sLnk">🖥️ Créer le raccourci sur le Bureau</button>` : ""}</div>
       </div>
@@ -1854,6 +1869,7 @@
     buildHue();
     buildLsc();
     buildMaj();
+    buildLic();
     buildAlerts();
     buildEvents();
     buildBackup();
@@ -3305,6 +3321,7 @@
     clearTimeout(pollTimer);
     try {
       state = await api("/api/state");
+      if (state.locked && !config?.locked) return location.reload();  // code expiré pendant que la page est ouverte
       state.at = Date.now();
       $("pcDot").className = "dot on";
       // Le PC a été mis à jour : recharge aussi la page sur le téléphone et les autres écrans
@@ -3318,10 +3335,49 @@
   }
 
   let firstLoad = true, pageVersion;  // version du programme qui a servi cette page
+  // ---- Code d'activation : sans code valide, tout est bloqué ----
+  async function sendCode(code) {
+    return (await api("/api/licence", { method: "POST", body: JSON.stringify({ code }) })).licence;
+  }
+  const licText = (l) => l.permanent ? "Permanent ✓" : `Valable jusqu'au ${new Date(l.until + "T12:00").toLocaleDateString("fr-FR")}` + (l.daysLeft <= 7 ? ` (encore ${l.daysLeft} jour${l.daysLeft > 1 ? "s" : ""})` : "");
+  function showLock(c) {
+    const l = c.licence || {};
+    $("lock").classList.remove("hidden");
+    $("lockPc").textContent = l.pc || "?";
+    $("lockErr").classList.toggle("hidden", !l.error);
+    $("lockErr").textContent = l.error ? "Code actuel refusé : " + l.error : "";
+    $("lockMaj").open = !!c.update?.version;
+    buildMaj();
+    $("lockGo").onclick = async () => {
+      const code = $("lockCode").value.trim();
+      if (!code) return $("lockCode").focus();
+      $("lockGo").disabled = true;
+      try { await sendCode(code); toast("Stream Deck débloqué ✓", true); setTimeout(() => location.reload(), 700); }
+      catch (e) { $("lockErr").textContent = e.message; $("lockErr").classList.remove("hidden"); $("lockGo").disabled = false; }
+    };
+  }
+  function buildLic() {
+    const box = $("licBox"), l = config?.licence;
+    if (!box) return;
+    const paint = (l) => {
+      setStat("stLic", l.ok && !(l.daysLeft <= 7) ? "on" : "warn", l.ok ? (l.permanent ? "Permanent" : l.daysLeft <= 7 ? `Plus que ${l.daysLeft} j` : "Actif") : "?");
+      box.innerHTML = `<p class="hint"><b>${esc(licText(l))}</b><br>Identifiant de ce PC : ${esc(l.pc)}</p>
+        <p class="hint">Nouveau code (prolongation, autre durée) :</p><textarea id="licCode" rows="3" spellcheck="false" placeholder="SDM-…"></textarea>
+        <div class="srow"><button class="sb" id="licGo">Enregistrer le code</button></div>`;
+      $("licGo").onclick = async () => {
+        const v = $("licCode").value.trim();
+        if (!v) return;
+        try { config.licence = await sendCode(v); toast("Code enregistré ✓", true); paint(config.licence); } catch (e) { toast(e.message); }
+      };
+    };
+    if (l) paint(l); else api("/api/licence").then((x) => { config.licence = x; if ($("licBox")) paint(x); }).catch(() => {});
+  }
+
   async function load() {
     if (!token) return showLogin();
     try {
       config = await api("/api/config");
+      if (config.locked) { pageVersion = config.version; $("pcDot").className = "dot on"; return showLock(config); }
       if (firstLoad) pageVersion = config.version;
       // L'affichage sauvegardé sur le PC est prioritaire (sauf modification en cours d'envoi)
       if (config.ui && !saveTimer) L = { ...DEF, ...config.ui };
