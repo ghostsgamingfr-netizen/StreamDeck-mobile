@@ -9,6 +9,8 @@ Transforme ton téléphone en Stream Deck : une page web servie par ton PC sur t
 - Chat Twitch (émotes 7TV / BTTV / FFZ), écriture et modération
 - Lampes Philips Hue, et LSC / Smart Life en Wi-Fi (alpha expérimental), raccourcis clavier, lancement de logiciels
 - Nécessite un code d'activation (fourni par la personne qui distribue le Stream Deck)
+- Raccourcis d'OBS et de ses plugins (même avec OBS sur un autre PC)
+- Chat YouTube à part, en plus du chat Twitch (live sur les deux), avec réactions aux Super Chats et nouveaux membres
 - Réactions au live : un sub, des bits ou un raid lancent une séquence de couleurs, un son, une scène…
 - Boutons à plusieurs actions, soundboard en bêta (21 sons inclus, tes MP3 / WAV, piste audio à part dans OBS), alertes pendant le live
 - Chat et boutons sur le même écran du téléphone

@@ -196,6 +196,9 @@
   }
 
   /* ---- Assistant de configuration (premier lancement) ---- */
+  #hello { position: fixed; inset: 0; z-index: 26; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  #hello ul { margin: 6px 0 4px; padding-left: 20px; } #hello li { margin: 4px 0; }
+  #hello h3 { font-size: 15px; margin: 14px 0 4px; }
   #setup { position: fixed; inset: 0; z-index: 27; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
   .setbox { width: min(640px, 100%); }
   .sudots { display: flex; gap: 6px; margin: 2px 0 14px; }
@@ -340,6 +343,10 @@
   .msg.sys { color: var(--muted); font-style: italic; font-size: .88em; }
   .msg.notice { background: rgba(145,71,255,.16); border-left: 3px solid var(--twitch); padding: 6px 9px; margin: 5px 0; border-radius: 6px; }
   .msg.notice .sm { font-weight: 650; display: block; }
+  .msg .ytl { color: #ff3b3b; font-size: .8em; margin-right: 4px; }
+  .ytst { color: var(--muted); font-size: 15px; flex: none; cursor: help; }
+  .ytst.on { color: #ff3b3b; }
+  .msg.ytn { background: rgba(255,59,59,.12); border-left-color: #ff3b3b; }
   .chat-more { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; border: 0; border-radius: 99px; padding: 8px 14px;
     background: var(--twitch); color: #fff; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
   .chat-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -534,6 +541,11 @@
   <div class="edhead"><h2>📊 Santé du live</h2><button class="hbtn" id="healthX" aria-label="Fermer">✕</button></div><div id="healthB"></div></div></div>
 <div id="lamp" class="hidden"><div class="edbox infobox" role="dialog" aria-label="Couleur de la lampe">
   <div class="edhead"><h2 id="lampT">🎨 Lampe</h2><button class="hbtn" id="lampX" aria-label="Fermer">✕</button></div><div id="lampB"></div></div></div>
+<div id="hello" class="hidden"><div class="edbox infobox" role="dialog" aria-label="Version et nouveautés">
+  <div class="edhead"><h2 id="helloT">Stream Deck</h2><button class="hbtn" id="helloX" aria-label="Fermer">✕</button></div>
+  <div id="helloB"></div>
+  <div class="edfoot"><label class="chk"><input type="checkbox" id="helloOff"> Ne plus afficher avant la prochaine version</label><span class="grow"></span><button class="sb primary" id="helloOk">C'est parti !</button></div>
+</div></div>
 <div id="setup" class="hidden"><div class="edbox setbox" role="dialog" aria-label="Assistant de configuration"></div></div>
 <div id="editor" class="hidden"><div class="edbox" role="dialog" aria-label="Modifier le bouton"></div></div>
 <datalist id="dlScenes"></datalist><datalist id="dlAudio"></datalist>
@@ -545,7 +557,7 @@
   <textarea id="lockCode" rows="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SDM-…"></textarea>
   <button class="sb primary" id="lockGo">Activer</button>
   <p class="hint">Identifiant de ce PC : <b id="lockPc">…</b><br>À donner si on te demande un code réservé à ce PC.</p>
-  <details class="sec" id="lockMaj"><summary><span class="nm">🔄 Mise à jour du Stream Deck</span></summary><div class="in"><div id="majBox"></div></div></details>
+  <details class="sec" id="lockMaj"><summary><span class="nm">🔄 Mise à jour du Stream Deck</span></summary><div class="in"><div id="lockMajBox"></div></div></details>
 </div></div>
 <div id="login" class="hidden">
   <h2>🎛️ Stream Deck</h2>
@@ -730,16 +742,20 @@
       });
       tabs.classList.add("hidden");
     } else {
-      const n = config.pages.length, count = n + (L.chatTab ? 1 : 0);
+      const ytTab = L.chatTab && L.ytTab !== false;
+      const n = config.pages.length, count = n + (L.chatTab ? 1 : 0) + (ytTab ? 1 : 0);
       phonePage = clamp(phonePage, 0, Math.max(0, count - 1));
       if (L.chatTab && phonePage === n) {
         work.appendChild(phoneChat());
+      } else if (ytTab && phonePage === n + 1) {
+        work.appendChild(phoneYt());
       } else {
         const grid = pageGrid(phonePage, config.columns || 4);
         work.appendChild(L.chatSplit && !editing ? splitView(grid) : grid);  // en mode édition, les boutons ont toute la place
       }
       const names = config.pages.map((p) => p.name);
       if (L.chatTab) names.push("💬 Chat");
+      if (ytTab) names.push("▶ YouTube");
       names.forEach((name, i) => {
         const t = el("button", i === phonePage ? "sel" : "", name);
         if (i < n) t.dataset.tab = i;
@@ -791,6 +807,14 @@
     if (h > 0) { box.classList.add("fill"); box.style.setProperty("--h", h); }
     const head = el("div", "ph"), body = el("div", "pb");
     box.append(head, body);
+    if (p.t === "yt") {
+      box.classList.add("chatp");
+      body.className = "pb chatb";
+      const [bar, area] = ytParts();
+      head.append(...bar);
+      body.appendChild(area);
+      return box;
+    }
     if (p.t === "chat") {
       const ch = p.ch || L.channel || config.twitch || "";
       box.classList.add("chatp");
@@ -1126,8 +1150,8 @@
   };
 
   class Chat {
-    constructor(ch) {
-      this.ch = ch; this.closed = false; this.retry = 1000; this.joined = false; this.reply = null;
+    constructor(ch, yt) {  // yt = chat YouTube (lu par le PC) au lieu de Twitch
+      this.ch = yt ? "" : ch; this.closed = false; this.retry = 1000; this.joined = false; this.reply = null;
       this.users = new Map(); this.acList = null; this.ext = null; this.rid = null;
       this.root = el("div", "chat");
       const box = el("div", "chat-box");
@@ -1139,9 +1163,51 @@
       this.log.addEventListener("scroll", () => { if (this.atBottom()) this.more.classList.add("hidden"); });
       this.log.addEventListener("click", (e) => this.msgMenu(e));
       this.more.onclick = () => this.toBottom();
+      if (yt) {
+        this.send.append(el("p", "hint", "Lecture seule : pour écrire ou modérer, passe par YouTube."));
+        this.sys("Chat YouTube : recherche du live…");
+        return;
+      }
       this.buildSend();
       this.sys(`Connexion au chat de #${ch}…`);
       this.connect();
+    }
+    // Chat YouTube (lu par le PC, /api/youtube), dans son propre chat
+    yt(m) {
+      if (m.kind === "del") {
+        [...this.log.children].forEach((r) => { if ((m.yid && r.dataset.yid === m.yid) || (m.uid && r.dataset.yu === m.uid)) r.remove(); });
+        return;
+      }
+      const runs = (tx, rr) => (rr || []).forEach((r) => {
+        if (r.e && /^https:\/\//.test(r.e)) { const img = new Image(); img.className = "em"; img.alt = img.title = r.a || ""; img.src = r.e; tx.append(img); }
+        else if (r.t) this.words(tx, r.t);
+      });
+      const yl = () => { const s = el("span", "ytl", "▶"); s.title = "YouTube"; return s; };
+      if (m.kind === "sys") { const s = el("div", "msg sys"); s.append(yl()); runs(s, m.runs); return this.add(s); }
+      const row = el("div", "msg" + (m.kind === "msg" ? "" : " notice ytn"));
+      if (m.yid) row.dataset.yid = m.yid;
+      if (m.uid) row.dataset.yu = m.uid;
+      if (m.kind !== "msg") {
+        if (m.kind === "super" && /^#[0-9a-f]{6}$/i.test(m.color || "")) row.style.borderLeftColor = m.color;
+        const sm = el("span", "sm");
+        sm.append(yl(), m.kind === "super" ? `💰 ${m.who} : Super ${m.sticker ? "Sticker" : "Chat"} de ${m.amount}` : `${m.kind === "gift" ? "🎁" : "⭐"} ${m.who} : ${m.text || ""}`);
+        row.append(sm);
+        if (m.runs?.length) { const tx = el("span", "tx"); runs(tx, m.runs); row.append(tx); }
+        return this.add(row);
+      }
+      if (L.chatTime && m.ts) {
+        const d = new Date(m.ts);
+        row.append(el("span", "tm", `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`));
+      }
+      (m.badges || []).forEach((b) => { const k = YT_BADGES[b]; if (k) { const s = el("span", "bd", k[0]); s.title = k[1]; row.append(s); } });
+      const nm = el("span", "nm", m.who);
+      const b = m.badges || [];
+      nm.style.color = b.includes("owner") ? "#ffd600" : b.includes("moderator") ? "#5e84f1" : b.includes("member") ? "#2ba640" : nameColor("", m.who);
+      const tx = el("span", "tx");
+      runs(tx, m.runs);
+      row.append(nm, document.createTextNode(" : "), tx);
+      if (tx.querySelector(".mn.me")) row.classList.add("mention");
+      this.add(row);
     }
     buildSend() {
       const s = this.send;
@@ -1602,6 +1668,76 @@
   ];
 
   const chats = new Map();
+  const YT_BADGES = { owner: ["🎥", "Propriétaire de la chaîne"], moderator: ["🛡️", "Modérateur"], verified: ["✔️", "Chaîne vérifiée"], member: ["⭐", "Membre"] };
+  const YTS = { seq: 0, t: null, on: false, chat: null, st: null };
+  function ytChat() { if (!YTS.chat) YTS.chat = new Chat("", true); return YTS.chat; }
+  async function ytLoop() {  // nouveaux messages YouTube, tant que le chat YouTube est affiché
+    clearTimeout(YTS.t);
+    if (YTS.busy) return;
+    if (config?.youtube && !config.locked && !document.hidden && YTS.chat?.root.isConnected) {
+      YTS.busy = true;
+      try {
+        const r = await api("/api/youtube?since=" + YTS.seq);
+        YTS.seq = r.seq; YTS.st = r;
+        r.items.forEach((m) => YTS.chat.yt(m));
+        paintYtHead();
+      } catch {}
+      YTS.busy = false;
+    }
+    YTS.t = setTimeout(ytLoop, 2500);
+  }
+  function ytState(s) {
+    return !s ? "…" : s.connected ? "🔴 En live" + (s.title ? " : " + s.title : "") : s.error ? "⚠️ " + s.error : "Pas en live pour l'instant";
+  }
+  function paintYtHead() {
+    document.querySelectorAll(".ytst").forEach((e) => { e.className = "ytst" + (YTS.st?.connected ? " on" : ""); e.title = ytState(YTS.st); });
+  }
+  async function setYt(value) {  // chaîne YouTube (enregistrée sur le PC : sert aussi aux réactions)
+    try {
+      const r = await api("/api/youtube", { method: "POST", body: JSON.stringify({ channel: value }) });
+      if (r.channel === config.youtube) return r.channel;
+      config.youtube = r.channel;
+      toast(r.channel ? "Chaîne YouTube enregistrée ✓" : "Chat YouTube retiré", true);
+      if (YTS.chat) { YTS.chat.close(); YTS.chat = null; }
+      YTS.seq = 0; YTS.st = null; render();
+      return r.channel;
+    } catch (x) { toast(x.message); return null; }
+  }
+  function ytOpen() {  // ↗ : chat YouTube dans un onglet (pour écrire)
+    const s = YTS.st;
+    if (s?.video) window.open(`https://www.youtube.com/live_chat?v=${encodeURIComponent(s.video)}&is_popout=1`, "_blank", "noopener");
+    else if (s?.channel) window.open(`https://www.youtube.com/${s.channel.startsWith("@") ? encodeURIComponent(s.channel).replace("%40", "@") : "channel/" + encodeURIComponent(s.channel)}/live`, "_blank", "noopener");
+  }
+  // Barre (▶ YouTube, état du live, ↗) et zone de messages
+  function ytParts() {
+    const icon = el("span", "ytst" + (YTS.st?.connected ? " on" : ""), "▶");
+    icon.title = ytState(YTS.st);
+    const input = el("input", "chan");
+    input.value = config.youtube || ""; input.placeholder = "@pseudo YouTube";
+    input.spellcheck = false; input.autocapitalize = "off"; input.setAttribute("autocomplete", "off");
+    input.title = "Chaîne YouTube dont on affiche le chat (@pseudo ou lien)";
+    input.addEventListener("change", async () => { const v = await setYt(input.value); if (v == null) input.value = config.youtube || ""; });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+    const open = el("button", "hbtn", "↗");
+    open.title = "Ouvrir le chat YouTube dans un nouvel onglet (pour écrire)";
+    open.onclick = ytOpen;
+    open.disabled = !config.youtube;
+    const area = el("div", "chat-area");
+    if (config.youtube) { area.appendChild(ytChat().root); setTimeout(ytLoop, 0); }
+    else {
+      const empty = el("div", "chat-empty");
+      empty.append(el("b", "", "Chat YouTube"), el("span", "", "Tape ton @pseudo YouTube ci-dessus pour afficher le chat de ton live."));
+      area.appendChild(empty);
+    }
+    return [[icon, input, open], area];
+  }
+  function phoneYt() {
+    const [bar, area] = ytParts();
+    const v = el("div", "chatv"), b = el("div", "chatbar");
+    b.append(...bar);
+    v.append(b, area);
+    return v;
+  }
   function getChat(ch) { let c = chats.get(ch); if (!c) { c = new Chat(ch); chats.set(ch, c); } return c; }
   function gcChats() {
     // On garde le chat de l'onglet téléphone en vie (pour ne pas perdre l'historique en changeant d'onglet).
@@ -1782,6 +1918,10 @@
         ${sec("bk", "💾 Sauvegarder / restaurer", wait("bkBox"))}
         ${sec("maj", "🔄 Mise à jour du Stream Deck", `<div id="majBox"></div>`, "stMaj")}
         ${sec("lic", "🔑 Code d'activation", `<div id="licBox"></div>`, "stLic")}
+        ${config.repo ? sec("report", "📨 Signaler un bug / une idée", `
+          <p class="hint">Un souci ou une envie d'amélioration ? Envoie-le directement sur la page GitHub du Stream Deck. La version de ton Stream Deck est remplie toute seule.</p>
+          <div class="srow"><button type="button" class="sb" data-report="bug">🐞 Signaler un bug</button><button type="button" class="sb" data-report="idee">💡 Proposer une amélioration</button></div>
+          <p class="hint">Il faut un compte GitHub (gratuit). ⚠️ Le message est <b>public</b> : n'y mets jamais ton mot de passe OBS, ton code d'activation ni ton code d'accès.</p>`) : ""}
         <div class="srow"><button class="sb" id="sWizard">🧭 Assistant de configuration (avec tuto OBS)</button>
         ${onServerPc() ? `<button class="sb" id="sLnk">🖥️ Créer le raccourci sur le Bureau</button>` : ""}</div>
       </div>
@@ -1808,7 +1948,11 @@
           <div class="srow"><label for="sPos">Place du chat</label><select id="sPos">${opt("bottom", "En bas (à droite en paysage)", L.chatPos !== "top")}${opt("top", "En haut (à gauche en paysage)", L.chatPos === "top")}</select></div>
           <p class="hint">Glisse la petite barre entre les deux pour régler la taille du chat.</p>
           <label class="chk"><input type="checkbox" id="sTab"${L.chatTab ? " checked" : ""}> Onglet « Chat » en plein écran</label>
-          <p class="hint">Le bouton ↗ ouvre le chat dans un onglet Twitch. Pour écrire et modérer ici, connecte ton compte dans 🔌 Configuration.</p>`)}
+          <p class="hint">Le bouton ↗ ouvre le chat dans un onglet Twitch. Pour écrire et modérer ici, connecte ton compte dans 🔌 Configuration.</p>
+          <p class="hint"><b>▶ YouTube</b> (si tu es en live sur YouTube en même temps)</p>
+          <div class="srow"><label for="sYt">Chaîne YouTube</label><input id="sYt" class="txt" spellcheck="false" autocomplete="off" placeholder="@pseudo ou lien"></div>
+          <p class="hint" id="ytSt">…</p>
+          <label class="chk"><input type="checkbox" id="sYtTab"${L.ytTab !== false ? " checked" : ""}> Onglet « ▶ YouTube » sur téléphone</label>`)}
         ${sec("pages", "📑 Pages de boutons", `
           <div id="pglist"></div>
           <div class="pgrow"><input class="txt" id="pgNew" maxlength="30" placeholder="Nom de la nouvelle page"><button class="sb" id="pgAdd">+ Ajouter</button></div>
@@ -1840,6 +1984,9 @@
     $("sCf").oninput = (e) => { L.chatFont = +e.target.value; $("cfVal").textContent = L.chatFont + " px"; applyLook(); saveL(); };
     $("sTime").onchange = (e) => { L.chatTime = e.target.checked; saveL(); };
     $("sTab").onchange = (e) => { L.chatTab = e.target.checked; apply(); };
+    $("sYt").onchange = async (e) => { const v = await setYt(e.target.value); if (v != null) e.target.value = v; setTimeout(paintYt, 300); };
+    $("sYtTab").onchange = (e) => { L.ytTab = e.target.checked; apply(); };
+    paintYt(true);
     $("sChan").onchange = (e) => {
       const v = cleanChan(e.target.value);
       if (v === null) { toast("Nom de chaîne Twitch invalide"); e.target.value = L.channel; return; }
@@ -1870,6 +2017,7 @@
     buildLsc();
     buildMaj();
     buildLic();
+    $("setBody").querySelectorAll("[data-report]").forEach((b) => { b.onclick = () => openReport(b.dataset.report); });
     buildAlerts();
     buildEvents();
     buildBackup();
@@ -1940,9 +2088,33 @@
     };
   }
 
+  // Signalement sur GitHub : formulaire du dépôt (.github/ISSUE_TEMPLATE), prérempli avec la version et l'appareil
+  function openReport(kind) {
+    const ua = navigator.userAgent, os = /Android/i.test(ua) ? "Android" : /iPhone|iPad/i.test(ua) ? "iPhone / iPad" : /Windows/i.test(ua) ? "Windows" : /Mac/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "?";
+    const nav = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "?";
+    const q = new URLSearchParams({ template: kind + ".yml", version: `V${config.number || "?"} (${config.version || "?"})` });
+    if (kind === "bug") q.set("appareil", `${desk ? "ordinateur" : "téléphone"} ${os}, ${nav}`);
+    window.open(`https://github.com/${config.repo}/issues/new?${q}`, "_blank", "noopener");
+  }
+  async function paintYt(first) {  // ⚙️ › Chat : état du chat YouTube
+    if (!$("ytSt")) return;
+    try {
+      const s = await api("/api/youtube");
+      if (first && $("sYt") && document.activeElement !== $("sYt")) $("sYt").value = s.value;
+      $("ytSt").innerHTML = ytText(s) + (s.configured ? "<br>Lecture seule : pour écrire ou modérer, passe par YouTube." : "");
+    } catch {}
+  }
+  function ytText(s) {
+    return !s.configured ? "Mets ton @pseudo YouTube : ton chat YouTube aura son propre onglet « ▶ YouTube » sur téléphone (et un panneau « Chat YouTube » à ajouter dans Colonnes et panneaux sur ordinateur), et tu pourras créer des réactions aux Super Chats et nouveaux membres."
+      : s.connected ? `<i class="dot on"></i> En live sur YouTube${s.title ? " : <b>" + esc(s.title) + "</b>" : ""}`
+      : s.error ? `<i class="dot off"></i> ${esc(s.error)}` : !s.checked ? `<i class="dot warn"></i> YouTube : vérifié dès qu'un chat est ouvert`
+      : `<i class="dot warn"></i> Pas en live sur YouTube (vérifié chaque minute)`;
+  }
+
   // ---- Réactions au live : sub, subs offerts, bits, raid → une action (lampes, son, scène…) ----
-  const EV = { allsub: ["⭐ Un sub, réabo ou sub offert", "Sub"], sub: ["⭐ Un sub ou réabo (pas offert)", "Sub"], gift: ["🎁 Des subs offerts", "Subs offerts"], bits: ["💎 Des bits", "Bits"], raid: ["🚀 Un raid", "Raid"] };
-  const EV_UNIT = { gift: "subs offerts d'un coup", bits: "bits", raid: "personnes" };
+  const EV = { allsub: ["⭐ Un sub, réabo ou sub offert", "Sub"], sub: ["⭐ Un sub ou réabo (pas offert)", "Sub"], gift: ["🎁 Des subs offerts", "Subs offerts"], bits: ["💎 Des bits", "Bits"], raid: ["🚀 Un raid", "Raid"],
+    yt_super: ["▶️ 💰 Un Super Chat YouTube", "Super Chat"], yt_member: ["▶️ ⭐ Un nouveau membre YouTube", "Membre YouTube"], yt_gift: ["▶️ 🎁 Des abonnements offerts sur YouTube", "Abos offerts YouTube"] };
+  const EV_UNIT = { gift: "subs offerts d'un coup", bits: "bits", raid: "personnes", yt_super: "montant, dans la monnaie du don", yt_gift: "abonnements offerts d'un coup" };
   let evPoll = null;
   function paintEvStat() {
     const n = (editInfo?.events || []).filter((e) => e.on).length;
@@ -1957,6 +2129,7 @@
       $("evSt").innerHTML = (!st.channel ? `⚠️ Aucune chaîne : écris ton pseudo Twitch dans ⚙️ › Personnalisation › Chat.`
         : !on ? `Chaîne : <b>${esc(st.channel)}</b>` : st.connected ? `<i class="dot on"></i> À l'écoute de <b>${esc(st.channel)}</b>`
         : st.error ? `<i class="dot off"></i> ${esc(st.error)}, nouvel essai bientôt` : `<i class="dot warn"></i> Connexion au chat de <b>${esc(st.channel)}</b>…`) +
+        (editInfo.events.some((e) => e.on && e.event.startsWith("yt_")) ? "<br>" + ytText(await api("/api/youtube")) : "") +
         (st.last.length ? `<br>` + st.last.map((x) => `${x.bad ? "⚠️ " : ""}${new Date(x.t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${esc(x.text)}${x.bad || x.n ? "" : " (pas de réaction)"}`).join("<br>") : "");
     } catch {}
     evPoll = setTimeout(pollEvents, 3000);
@@ -1965,7 +2138,7 @@
     if (!editInfo) { try { await refreshEditInfo(); } catch (e) { if ($("evBox")) $("evBox").innerHTML = `<p class="hint">⚠️ ${esc(e.message)}</p>`; return; } }
     const box = $("evBox"), list = editInfo.events || [];
     if (!box) return;
-    box.innerHTML = `<p class="hint">Un sub, des bits ou un raid sur ta chaîne, et hop : tes lampes jouent une séquence de couleurs, un son part, une scène change… Le PC écoute ton chat Twitch, sans connexion de compte, même page fermée.</p>
+    box.innerHTML = `<p class="hint">Un sub, des bits, un raid ou un Super Chat YouTube sur ta chaîne, et hop : tes lampes jouent une séquence de couleurs, un son part, une scène change… Le PC écoute ton chat Twitch (et YouTube si tu l'as indiqué dans ⚙️ › Personnalisation › Chat), sans connexion de compte, même page fermée.</p>
       ${list.map((e, i) => `<div class="step ev"><label class="chk"><input type="checkbox" data-evon="${i}"${e.on ? " checked" : ""}> <span><b>${esc(e.label || EV[e.event]?.[1] || "?")}</b><br><small>${esc(EV[e.event]?.[0] || "?")}${EV_UNIT[e.event] && e.min > 1 ? ` · à partir de ${e.min}` : ""}</small></span></label>
         <button type="button" class="sb" data-evtry="${i}">▶ Essayer</button><button type="button" class="sb" data-eved="${i}" aria-label="Modifier">✏️</button></div>`).join("")}
       <div class="srow"><button type="button" class="sb primary" id="evAdd">＋ Ajouter une réaction</button></div>
@@ -2148,7 +2321,7 @@
     const box = $("majBox");
     if (!box) return;
     const u = config?.update || {};
-    const cur = `<p class="hint">Version installée : <b>${esc(verText(config?.version, config?.number))}</b></p>` +
+    const cur = `<p class="hint">Version installée : <b>${esc(verText(config?.version, config?.number))}</b>${config?.locked ? "" : ` · <a href="#" id="majNews">✨ Nouveautés</a>`}</p>` +
       (u.version ? `<div class="det"><b>🎉 Nouvelle version disponible : ${esc(verText(u.version, u.number))}</b>${u.notes ? `<div class="notes">${esc(u.notes)}</div>` : ""}</div>` : "");
     if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
       box.innerHTML = cur + `<p class="hint">La mise à jour se fait depuis le PC : clic sur l'icône Stream Deck près de l'horloge, puis ⚙️.</p>`;
@@ -2158,6 +2331,7 @@
       <label class="chk"><input type="checkbox" id="majAuto"${u.auto ? " checked" : ""}> Rechercher automatiquement (rien ne s'installe sans ton accord)</label>
       <p class="hint">Ou avec un fichier reçu :</p>` : "") + `<p class="hint">Choisis le zip de la nouvelle version (StreamDeck-mobile-….zip), sans le décompresser. Tes boutons et tous tes réglages sont conservés. N'installe que des fichiers reçus d'une personne de confiance.</p>
       <div class="srow"><button class="sb" id="majPick">📦 Choisir le fichier zip</button><input type="file" id="majFile" accept=".zip" hidden></div><div id="majMsg"></div>`;
+    if ($("majNews")) $("majNews").onclick = (e) => { e.preventDefault(); showHello(true); };
     const msg = (html) => { if ($("majMsg")) $("majMsg").innerHTML = html; };
     const lock = (on) => ["majPick", "majOn", "majLook", "majGo"].forEach((id) => { if ($(id)) $(id).disabled = on; });
     const bad = (t) => { msg(`<div class="det err">${esc(t)}</div>`); lock(false); };
@@ -2537,6 +2711,45 @@
     }
   }
   function closeInfo() { $("info").classList.add("hidden"); }
+
+  // ---- Fenêtre d'accueil : version, nouveautés, mise à jour disponible ----
+  const isLocal = () => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  function notesHtml(t) {
+    const lines = String(t || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return `<p class="hint">Pas de détail pour cette version.</p>`;
+    return `<ul>${lines.map((l) => `<li>${esc(l.replace(/^[-•*]\s*/, ""))}</li>`).join("")}</ul>`;
+  }
+  async function showHello(force) {
+    if (!force) {
+      if (store.get("sd_hello_seen") === config.version && sessionStorage.getItem("sd_hello") === "1") return;
+      sessionStorage.setItem("sd_hello", "1");
+      if (localStorage.getItem("sd_hello_off") === config.version && !config.update?.version) return;
+    }
+    store.set("sd_hello_seen", config.version);
+    $("helloT").textContent = `🎛️ Stream Deck mobile${config.number ? " V" + config.number : ""}`;
+    $("helloOff").checked = localStorage.getItem("sd_hello_off") === config.version;
+    const u = config.update || {};
+    $("helloB").innerHTML = `<p class="hint">Version installée : <b>${esc(verText(config.version, config.number))}</b></p>
+      <h3>✨ Nouveautés de cette version</h3>${notesHtml(config.notes)}${u.online ? `<h3>🔄 Mise à jour</h3><div id="helloUp"><p class="hint">Recherche d'une nouvelle version…</p></div>` : ""}`;
+    $("hello").classList.remove("hidden");
+    if (!u.online) return;
+    let up = u, err = "";
+    if (isLocal()) try { up = (await api("/api/update/online", { method: "POST", body: "{}" })).update; config.update = up; state.update = up.version; paintState(); } catch (e) { err = e.message; }
+    if (!$("helloUp")) return;
+    $("helloUp").innerHTML = up.version
+      ? `<div class="det"><b>🎉 Nouvelle version disponible : ${esc(verText(up.version, up.number))}</b>${notesHtml(up.notes)}</div>` +
+        (isLocal() ? `<div class="srow"><button class="sb primary" id="helloMaj">Mettre à jour maintenant</button></div>` : `<p class="hint">La mise à jour se fait depuis le PC : ⚙️ › Mise à jour du Stream Deck.</p>`)
+      : err ? `<p class="hint">⚠️ Impossible de vérifier : ${esc(err)}</p>`
+      : `<p class="hint">✅ Tu as la dernière version.${isLocal() ? "" : " (vérifié par le PC)"}</p>`;
+    if ($("helloMaj")) $("helloMaj").onclick = () => { closeHello(); openSettings("majBox"); };
+  }
+  function closeHello() {
+    if ($("helloOff").checked) localStorage.setItem("sd_hello_off", config.version); else localStorage.removeItem("sd_hello_off");
+    $("hello").classList.add("hidden");
+  }
+  $("helloX").onclick = closeHello;
+  $("helloOk").onclick = closeHello;
+  $("hello").addEventListener("click", (e) => { if (e.target.id === "hello") closeHello(); });
   $("qrBtn").onclick = openInfo;
   $("infoX").onclick = closeInfo;
   $("infoOk").onclick = closeInfo;
@@ -2813,7 +3026,7 @@
             <button class="sb" data-a="right" title="Vers la colonne de droite"${ci === nC - 1 ? " disabled" : ""}>⇒</button>
             <button class="sb" data-a="del" title="Supprimer le panneau">✕</button></div>
           <div class="pl-f">
-            <select data-f="t" aria-label="Contenu">${opt("tabs", "📑 Onglets (toutes les pages)", kind === "tabs")}${pages.map((pg, i) => opt("page:" + i, "📄 " + pg.name, kind === "page:" + i)).join("")}${opt("chat", "💬 Chat Twitch", kind === "chat")}</select>
+            <select data-f="t" aria-label="Contenu">${opt("tabs", "📑 Onglets (toutes les pages)", kind === "tabs")}${pages.map((pg, i) => opt("page:" + i, "📄 " + pg.name, kind === "page:" + i)).join("")}${opt("chat", "💬 Chat Twitch", kind === "chat")}${opt("yt", "▶ Chat YouTube", kind === "yt")}</select>
             <select data-f="h" aria-label="Hauteur">${HEIGHTS.map(([v, t]) => opt(v, t, h === v)).join("")}</select>
             ${p.t === "chat"
               ? `<input class="txt" data-f="ch" spellcheck="false" autocomplete="off" placeholder="chaîne (défaut : ${esc(L.channel || config?.twitch || "aucune")})" value="${esc(p.ch || "")}">`
@@ -2947,7 +3160,8 @@
     ["Combiner", [["multi", "🧩 Plusieurs actions à la suite"]]],
     ["Stream", [["stream:toggle_stream", "🔴 Live : démarrer / arrêter"], ["stream:start_stream", "Démarrer le live"], ["stream:stop_stream", "Arrêter le live"],
       ["stream:toggle_record", "⏺️ Enregistrement : démarrer / arrêter"], ["stream:start_record", "Démarrer l'enregistrement"], ["stream:stop_record", "Arrêter l'enregistrement"],
-      ["stream:save_replay", "✂️ Sauvegarder le replay (clip)"], ["stream:start_replay", "Démarrer le replay"], ["stream:stop_replay", "Arrêter le replay"]]],
+      ["stream:save_replay", "✂️ Sauvegarder le replay (clip)"], ["stream:start_replay", "Démarrer le replay"], ["stream:stop_replay", "Arrêter le replay"],
+      ["obshotkey", "⌨️ Raccourci d'OBS ou d'un plugin"]]],
     ["Scènes et sources", [["stream:scene", "🎬 Changer de scène"], ["stream:toggle_mute", "🎙️ Couper / rétablir une source"],
       ["stream:mute", "Couper une source"], ["stream:unmute", "Rétablir une source"],
       ["stream:toggle_source", "👁️ Afficher / masquer une source"], ["stream:show_source", "Afficher une source"], ["stream:hide_source", "Masquer une source"]]],
@@ -3105,11 +3319,44 @@
       fld("Seulement si on est encore sur la scène", `<select data-k="si_scene">${sceneList(a.si_scene, "Peu importe la scène")}</select>`) +
       `<p class="hint">Sécurité : si tu as changé de scène entre-temps, rien ne se passe. Appuyer à nouveau relance le compte à rebours.</p><div class="fld"><span>Puis faire</span></div>` + stepsHtml(a, path, true);
   }
+  // Raccourcis d'OBS (GetHotkeyList) : noms français pour ceux d'OBS, nom du plugin sinon
+  const HK = {
+    "OBSBasic.StartStreaming": "Démarrer le live", "OBSBasic.StopStreaming": "Arrêter le live", "OBSBasic.ForceStopStreaming": "Arrêter le live (forcé)",
+    "OBSBasic.StartRecording": "Démarrer l'enregistrement", "OBSBasic.StopRecording": "Arrêter l'enregistrement",
+    "OBSBasic.PauseRecording": "Mettre l'enregistrement en pause", "OBSBasic.UnpauseRecording": "Reprendre l'enregistrement",
+    "OBSBasic.SplitFile": "Couper le fichier d'enregistrement", "OBSBasic.AddChapterMarker": "Ajouter un chapitre à l'enregistrement",
+    "OBSBasic.StartReplayBuffer": "Démarrer le replay", "OBSBasic.StopReplayBuffer": "Arrêter le replay", "ReplayBuffer.Save": "Sauvegarder le replay",
+    "OBSBasic.StartVirtualCam": "Démarrer la caméra virtuelle", "OBSBasic.StopVirtualCam": "Arrêter la caméra virtuelle",
+    "OBSBasic.EnablePreview": "Activer l'aperçu", "OBSBasic.DisablePreview": "Désactiver l'aperçu",
+    "OBSBasic.EnablePreviewProgram": "Activer le mode studio", "OBSBasic.DisablePreviewProgram": "Désactiver le mode studio",
+    "OBSBasic.Transition": "Transition (mode studio)", "OBSBasic.ResetStats": "Réinitialiser les statistiques",
+    "OBSBasic.Screenshot": "Capture d'écran du programme", "OBSBasic.SelectedSourceScreenshot": "Capture d'écran de la source choisie",
+    "OBSBasic.ShowContextBar": "Afficher la barre de source", "OBSBasic.HideContextBar": "Masquer la barre de source",
+    "libobs.mute": "Couper le son (source)", "libobs.unmute": "Rétablir le son (source)", "libobs.push-to-mute": "Appuyer pour couper (source)",
+    "libobs.push-to-talk": "Appuyer pour parler (source)", "OBSBasic.SelectScene": "Aller sur la scène",
+  };
+  const hkName = (n) => HK[n] || (/^libobs\.show_scene_item/.test(n) ? "Afficher un élément de scène" : /^libobs\.hide_scene_item/.test(n) ? "Masquer un élément de scène"
+    : /^OBSBasic\.QuickTransition\./.test(n) ? "Transition rapide " + n.split(".").pop() : n);
+  const hkGroup = (n) => /^(OBSBasic|ReplayBuffer)\./.test(n) ? "OBS" : /^libobs\./.test(n) ? "Sources et scènes (choisis la source)" : "Plugins et autres";
+  function hotkeyFields(a, path) {
+    const all = editInfo.hotkeys || [], groups = {}, id = "dlHk" + path.replace(/\//g, "_");
+    all.forEach((n) => (groups[hkGroup(n)] ||= []).push(n));
+    const order = ["OBS", "Plugins et autres", "Sources et scènes (choisis la source)"];
+    const sel = `<select data-k="name" data-redraw>${a.name ? (all.includes(a.name) ? "" : opt(a.name, hkName(a.name) + (all.length ? " (introuvable dans OBS)" : ""), true)) : opt("", all.length ? "Choisis…" : "OBS non connecté : liste vide", true)}${order.filter((g) => groups[g]).map((g) =>
+      `<optgroup label="${esc(g)}">${groups[g].sort((x, y) => hkName(x).localeCompare(hkName(y), "fr")).map((n) => `<option value="${esc(n)}"${n === a.name ? " selected" : ""}>${esc(hkName(n) === n ? n : hkName(n) + " · " + n)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+    const srcs = [...new Set(Object.values(editInfo.items || {}).flat().concat(editInfo.detected?.audio || []))];
+    const ctx = a.name && hkGroup(a.name) !== "OBS";
+    return fld("Raccourci", sel) +
+      (ctx ? fld("Source ou filtre concerné (facultatif)", `<input data-k="context" list="${id}" value="${esc(a.context || "")}" placeholder="nom exact dans OBS"><datalist id="${id}">${srcs.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>`) +
+        `<p class="hint">Quand le même raccourci existe pour plusieurs sources, indique laquelle. Selon la version d'OBS, ce choix peut être ignoré.</p>` : "") +
+      `<p class="hint">La liste vient de ton OBS, plugins compris. Marche même si OBS est sur un autre PC, et même sans touche réglée dans OBS. Un plugin qui ne déclare pas ses raccourcis dans OBS n'apparaît pas ici.</p>`;
+  }
   function actFields(a, path = "") {
     const av = actVal(a);
     let extra = "";
     if (/_source$/.test(av)) return sourceFields(a, path);
     if (av === "later") return timerFields(a, path);
+    if (av === "obshotkey") return hotkeyFields(a, path);
     if (av === "cancel") {
       const t = allTimers();
       return fld("Minuteur", `<select data-k="id">${opt("", "Tous les minuteurs en cours", !a.id)}${a.id && !t.has(a.id) ? opt(a.id, a.id + " (introuvable)", true) : ""}${[...t].map(([k, v]) => opt(k, v, k === a.id)).join("")}</select>`);
@@ -3160,6 +3407,8 @@
     box.innerHTML = isEv ? `
       <div class="edhead"><h2>⚡ ${i == null ? "Ajouter une réaction" : "Modifier la réaction"}</h2><button class="hbtn" id="edX" aria-label="Fermer">✕</button></div>
       ${fld("Quand il y a", `<select data-k="event" data-redraw>${Object.entries(EV).map(([k, v]) => opt(k, v[0], k === d.event)).join("")}</select>`)}
+      ${d.event.startsWith("yt_") && !config.youtube ? `<p class="hint">⚠️ Indique d'abord ta chaîne YouTube dans ⚙️ › Personnalisation › Chat.</p>` : ""}
+      ${d.event === "yt_super" ? `<p class="hint">Les Super Stickers comptent aussi. Le montant est comparé tel quel, quelle que soit la monnaie (5 = 5 € ou 5 $).</p>` : ""}
       ${EV_UNIT[d.event] ? fld("À partir de (" + EV_UNIT[d.event] + ")", `<input data-k="min" type="number" min="1" max="1000000" value="${+d.min || 1}">`) + `<p class="hint">Tu peux créer plusieurs paliers : seul le plus haut atteint se lance.</p>` : ""}
       ${fld("Faire", `<select id="edAct">${acts}</select>`)}${extra}${detHint}
       ${fld("Nom (facultatif)", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="ex. Fête des subs">`)}
@@ -3347,6 +3596,7 @@
     $("lockErr").classList.toggle("hidden", !l.error);
     $("lockErr").textContent = l.error ? "Code actuel refusé : " + l.error : "";
     $("lockMaj").open = !!c.update?.version;
+    if ($("lockMajBox")) $("lockMajBox").id = "majBox";  // un seul « majBox » à la fois (⚙️ n'existe pas pendant le blocage)
     buildMaj();
     $("lockGo").onclick = async () => {
       const code = $("lockCode").value.trim();
@@ -3384,11 +3634,13 @@
       else if (!config.ui && (migrateOld() || store.get("sd_ui"))) saveL();
       $("pcDot").className = "dot on";
       render(); pollState(); loadTw();
+      if (!YTS.on) { YTS.on = true; ytLoop(); }
       if (firstLoad) {  // #qr / #settings / #setup : ouverts depuis le menu de l'icône en bas à droite
         firstLoad = false;
         const h = location.hash;
         if (h) history.replaceState(null, "", location.pathname);
         if (h === "#qr") openInfo(); else if (h === "#settings") openSettings(); else if (h === "#maj") openSettings("majBox"); else if (h === "#setup" || config.setup) openSetup();
+        else showHello();
       }
     } catch (e) {
       $("pcDot").className = "dot off";

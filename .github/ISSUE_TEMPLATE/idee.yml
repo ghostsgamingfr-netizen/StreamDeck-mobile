@@ -1,0 +1,25 @@
+name: 💡 Proposer une amélioration
+description: Une idée de fonction ou d'amélioration
+title: "[Idée] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci pour ton idée ! Ce message est **public** : n'y mets aucune info personnelle (mot de passe, code d'activation…).
+  - type: textarea
+    id: idee
+    attributes:
+      label: Ton idée
+      description: Qu'est-ce que tu aimerais pouvoir faire ?
+    validations:
+      required: true
+  - type: textarea
+    id: pourquoi
+    attributes:
+      label: Pourquoi ?
+      description: Dans quelle situation pendant ton live ça t'aiderait ?
+  - type: input
+    id: version
+    attributes:
+      label: Version du Stream Deck

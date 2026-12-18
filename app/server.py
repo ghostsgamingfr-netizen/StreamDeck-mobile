@@ -54,6 +54,7 @@ from urllib.parse import parse_qs, urlparse  # noqa: E402
 import hue  # noqa: E402
 import tuya  # noqa: E402
 import evenements  # noqa: E402
+import youtube  # noqa: E402
 import licence  # noqa: E402
 import sequence  # noqa: E402
 import maj  # noqa: E402
@@ -620,6 +621,7 @@ HUE = None
 LSC = None
 LICENCE = None  # code d'activation : sans lui, tout est bloqué
 EVENTS = None  # réactions au live (subs, bits, raids)
+YOUTUBE = None  # chat YouTube (lecture, réactions)
 SEQ = sequence.Sequences()
 HEALTH = sante.Health()
 SOUNDS = sons.Sounds(SOUNDS_DIR)
@@ -629,6 +631,18 @@ ONLINE = None  # recherche de nouvelles versions sur GitHub
 RESTART = None  # fonction qui relance le serveur (définie dans main)
 VERSION = maj.version()  # version qui TOURNE (lue une seule fois)
 NUMBER = maj.number()  # son numéro, ex. "1.3"
+
+
+def read_notes():
+    """Nouveautés de cette version (app/nouveautes.txt, écrit par dev/publier.py) : fenêtre d'accueil."""
+    try:
+        with open(os.path.join(APP_DIR, "nouveautes.txt"), encoding="utf-8") as f:
+            return f.read().strip()[:3000]
+    except OSError:
+        return ""
+
+
+NOTES = read_notes()
 TWITCH_TOGGLES = {"slow": "slow_mode", "emote_only": "emote_mode", "sub_only": "subscriber_mode",
                   "followers_only": "follower_mode", "unique": "unique_chat_mode"}
 TWITCH_DO = ("marker", "commercial", "clear", "raid", "unraid", "say", "announce") + tuple(TWITCH_TOGGLES)
@@ -687,6 +701,17 @@ def sound_action(action, cfg):
 LOCKED = "Stream Deck bloqué : il faut un code d'activation"
 
 
+def obs_hotkeys(cfg):
+    """Noms des raccourcis d'OBS (et de ses plugins) pour l'éditeur ; [] si OBS n'est pas joignable."""
+    if current_app(cfg) != "obs":
+        return []
+    try:
+        names = OBS.request("GetHotkeyList").get("hotkeys") or []
+    except StreamError:
+        return []
+    return sorted({str(n) for n in names if isinstance(n, str) and 0 < len(n) <= 200})
+
+
 def run_action(action, cfg):
     if not LICENCE.ok():  # boutons, minuteurs et réactions au live
         raise ValueError(LOCKED)
@@ -701,6 +726,13 @@ def run_action(action, cfg):
         press_hotkey(action["keys"])
     elif t == "cmd":
         subprocess.Popen(action["command"], shell=True, cwd=action.get("cwd"))
+    elif t == "obshotkey":  # raccourci d'OBS ou d'un plugin, déclenché par son nom (marche aussi si OBS est sur un autre PC)
+        if current_app(cfg) != "obs":
+            raise ValueError("les raccourcis OBS ne marchent qu'avec OBS Studio")
+        data = {"hotkeyName": action["name"]}
+        if action.get("context"):
+            data["contextName"] = action["context"]
+        return OBS.request("TriggerHotkeyByName", data)
     elif t == "obs":  # requête OBS brute (avancé)
         return OBS.request(action["request"], action.get("data"))
     elif t == "streamlabs":  # appel Streamlabs brut (avancé)
@@ -1107,6 +1139,14 @@ def clean_action(a, local, old=None):
             if not (k in VK or (len(k) == 1 and k.isascii() and k.isalnum())):
                 raise ValueError(f"touche inconnue : {k}")
         return {"type": "hotkey", "keys": "+".join(keys)}
+    if t == "obshotkey":
+        name = _required(a.get("name"), "le raccourci OBS", 200)
+        if any(ord(ch) < 32 for ch in name):
+            raise ValueError("nom de raccourci invalide")
+        out = {"type": "obshotkey", "name": name}
+        if _text(a.get("context"), 100):
+            out["context"] = _text(a.get("context"), 100)
+        return out
     if t == "url":
         url = _required(a.get("url"), "le lien", 500)
         if not re.match(r"^https?://", url, re.I):
@@ -1314,9 +1354,9 @@ def public_config(cfg):
                     for b in p.get("buttons", [])],
     } for i, p in enumerate(cfg.get("pages", []))]
     return {"columns": cfg.get("columns", 4), "title": cfg.get("title", "Stream Deck"),
-            "twitch": str(cfg.get("twitch") or "").strip().lstrip("#").lower(),
+            "twitch": str(cfg.get("twitch") or "").strip().lstrip("#").lower(), "youtube": str(cfg.get("youtube") or ""),
             "pages": pages, "ui": load_ui(), "setup": bool(cfg.get("premier_lancement")),
-            "version": VERSION, "number": NUMBER, "update": ONLINE.view()}
+            "version": VERSION, "number": NUMBER, "update": ONLINE.view(), "repo": maj.REPO, "notes": NOTES}
 
 
 SCENE_ICONS = [(r"jeu|game|gaming|play", "🎮"), (r"chat|tchat|discu|talk|just", "💬"), (r"pause|brb|back|afk", "☕"),
@@ -1419,6 +1459,8 @@ def action_view(a, local, path=""):
         return {"type": "hotkey", "keys": "+".join(keys) if isinstance(keys, list) else keys}
     if t == "url":
         return {"type": "url", "url": a.get("url")}
+    if t == "obshotkey":
+        return {"type": "obshotkey", "name": a.get("name") or "", "context": a.get("context") or ""}
     if t == "twitch" and a.get("do") in TWITCH_DO:
         return {k: a.get(k) for k in ("type", "do", "message", "user", "length", "description")}
     if t == "hue" and a.get("do") in hue.DO:
@@ -1655,6 +1697,7 @@ class Handler(BaseHTTPRequestHandler):
                 info["sounds"] = SOUNDS.list()
                 info["items"] = items_by_scene(cfg)
                 info["soundsInc"] = SOUNDS.included()
+                info["hotkeys"] = obs_hotkeys(cfg)
                 return self._json(info)
             if path == "/api/state":
                 return self._json(get_state(cfg))
@@ -1681,6 +1724,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 return self._send(body)
+            if path == "/api/youtube":  # chat YouTube : état et nouveaux messages depuis `since`
+                q = parse_qs(urlparse(self.path).query)
+                if "since" not in q:  # ⚙️ : état et valeur enregistrée
+                    return self._json({**YOUTUBE.status(), "value": str(cfg.get("youtube") or "")})
+                try:
+                    since = int(q["since"][0])
+                except ValueError:
+                    since = 0
+                return self._json(YOUTUBE.messages(since))
             if path == "/api/events":  # réactions au live : connexion au chat et derniers événements
                 return self._json(EVENTS.status())
             if path == "/api/sounds":
@@ -1919,7 +1971,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = CONFIG.get()
         path = urlparse(self.path).path
         if path not in ("/api/press", "/api/volume", "/api/color", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
-                        "/api/shortcut", "/api/events/test", "/api/licence") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
+                        "/api/shortcut", "/api/events/test", "/api/licence", "/api/youtube") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
             return self._json({"error": "introuvable"}, 404)
         if not self._authorized(cfg):
             return self._json({"error": "code d'accès invalide"}, 401)
@@ -1936,6 +1988,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "locked": True, "error": LOCKED}, 403)
         if path == "/api/events/test":
             return self._event_test(cfg)
+        if path == "/api/youtube":  # chaîne YouTube suivie (chat + réactions)
+            try:
+                value = youtube.clean_target(_text(self._body(1000).get("channel"), 300))
+                edit_config(lambda c: c.update(youtube=value) if value else c.pop("youtube", None))
+            except (ValueError, TypeError) as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
+            except OSError as e:
+                return self._json({"ok": False, "error": f"impossible d'écrire : {e}"}, 500)
+            CONFIG.get()
+            return self._json({"ok": True, "channel": value})
         if path == "/api/shortcut":  # raccourci Bureau + menu Démarrer : seulement depuis le PC du serveur
             if not IS_WIN or not self._is_local():
                 return self._json({"ok": False, "error": "uniquement depuis le navigateur du PC (Windows)"}, 403)
@@ -2159,7 +2221,7 @@ def open_server(port):
 
 
 def main():
-    global CONFIG, TWITCH, HUE, LSC, EVENTS, LICENCE, UPDATER, ONLINE, RESTART
+    global CONFIG, TWITCH, HUE, LSC, EVENTS, YOUTUBE, LICENCE, UPDATER, ONLINE, RESTART
     if "--verifier" in sys.argv:  # démarrage à blanc demandé par maj.py : les modules se chargent, c'est tout
         if IS_WIN:
             import raccourci  # noqa: F401
@@ -2175,6 +2237,8 @@ def main():
     TWITCH = new_twitch()
     HUE = hue.Hue(HUE_PATH, lan_ip)
     LSC = tuya.Lamps(TUYA_PATH)
+    YOUTUBE = youtube.YouTube(lambda: CONFIG.get().get("youtube"), lambda: evenements.wants_youtube(CONFIG.get()),
+                              lambda ev: EVENTS.handle(ev))
     EVENTS = evenements.Events(CONFIG.get, lambda: live_channel(CONFIG.get()), lambda a: run_action(a, CONFIG.get()), lambda: SEQ.wait(90))
     UPDATER = maj.Updater(DATA_DIR)
     ONLINE = maj.Online(VERSION, lambda: CONFIG.get().get("maj_auto", True) is not False)
@@ -2197,6 +2261,7 @@ def main():
             tray.message_box(msg, error=True)
         sys.exit(1)
 
+    YOUTUBE.start()
     EVENTS.start()  # après l'ouverture du port : un 2e lancement ne doit pas réagir aussi
     if not use_tray:
         def restart():

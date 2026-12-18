@@ -365,9 +365,28 @@ Le Stream Deck a besoin d'un **code d'activation** pour fonctionner. Sans code, 
   affiché sur l'écran de blocage et dans ⚙️ › Code d'activation.
 - Pour prolonger : ⚙️ › **Code d'activation** › colle le nouveau code.
 
+## ▶️ Chat YouTube (live en même temps que Twitch)
+
+Si tu es en live sur YouTube en même temps que sur Twitch :
+
+1. Tape ton `@pseudo` YouTube (ou le lien de ta chaîne) en haut du chat YouTube, comme pour Twitch, ou dans
+   ⚙️ › Personnalisation › **Chat** › **Chaîne YouTube**. Le ▶ devient rouge quand tu es en live.
+2. Le chat YouTube a son propre chat, séparé de Twitch :
+   - sur téléphone : onglet **▶ YouTube** en bas (à côté de « 💬 Chat ») ;
+   - sur ordinateur : ⚙️ › Personnalisation › **Colonnes et panneaux** › ajoute un panneau **▶ Chat YouTube**.
+   Super Chats, nouveaux membres et abonnements offerts apparaissent en encadré. Le bouton ↗ ouvre le chat sur YouTube.
+3. Dans ⚙️ › **Réactions au live**, tu peux réagir à un **Super Chat** (à partir d'un montant), un **nouveau membre** ou
+   des **abonnements offerts**.
+
+- Aucun compte à connecter : le PC lit le chat public. Le live est recherché chaque minute tant qu'un chat est ouvert ou
+  qu'une réaction YouTube est activée.
+- Lecture seule : pour écrire ou modérer sur YouTube, passe par YouTube.
+- Le montant d'un Super Chat est comparé tel quel, quelle que soit la monnaie (5 = 5 € ou 5 $).
+- Ça passe par l'interface interne de YouTube (pas d'API officielle) : si YouTube change son site, il faudra une mise à jour.
+
 ## ⚡ Réactions au live
 
-Un sub, des subs offerts, des bits ou un raid lancent une action tout seuls : séquence de couleurs sur tes lampes, son, scène…
+Un sub, des subs offerts, des bits, un raid ou un Super Chat YouTube lancent une action tout seuls : séquence de couleurs sur tes lampes, son, scène…
 
 1. ⚙️ › **Réactions au live** › **＋ Ajouter une réaction**.
 2. Choisis l'événement (et une quantité minimum pour les bits, les subs offerts et les raids), puis l'action.
@@ -401,6 +420,26 @@ leur parle directement sur le Wi-Fi de la maison ; Internet ne sert qu'à récup
 - Pas encore gérés : les lampes plus anciennes (protocoles 3.1 à 3.4), les modèles Zigbee, les scènes de Smart Life et l'arc-en-ciel.
 - Dans config.json, la cible s'écrit `lsc:…` (ou `lsc:all` pour toutes, `lsc:…-tige` / `lsc:…-base` pour un lampadaire), avec le même type d'action `hue`.
 - Les clés restent dans `data/tuya.json`, jamais envoyées au téléphone.
+
+## ⌨️ Raccourcis d'OBS et de ses plugins
+
+Dans l'éditeur d'un bouton (✏️), action **« Raccourci d'OBS ou d'un plugin »** : la liste vient de ton OBS (OBS connecté),
+plugins compris. Ça marche même si OBS est sur un autre PC, et même si aucune touche n'est réglée dans OBS.
+
+- Raccourcis liés à une source (couper le son, afficher un élément…) : indique la source concernée.
+- Un plugin qui ne déclare pas ses raccourcis dans OBS (Paramètres › Raccourcis clavier) n'apparaît pas dans la liste.
+
+## ✨ Nouveautés et mises à jour
+
+À l'ouverture, une fenêtre montre ta version, ses nouveautés et s'il existe une mise à jour (une fois par session du
+navigateur). Coche « Ne plus afficher avant la prochaine version » pour la cacher. Elle se rouvre depuis
+⚙️ › Mise à jour du Stream Deck › ✨ Nouveautés.
+
+## 📨 Signaler un bug ou proposer une idée
+
+⚙️ › **Signaler un bug / une idée** : ouvre le formulaire sur la page GitHub du Stream Deck, avec ta version déjà remplie.
+Il faut un compte GitHub (gratuit). Le message est **public** : n'y mets jamais ton mot de passe OBS, ton code d'activation
+ni ton code d'accès.
 
 ## 3. Sécurité
 

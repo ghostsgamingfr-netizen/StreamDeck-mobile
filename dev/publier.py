@@ -91,6 +91,9 @@ def main():
     names = [r["name"] for r in json.loads(run(GH, "release", "list", "--repo", maj.REPO, "--limit", "100", "--json", "name", check=False) or "[]")]
     if title in names:
         sys.exit(f"La V{num} est déjà publiée : choisis un nouveau numéro avec --numero")
+    # Nouveautés montrées dans la fenêtre d'accueil de cette version (incluses dans le zip)
+    with open(os.path.join(ROOT, "app", "nouveautes.txt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(notes.strip() + "\n")
     paquet.main()
     ver = maj.version()
     zips = sorted(glob.glob(os.path.join(ROOT, "dist", "*.zip")), key=os.path.getmtime)

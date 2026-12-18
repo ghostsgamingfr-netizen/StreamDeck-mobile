@@ -1,0 +1,5 @@
+- Chat YouTube : si tu es en live sur YouTube en même temps que Twitch, tape ton @pseudo YouTube en haut du chat YouTube. Il a son propre chat, séparé de Twitch : onglet « ▶ YouTube » sur téléphone, panneau « Chat YouTube » sur ordinateur. Aucun compte à connecter
+- Réactions YouTube : un Super Chat (à partir d'un montant), un nouveau membre ou des abonnements offerts peuvent lancer une action
+- Raccourcis OBS : un bouton peut déclencher n'importe quel raccourci d'OBS ou de ses plugins, même quand OBS est sur un autre PC
+- Au lancement, une fenêtre montre ta version, ses nouveautés et si une mise à jour existe
+- Signaler un bug ou proposer une idée : nouveau bouton dans ⚙️, qui ouvre un formulaire sur GitHub avec ta version déjà remplie

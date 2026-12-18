@@ -12,8 +12,10 @@ import socket
 import threading
 import time
 
-TYPES = ("allsub", "sub", "gift", "bits", "raid")  # allsub = sub, réabonnement ou sub offert
-COUNTED = ("gift", "bits", "raid")                 # ceux qui ont une quantité (réglage « à partir de »)
+TWITCH = ("allsub", "sub", "gift", "bits", "raid")  # allsub = sub, réabonnement ou sub offert
+YOUTUBE = ("yt_super", "yt_member", "yt_gift")      # Super Chat (montant), nouveau membre, abonnements offerts (youtube.py)
+TYPES = TWITCH + YOUTUBE
+COUNTED = ("gift", "bits", "raid", "yt_super", "yt_gift")  # ceux qui ont une quantité (réglage « à partir de »)
 MAX_RULES = 30
 CHANNEL_RE = re.compile(r"^[a-z0-9_]{2,25}$")
 LINE_RE = re.compile(r"^(?:@(\S+) )?(?::(\S+) )?(\S+)(?: (.*))?$")
@@ -75,6 +77,10 @@ def active(cfg):
     return [r for r in rules(cfg) if r.get("on", True) and r.get("event") in TYPES and isinstance(r.get("action"), dict)]
 
 
+def wants_youtube(cfg):
+    return any(r["event"] in YOUTUBE for r in active(cfg))
+
+
 def matching(cfg, ev):
     """Réactions à lancer. Avec plusieurs paliers (100 bits, 1000 bits…), seulement le plus haut atteint."""
     out = []
@@ -91,7 +97,10 @@ def text(ev):
     return {"sub": f"{ev['who']} s'est abonné(e)",
             "gift": f"{ev['who']} a offert {n} sub{'s' if n > 1 else ''}",
             "bits": f"{ev['who']} : {n} bit{'s' if n > 1 else ''}",
-            "raid": f"Raid de {ev['who']} ({n})"}[ev["event"]]
+            "raid": f"Raid de {ev['who']} ({n})",
+            "yt_super": f"Super Chat de {ev['who']} ({ev.get('amount') or n})",
+            "yt_member": f"{ev['who']} est devenu(e) membre (YouTube)",
+            "yt_gift": f"{ev['who']} a offert {n} abonnement{'s' if n > 1 else ''} (YouTube)"}[ev["event"]]
 
 
 class Events:
@@ -114,7 +123,7 @@ class Events:
     # ---- Lecture du chat ----
     def _wanted(self, force=False):
         """Chaîne à suivre, "" si aucune réaction n'est activée."""
-        if not force and not active(self.config()):
+        if not force and not any(r["event"] in TWITCH for r in active(self.config())):
             return ""
         ch = str(self.channel_fn() or "").strip().lstrip("#@").lower()
         return ch if CHANNEL_RE.match(ch) else ""

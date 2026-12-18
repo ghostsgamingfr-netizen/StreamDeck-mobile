@@ -1,0 +1,53 @@
+name: 🐞 Signaler un bug
+description: Quelque chose ne marche pas comme prévu
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de prendre le temps de signaler ce problème !
+        ⚠️ Ce message est **public** : n'y mets jamais ton mot de passe OBS, ton code d'activation, ton code d'accès ni d'adresse IP.
+  - type: textarea
+    id: probleme
+    attributes:
+      label: Que se passe-t-il ?
+      description: Décris le problème le plus précisément possible.
+    validations:
+      required: true
+  - type: textarea
+    id: etapes
+    attributes:
+      label: Comment le reproduire ?
+      placeholder: |
+        1. J'appuie sur…
+        2. Puis…
+        3. Et là…
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Qu'est-ce qui devrait se passer ?
+  - type: input
+    id: version
+    attributes:
+      label: Version du Stream Deck
+      description: Remplie automatiquement depuis ⚙️ (sinon, elle est affichée dans ⚙️ › Mise à jour).
+  - type: input
+    id: appareil
+    attributes:
+      label: Appareil et navigateur
+      placeholder: "ex. téléphone Android, Chrome"
+  - type: dropdown
+    id: logiciel
+    attributes:
+      label: Logiciel de stream
+      options:
+        - OBS Studio
+        - Streamlabs Desktop
+        - Aucun / pas concerné
+  - type: textarea
+    id: journal
+    attributes:
+      label: Journal (facultatif)
+      description: Icône du Stream Deck en bas à droite › « Ouvrir le journal », copie les dernières lignes. Relis-les avant d'envoyer.
+      render: text
