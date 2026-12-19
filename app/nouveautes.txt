@@ -1,3 +1,2 @@
-- Plugins Aitum : un bouton peut démarrer ou arrêter une plateforme d'Aitum Multistream (ou toutes d'un coup) et piloter Aitum Vertical (live, enregistrement, clip et scène verticale). Le bouton s'allume quand la plateforme est en live
-- Réaction à l'arrivée dans le chat (Twitch et YouTube) : au premier message de chaque personne pendant le live, pour tout le monde ou seulement certains pseudos (ex. faire clignoter les lampes quand ton modo arrive), avec une pause anti-boucle, l'option « seulement les tout nouveaux » sur Twitch et {pseudo} pour souhaiter la bienvenue dans le chat
-- Lampes LSC / Smart Life : ton Access ID et ton Access Secret Tuya peuvent être mémorisés sur ton PC (chiffrés par Windows). Plus besoin de les retrouver pour ajouter une nouvelle lampe
+- Nouveau bouton plus simple : « ＋ Ajouter » demande d'abord ce que le bouton doit faire (live, scène, micro, son, lampes, Multistream, plusieurs actions…), propose tes scènes et sources d'OBS, puis remplit tout : il ne reste qu'à vérifier
+- Visite guidée : au premier lancement, une visite montre chaque partie de l'écran et des réglages. Relance-la quand tu veux depuis ⚙️ › 🎓 Visite guidée

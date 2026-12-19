@@ -173,8 +173,10 @@ Bouton **✏️** en haut à droite → mode édition :
 - **Modifier** : touche un bouton → nom, icône, couleur, action, double appui, page.
 - **Changer de page** : lâche le bouton sur l'onglet d'une autre page.
 - **Dupliquer** : bouton 📄 dans la fenêtre du bouton (choisis la page avant pour le copier ailleurs).
-- **Ajouter** : tuile « ＋ Ajouter » à la fin de chaque page (bouton ou curseur de volume).
-  Les scènes et sources d'OBS sont proposées automatiquement.
+- **Ajouter** : tuile « ＋ Ajouter » à la fin de chaque page. Un **assistant** demande d'abord ce que le bouton doit faire
+  (lancer le live, changer de scène, couper le micro, jouer un son, lampes, Multistream, plusieurs actions…), propose les
+  scènes et sources d'OBS à toucher, puis ouvre l'éditeur déjà rempli avec un conseil : il ne reste qu'à vérifier et
+  enregistrer. « Éditeur complet » (ou la case « Je connais ») pour passer directement à l'éditeur.
 - **Pages** : ajouter / renommer / supprimer dans ⚙️ → Personnalisation.
 
 Actions disponibles dans l'éditeur : live, enregistrement, replay, scène, couper/rétablir une source, **afficher/masquer une source**,
@@ -448,6 +450,13 @@ Le Stream Deck sait piloter ces deux plugins (éditeur d'un bouton › groupe **
 
 Les autres plugins se pilotent par leurs raccourcis (ci-dessus) quand ils en déclarent. obs-websocket ne permet pas de
 découvrir tout seul les commandes des plugins : chaque plugin est ajouté à la main. Dis-moi lesquels tu utilises.
+
+## 🎓 Visite guidée
+
+Au premier lancement, après l'assistant de configuration, une visite guidée montre chaque partie de l'écran (boutons,
+pages, chat, voyant OBS, ✏️, 📱, plein écran) puis les menus des réglages (Configuration et Personnalisation).
+Elle se relance depuis ⚙️ › **🎓 Visite guidée** (aussi proposée dans la fenêtre d'accueil d'un nouvel appareil).
+Flèches ← → du clavier pour avancer, Échap pour quitter.
 
 ## ✨ Nouveautés et mises à jour
 

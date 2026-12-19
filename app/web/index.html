@@ -495,6 +495,31 @@
     background: var(--err); color: #fff; font-weight: 650; animation: pulse .7s 8 alternate; }
   #alert span { flex: 1; }
   #alert button { font: inherit; font-size: 13px; border: 0; border-radius: 9px; padding: 8px 12px; background: rgba(0,0,0,.28); color: #fff; cursor: pointer; }
+  /* ---- Assistant de création d'un bouton ---- */
+  .wzh { margin: 14px 0 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .wzg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .wzc { display: flex; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    border-radius: 12px; padding: 10px; font: inherit; cursor: pointer; min-height: 62px; }
+  .wzc:hover, .wzc:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+  .wzc .e { font-size: 26px; flex: none; width: 34px; text-align: center; }
+  .wzc b { display: block; font-size: 14px; line-height: 1.25; } .wzc small { color: var(--muted); font-size: 12px; line-height: 1.3; display: block; }
+  .wzchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .wzchips button { border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 99px; padding: 9px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .wzchips button:hover { border-color: var(--accent); }
+  .wzguide { margin: 8px 0 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 16%, var(--panel)); font-size: 13px; line-height: 1.5; }
+  .wzguide a { color: var(--text); }
+  @media (max-width: 420px) { .wzg { grid-template-columns: 1fr; } }
+
+  /* ---- Visite guidée ---- */
+  #tour { position: fixed; inset: 0; z-index: 60; }
+  #tour .tspot { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0,0,0,.66), 0 0 0 3px var(--accent), 0 0 24px var(--accent);
+    transition: all .25s ease; pointer-events: none; }
+  #tour .tspot.none { box-shadow: 0 0 0 9999px rgba(0,0,0,.66); width: 0; height: 0; left: 50%; top: 50%; }
+  #tour .tcard { position: fixed; width: min(340px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 14px 16px; box-shadow: 0 16px 50px rgba(0,0,0,.6); transition: top .25s ease, left .25s ease; }
+  #tour .tcard h3 { margin: 0 0 6px; font-size: 17px; } #tour .tcard p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
+  #tour .tfoot { display: flex; align-items: center; gap: 6px; margin-top: 12px; } #tour .tfoot .n { color: var(--muted); font-size: 12px; flex: 1; }
+  #tour .tbar { height: 4px; border-radius: 4px; background: var(--line); margin-top: 10px; overflow: hidden; } #tour .tbar i { display: block; height: 100%; background: var(--accent); }
 </style>
 </head>
 <body>
@@ -550,6 +575,7 @@
 <div id="editor" class="hidden"><div class="edbox" role="dialog" aria-label="Modifier le bouton"></div></div>
 <datalist id="dlScenes"></datalist><datalist id="dlAudio"></datalist>
 
+<div id="tour" class="hidden" role="dialog" aria-label="Visite guidée"><div class="tspot"></div><div class="tcard"></div></div>
 <div id="lock" class="hidden"><div class="lkbox">
   <h2>🔒 Stream Deck bloqué</h2>
   <p>Il faut un <b>code d'activation</b> pour utiliser le Stream Deck. Demande-le à la personne qui te l'a fourni, puis colle-le ici.</p>
@@ -792,7 +818,7 @@
     if (editing) {
       const add = el("button", "btn add");
       add.append(el("span", "ic", "＋"), el("span", "lb", "Ajouter"));
-      add.onclick = () => openEditor(p, null);
+      add.onclick = () => openWizard(p);
       grid.appendChild(add);
       enableDrag(grid, p);
     } else if (fixed) {
@@ -1924,7 +1950,7 @@
           <p class="hint">Un souci ou une envie d'amélioration ? Envoie-le directement sur la page GitHub du Stream Deck. La version de ton Stream Deck est remplie toute seule.</p>
           <div class="srow"><button type="button" class="sb" data-report="bug">🐞 Signaler un bug</button><button type="button" class="sb" data-report="idee">💡 Proposer une amélioration</button></div>
           <p class="hint">Il faut un compte GitHub (gratuit). ⚠️ Le message est <b>public</b> : n'y mets jamais ton mot de passe OBS, ton code d'activation ni ton code d'accès.</p>`) : ""}
-        <div class="srow"><button class="sb" id="sWizard">🧭 Assistant de configuration (avec tuto OBS)</button>
+        <div class="srow"><button class="sb" id="sTour">🎓 Visite guidée</button><button class="sb" id="sWizard">🧭 Assistant de configuration (avec tuto OBS)</button>
         ${onServerPc() ? `<button class="sb" id="sLnk">🖥️ Créer le raccourci sur le Bureau</button>` : ""}</div>
       </div>
 
@@ -1975,6 +2001,7 @@
     $("sSplit").onchange = (e) => { L.chatSplit = e.target.checked; apply(); };
     $("sPos").onchange = (e) => { L.chatPos = e.target.value; apply(); };
     $("sWizard").onclick = () => { closeSettings(); openSetup(); };
+    $("sTour").onclick = () => { closeSettings(); startTour(); };
     if ($("sLnk")) $("sLnk").onclick = makeShortcut;
     $("sMode").onchange = (e) => { mode = e.target.value; store.set("sd_mode", mode); render(); buildSettings(); };
     $("zMinus").onclick = () => setZoom(curZoom() - 0.1);
@@ -2730,6 +2757,99 @@
     if (!lines.length) return `<p class="hint">Pas de détail pour cette version.</p>`;
     return `<ul>${lines.map((l) => `<li>${esc(l.replace(/^[-•*]\s*/, ""))}</li>`).join("")}</ul>`;
   }
+  // ---- Visite guidée : montre chaque partie de l'écran et des réglages (1er lancement, ou ⚙️ › 🎓) ----
+  const TOUR = () => {
+    const ph = document.body.classList.contains("phone");
+    return [
+      { t: "👋 Bienvenue !", x: "Petite visite d'une minute pour découvrir ton Stream Deck. Tu peux la relancer quand tu veux depuis ⚙️ › 🎓 Visite guidée." },
+      { s: "#work .grid", t: "🎛️ Tes boutons", x: "Un appui = une action : changer de scène, lancer le live, couper le micro, jouer un son… Un bouton s'allume quand son action est en cours (scène affichée, micro coupé…)." },
+      { s: ph ? "#tabs" : "#work .ptabs", t: "📑 Les pages", x: "Range tes boutons par pages (Stream, Audio, Apps…). Touche un onglet pour changer de page." },
+      { s: "#work .chatp", t: "💬 Le chat", x: "Le chat de ta chaîne Twitch (et un chat YouTube séparé si tu veux). Tape le nom de la chaîne en haut du chat." },
+      { s: "#obsPill", t: "🎬 Le voyant OBS", x: "Vert = OBS connecté. Pendant le live, touche-le pour voir la santé du live (débit, images perdues…)." },
+      { s: "#editBtn", t: "✏️ Modifier tes boutons", x: "Ajoute, déplace, modifie ou supprime tes boutons. « ＋ Ajouter » te guide pas à pas : tu choisis ce que le bouton doit faire, il se remplit tout seul." },
+      { s: "#qrBtn", t: "📱 Sur ton téléphone", x: "Un QR code à scanner avec ton téléphone (même Wi-Fi que le PC) : le Stream Deck s'ouvre dessus, sans rien installer." },
+      { s: "#fsBtn", t: "⛶ Plein écran", x: "Cache la barre du navigateur pour profiter de tout l'écran (touche F sur ordinateur)." },
+      { s: "#setBtn", t: "⚙️ Les réglages", x: "Tout le reste est ici. Jetons un œil dedans !" },
+      { s: '[data-mt="conf"]', pane: "conf", t: "🔌 Configuration", x: "Ce qui se connecte : OBS ou Streamlabs, ton compte Twitch, les lampes, les alertes, la sauvegarde et les mises à jour." },
+      { s: '[data-sec="conn"] summary', pane: "conf", t: "🎬 OBS / Streamlabs", x: "L'adresse et le mot de passe pour piloter OBS (même sur un autre PC). Le voyant dit si c'est connecté." },
+      { s: '[data-sec="ev"] summary', pane: "conf", t: "⚡ Réactions au live", x: "Un sub, un raid, des bits, un Super Chat ou quelqu'un qui arrive dans le chat ? Les lampes clignotent, un son part… tout seul." },
+      { s: '[data-mt="look"]', pane: "look", t: "🎨 Personnalisation", x: "Ici, tu changes le look du Stream Deck." },
+      { s: '[data-sec="look"] summary', pane: "look", t: "🎨 Apparence", x: "Thèmes tout prêts (Twitch, Néon, Océan…) ou tes propres couleurs, police, style des boutons, fond d'écran." },
+      { s: '[data-sec="disp"] summary', pane: "look", t: "🔍 Affichage et zoom", x: "La taille des boutons et le mode téléphone / ordinateur." },
+      { s: '[data-sec="chat"] summary', pane: "look", t: "💬 Chat", x: "Taille du texte, heure des messages, onglet chat sur téléphone, chaîne YouTube…" },
+      { s: '[data-sec="pages"] summary', pane: "look", t: "📑 Pages de boutons", x: "Ajoute, renomme ou supprime des pages, et choisis le nombre de colonnes." },
+      ...(ph ? [] : [{ s: '[data-sec="cols"] summary', pane: "look", t: "🧱 Colonnes et panneaux", x: "Sur ordinateur : place tes pages et le chat en colonnes, comme tu veux." }]),
+      { t: "🎉 C'est parti !", x: "Tu sais tout ! Commence par ✏️ puis ＋ Ajouter pour créer ton premier bouton. Pour revoir cette visite : ⚙️ › 🎓 Visite guidée.", end: true },
+    ];
+  };
+  let TR = null;
+  const visibleEl = (s) => { const e = s && document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 ? e : null; };
+  function startTour() {
+    closePop(); closeInfo(); closeEditor();
+    if (editing) $("editDone").click();
+    if (!$("settings").classList.contains("hidden")) closeSettings();
+    TR = { steps: TOUR().filter((x) => !x.s || x.pane || visibleEl(x.s)), n: 0, tok: 0 };  // seulement ce qui existe sur cet écran
+    $("tour").classList.remove("hidden");
+    showTourStep(0, 1);
+  }
+  function endTour() {
+    if (!TR) return;
+    TR = null; store.set("sd_tour", "1");
+    $("tour").classList.add("hidden");
+    if (!$("settings").classList.contains("hidden")) closeSettings();
+  }
+  function showTourStep(n, dir) {
+    if (!TR) return;
+    const steps = TR.steps;
+    if (n < 0) n = 0;
+    if (n >= steps.length) return endTour();
+    const st = steps[n], tok = ++TR.tok;
+    TR.n = n;
+    if (st.pane) {
+      if ($("settings").classList.contains("hidden")) openSettings();
+      showTab(st.pane);
+    } else if (!$("settings").classList.contains("hidden")) closeSettings();
+    const el0 = st.s ? document.querySelector(st.s) : null;
+    if (st.s && el0) el0.scrollIntoView({ block: "center" });
+    setTimeout(() => {
+      if (!TR || tok !== TR.tok) return;  // on a déjà avancé (appuis rapides)
+      const e = st.s ? visibleEl(st.s) : null;
+      if (st.s && !e) { steps.splice(n, 1); return showTourStep(dir > 0 ? n : n - 1, dir); }  // pas à l'écran : on l'enlève
+      const spot = $("tour").querySelector(".tspot"), card = $("tour").querySelector(".tcard");
+      card.innerHTML = `<h3>${st.t}</h3><p>${st.x}</p><div class="tbar"><i style="width:${Math.round((n + 1) / steps.length * 100)}%"></i></div>
+        <div class="tfoot"><span class="n">${n + 1} / ${steps.length}</span>${st.end ? "" : `<button class="sb" id="tSkip">Passer</button>`}${n ? `<button class="sb" id="tPrev">←</button>` : ""}<button class="sb primary" id="tNext">${st.end ? "Terminer" : n ? "Suivant →" : "C'est parti →"}</button></div>`;
+      if (e) {
+        const r = e.getBoundingClientRect(), pad = 6;
+        spot.classList.remove("none");
+        Object.assign(spot.style, { left: r.left - pad + "px", top: r.top - pad + "px", width: r.width + pad * 2 + "px", height: Math.min(r.height, innerHeight * .7) + pad * 2 + "px" });
+        const cw = card.offsetWidth, chh = card.offsetHeight, below = r.bottom + 14 + chh < innerHeight, above = r.top - 14 - chh > 10;
+        const side = !below && !above ? (r.left > cw + 30 ? "left" : innerWidth - r.right > cw + 30 ? "right" : "") : "";
+        if (side) {  // grande zone (ex. le chat) : la bulle se met à côté
+          card.style.top = Math.max(10, Math.min(innerHeight - chh - 10, r.top + Math.min(r.height, innerHeight) / 2 - chh / 2)) + "px";
+          card.style.left = (side === "left" ? r.left - cw - 18 : r.right + 18) + "px";
+        } else {
+          card.style.top = (below ? r.bottom + 14 : above ? r.top - 14 - chh : innerHeight - chh - 10) + "px";
+          card.style.left = Math.max(10, Math.min(innerWidth - cw - 10, r.left + r.width / 2 - cw / 2)) + "px";
+        }
+      } else {
+        spot.classList.add("none"); spot.removeAttribute("style");
+        card.style.top = Math.max(10, innerHeight / 2 - card.offsetHeight / 2) + "px";
+        card.style.left = Math.max(10, innerWidth / 2 - card.offsetWidth / 2) + "px";
+      }
+      $("tNext").onclick = () => showTourStep(n + 1, 1);
+      if ($("tPrev")) $("tPrev").onclick = () => showTourStep(n - 1, -1);
+      if ($("tSkip")) $("tSkip").onclick = endTour;
+      $("tNext").focus();
+    }, st.s ? 280 : 30);
+  }
+  addEventListener("resize", () => { if (TR) showTourStep(TR.n, 1); });
+  document.addEventListener("keydown", (e) => {
+    if (!TR) return;
+    if (e.key === "Escape") { e.stopImmediatePropagation(); endTour(); }
+    else if (e.key === "ArrowRight") { e.stopImmediatePropagation(); showTourStep(TR.n + 1, 1); }
+    else if (e.key === "ArrowLeft") { e.stopImmediatePropagation(); showTourStep(TR.n - 1, -1); }
+  }, true);
+
   async function showHello(force) {
     if (!force) {
       if (store.get("sd_hello_seen") === config.version && sessionStorage.getItem("sd_hello") === "1") return;
@@ -2740,9 +2860,11 @@
     $("helloT").textContent = `🎛️ Stream Deck mobile${config.number ? " V" + config.number : ""}`;
     $("helloOff").checked = localStorage.getItem("sd_hello_off") === config.version;
     const u = config.update || {};
-    $("helloB").innerHTML = `<p class="hint">Version installée : <b>${esc(verText(config.version, config.number))}</b></p>
+    $("helloB").innerHTML = (store.get("sd_tour") ? "" : `<div class="wzguide">🎓 Nouveau ici ? <a href="#" id="helloTour">Fais la visite guidée</a> : une minute pour découvrir chaque menu.</div>`) +
+      `<p class="hint">Version installée : <b>${esc(verText(config.version, config.number))}</b></p>
       <h3>✨ Nouveautés de cette version</h3>${notesHtml(config.notes)}${u.online ? `<h3>🔄 Mise à jour</h3><div id="helloUp"><p class="hint">Recherche d'une nouvelle version…</p></div>` : ""}`;
     $("hello").classList.remove("hidden");
+    if ($("helloTour")) $("helloTour").onclick = (e) => { e.preventDefault(); closeHello(); startTour(); };
     if (!u.online) return;
     let up = u, err = "";
     if (isLocal()) try { up = (await api("/api/update/online", { method: "POST", body: "{}" })).update; config.update = up; state.update = up.version; paintState(); } catch (e) { err = e.message; }
@@ -2781,11 +2903,13 @@
   }
   function closeSetup() { $("setup").classList.add("hidden"); SU = null; }
   async function finishSetup(skip) {
+    const first = SU?.firstRun;
     if (SU?.firstRun && !SU.applied) {
       try { const r = await api("/api/setup", { method: "POST", body: JSON.stringify({ skip: true }) }); config = r.config; } catch {}
     }
     closeSetup();
     if (!skip) toast("C'est prêt ! Tu peux tout modifier avec ✏️ et ⚙️", true);
+    if (!skip && first && !store.get("sd_tour")) setTimeout(startTour, 500);  // 1re installation : on enchaîne sur la visite guidée
   }
   $("setup").addEventListener("click", (e) => { if (e.target.id === "setup") closeSetup(); });
 
@@ -3215,16 +3339,93 @@
   };
 
   let ed = null;
-  function openEditor(p, i) {
+  // ---- Assistant de création : premier écran de « ＋ Ajouter », pour être guidé pas à pas ----
+  const WZ = () => [
+    ["Le live", [["live", "🔴", "Lancer / couper le live", "Démarre ou arrête le stream"], ["rec", "⏺️", "Enregistrer", "Démarre ou arrête l'enregistrement"],
+      ["clip", "✂️", "Clip (replay)", "Garde les dernières secondes"], ...(editInfo.plugins?.multistream ? [["ms", "📡", "Multistream (Aitum)", "Une plateforme ou toutes"]] : [])]],
+    ["Scènes et son", [["scene", "🎬", "Changer de scène", "Passe sur une scène d'OBS"], ["mute", "🎙️", "Couper le micro ou un son", "Coupe / rétablit une source audio"],
+      ["slider", "🎚️", "Curseur de volume", "Règle le volume d'une source"], ["source", "👁️", "Afficher / masquer", "Une image, une caméra, une alerte…"]]],
+    ["Ambiance", [["sound", "🎵", "Jouer un son", "Soundboard : applaudissements, buzzer…"], ["lamp", "💡", "Lampes", "Allumer, couleur, clignoter…"],
+      ["twitch", "💜", "Twitch", "Marqueur, pub, message, raid…"], ["lslider", "🔆", "Curseur de lampe", "Luminosité + couleur"]]],
+    ["Pour aller plus loin", [["multi", "🧩", "Plusieurs actions", "Ex. : scène + micro coupé + son"], ["timer", "⏲️", "Faire plus tard", "Ex. : couper le live dans 2 min"],
+      ["pc", "🖥️", "Sur le PC", "Lien, programme, raccourci clavier"]]],
+  ];
+  let WZS = null;
+  function openWizard(p) {
+    if (!editInfo) return;
+    if (store.get("sd_wz_off") === "1") return openEditor(p, null);
+    WZS = { p };
+    drawWizard();
+    $("editor").classList.remove("hidden");
+  }
+  function drawWizard(pick) {
+    const box = $("editor").firstElementChild, det = editInfo.detected || {};
+    ed = null;
+    if (!pick) {
+      box.innerHTML = `<div class="edhead"><h2>✨ Nouveau bouton</h2><button class="hbtn" id="wzX" aria-label="Fermer">✕</button></div>
+        <p class="hint" style="margin:0">Que doit faire ce bouton ? Choisis, je pré-remplis tout : il ne restera qu'à vérifier.</p>
+        ${WZ().map(([g, items]) => `<div class="wzh">${esc(g)}</div><div class="wzg">${items.map(([k, e, t, s]) => `<button type="button" class="wzc" data-wz="${k}"><span class="e">${e}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join("")}</div>`).join("")}
+        <label class="chk" style="margin-top:16px"><input type="checkbox" id="wzOff"> Je connais : ouvrir directement l'éditeur complet la prochaine fois</label>
+        <div class="edfoot"><button class="sb" id="wzFull">Éditeur complet</button><span class="grow"></span><button class="sb" id="wzCancel">Annuler</button></div>`;
+      box.querySelectorAll("[data-wz]").forEach((b) => b.onclick = () => wizardPick(b.dataset.wz));
+      $("wzFull").onclick = () => { saveWzOff(); openEditor(WZS.p, null); };
+    } else {
+      const [title, hint, list, make, other] = pick;
+      box.innerHTML = `<div class="edhead"><h2>${title}</h2><button class="hbtn" id="wzX" aria-label="Fermer">✕</button></div>
+        <p class="hint" style="margin:0">${hint}</p>
+        ${list.length ? `<div class="wzchips">${list.map((x, n) => `<button type="button" data-wzi="${n}">${esc(x[1])}</button>`).join("")}</div>` : `<div class="det wa">${esc(det.error ? "OBS n'est pas connecté : " + det.error : "Rien trouvé dans OBS.")} Tape le nom exact ci-dessous.</div>`}
+        ${other ? fld(list.length ? "Ou tape le nom" : "Nom exact dans OBS", `<div class="two"><input id="wzName" placeholder="${esc(other)}"><button type="button" class="sb" id="wzGo">OK</button></div>`) : ""}
+        <div class="edfoot"><button class="sb" id="wzBack">← Retour</button><span class="grow"></span><button class="sb" id="wzCancel">Annuler</button></div>`;
+      box.querySelectorAll("[data-wzi]").forEach((b) => b.onclick = () => make(list[+b.dataset.wzi][0]));
+      if ($("wzGo")) { const go = () => { const v = $("wzName").value.trim(); if (v) make(v); else $("wzName").focus(); }; $("wzGo").onclick = go; $("wzName").onkeydown = (e) => { if (e.key === "Enter") go(); }; }
+      $("wzBack").onclick = () => drawWizard();
+    }
+    $("wzX").onclick = $("wzCancel").onclick = () => { saveWzOff(); closeEditor(); };
+  }
+  function saveWzOff() { if ($("wzOff")?.checked) store.set("sd_wz_off", "1"); }
+  function wizardPick(k) {
+    saveWzOff();
+    const det = editInfo.detected || {}, p = WZS.p, lamps = [...(editInfo.lsc?.lights || []), ...(editInfo.hue?.lights || [])];
+    const go = (pre, guide) => openEditor(p, null, pre, guide);
+    const st = (do_, extra = {}) => ({ type: "stream", do: do_, ...extra });
+    const audio = (det.audio || []).map((n) => [n, n]);
+    const done = "Vérifie le nom, l'icône et la couleur, puis touche <b>Enregistrer</b>.";
+    switch (k) {
+      case "live": return go({ label: "Live", icon: "🔴", color: "#e5484d", confirm: true, action: st("toggle_stream") }, `Un appui lance le live, un autre l'arrête. Le <b>double appui</b> est coché pour éviter de couper par erreur. ${done}`);
+      case "rec": return go({ label: "Enregistrer", icon: "⏺️", color: "#f76b15", action: st("toggle_record") }, `Un appui démarre l'enregistrement, un autre l'arrête. ${done}`);
+      case "clip": return go({ label: "Clip", icon: "✂️", color: "#8e4ec6", action: st("save_replay") }, `Sauvegarde le replay d'OBS : il faut l'activer dans OBS (Paramètres › Sortie › Tampon de relecture). ${done}`);
+      case "scene": return drawWizard(["🎬 Quelle scène ?", "Touche la scène sur laquelle ce bouton doit passer. Le bouton s'allumera quand elle est affichée.",
+        (det.scenes || []).map((n) => [n, n]), (n) => go({ label: n.slice(0, 40), icon: "🎬", color: "#3e63dd", action: st("scene", { scene: n }) }, done), "ex. Scène jeu"]);
+      case "mute": return drawWizard(["🎙️ Quel son couper ?", "Touche la source audio. Le bouton s'allumera quand elle est coupée.",
+        audio, (n) => go({ label: n.slice(0, 40), icon: /mic/i.test(n) ? "🎙️" : "🔊", color: "#30a46c", action: st("toggle_mute", { source: n }) }, done), "ex. Mic/Aux"]);
+      case "slider": return drawWizard(["🎚️ Le volume de quoi ?", "Touche la source audio. Le curseur prend toute une ligne ; touche son icône pour couper / rétablir le son.",
+        audio, (n) => go({ kind: "slider", label: n.slice(0, 40), icon: /mic/i.test(n) ? "🎙️" : "🔊", color: "#30a46c", source: n, action: st("toggle_mute", { source: n }) }, done), "ex. Audio du bureau"]);
+      case "ms": return drawWizard(["📡 Quelle plateforme ?", "Les plateformes réglées dans le panneau Aitum Multistream d'OBS. Le bouton s'allume pendant leur live.",
+        [["*", "📡 Toutes"], ...editInfo.plugins.multistream.map((o) => [o.name, o.name])], (n) => go({ label: n === "*" ? "Multistream" : n.slice(0, 40), icon: "📡", color: "#8e4ec6", action: { type: "multistream", do: "toggle", name: n } }, done), ""]);
+      case "source": return go({ label: "", icon: "👁️", color: "#12a594", action: st("toggle_source", { scene: "", source: "" }) }, `Choisis la <b>source</b> (et sa scène si besoin) dans les listes ci-dessous. ${done}`);
+      case "sound": return go({ label: "Son", icon: "🎵", color: "#d6409f", action: { type: "sound", do: "play", file: "", volume: 100 } }, `Choisis un <b>son</b> dans la liste (21 sons inclus) ou ajoute le tien (MP3, WAV). Écoute-le avec ▶. ${done}`);
+      case "lamp": return go({ label: "Lampe", icon: "💡", color: "#ffc53d", action: { type: "hue", do: "toggle", target: lamps[0]?.id || "" } },
+        lamps.length ? `Choisis la <b>lampe</b> et ce qu'elle doit faire (allumer, couleur, clignoter…) dans « Action ». ${done}` : `⚠️ Aucune lampe associée : commence par ⚙️ › Lampes Philips Hue ou LSC. ${done}`);
+      case "lslider": return go({ kind: "hue", label: "Lampe", icon: "💡", color: "#ffc53d", hue: lamps[0]?.id || "", action: { type: "hue", do: "toggle", target: lamps[0]?.id || "" } },
+        lamps.length ? `Choisis la <b>lampe</b>. Le curseur règle la luminosité ; la petite roue colorée ouvre le cercle chromatique. ${done}` : `⚠️ Aucune lampe associée : commence par ⚙️ › Lampes. ${done}`);
+      case "twitch": return go({ label: "Marqueur", icon: "📍", color: "#8e4ec6", action: { type: "twitch", do: "marker" } }, `Choisis l'action Twitch dans « Action » (marqueur, pub, message, mode lent, raid…). Il faut connecter ton compte dans ⚙️ › Compte Twitch. ${done}`);
+      case "multi": return go({ label: "", icon: "🧩", color: "#3e63dd", action: { type: "multi", steps: [st("scene", { scene: "" })] } }, `Règle l'action <b>1</b>, puis <b>＋ Ajouter une action</b> pour la suivante. Elles s'enchaînent de haut en bas (ajoute « ⏳ Attendre » entre deux si besoin). ${done}`);
+      case "timer": return go({ label: "Plus tard", icon: "⏲️", color: "#f76b15", action: newAct("later", st("scene", { scene: "" }), {}) }, `Règle la <b>durée</b>, puis ce qui se passera à la fin. Un badge montre le compte à rebours ; « Annuler un minuteur » l'arrête. ${done}`);
+      case "pc": return go({ label: "Lien", icon: "🌐", color: "#0090ff", action: { type: "url", url: "" } }, `Ouvre un <b>lien</b> sur le PC. Dans « Action », tu peux aussi choisir un raccourci clavier${editInfo.local ? " ou lancer un programme" : " (lancer un programme : depuis le PC uniquement)"}. ${done}`);
+    }
+  }
+
+  function openEditor(p, i, pre, guide) {
     if (!editInfo) return;
     const src = i == null ? null : editInfo.pages[p]?.[i];
     if (i != null && !src) return toast("Bouton introuvable : recharge la page");
     const d = src ? JSON.parse(JSON.stringify(src))
-      : { kind: "button", label: "", icon: "⭐", color: "#0090ff", action: { type: "stream", do: "scene", scene: "" } };
+      : { kind: "button", label: "", icon: "⭐", color: "#0090ff", action: { type: "stream", do: "scene", scene: "" }, ...(pre || {}) };
     d.action = d.action || { type: "stream", do: "toggle_mute", source: d.source || "" };
     d.page = p;
     d.stateMode = !src ? "auto" : !d.state ? "none" : d.state === autoState(d) ? "auto" : "keep";
-    ed = { p, i, d, orig: d.action, armed: false };
+    ed = { p, i, d, orig: d.action, armed: false, guide: i == null ? guide || "" : "" };
+    WZS = i == null ? { p } : null;
     const clean = () => JSON.stringify({ ...d, page: 0 });
     ed.clean = clean; ed.was = clean();
     drawEditor();
@@ -3456,6 +3657,7 @@
       ${fld("Nom (facultatif)", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="ex. Fête des subs">`)}
       <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button>`}<span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>` : `
       <div class="edhead"><div class="edprev" id="edPrev"></div><h2>${i == null ? "Ajouter" : "Modifier"}</h2><button class="hbtn" id="edX" aria-label="Fermer">✕</button></div>
+      ${i == null && store.get("sd_wz_off") !== "1" ? `<div class="wzguide">✨ ${ed.guide || "Choisis l'action, puis vérifie le nom, l'icône et la couleur."}<br><a href="#" id="edWz">← Choisir un autre type de bouton</a></div>` : ""}
       <div class="seg"><button type="button" data-kind="button" class="${isSl ? "" : "sel"}">Bouton</button><button type="button" data-kind="slider" class="${d.kind === "slider" ? "sel" : ""}">Curseur de volume</button><button type="button" data-kind="hue" class="${isHue ? "sel" : ""}">Curseur de lampe</button></div>
       ${fld("Nom", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="${isHue ? "ex. Bureau" : isSl ? "ex. Micro" : "ex. Jeu"}">`)}
       ${fld("Icône", `<div class="two"><input data-k="icon" maxlength="16" value="${esc(d.icon || "")}" style="width:72px;flex:none;text-align:center;font-size:20px"><div class="picks">${ICONS.map((x) => `<button type="button" data-icon="${x}">${x}</button>`).join("")}</div></div>`)}
@@ -3547,6 +3749,7 @@
     if ($("edState")) $("edState").onchange = (e) => { d.stateMode = e.target.value; };
     if ($("edPage")) $("edPage").onchange = (e) => { d.page = +e.target.value; };
     $("edX").onclick = closeEditor;
+    if ($("edWz")) $("edWz").onclick = (e) => { e.preventDefault(); WZS = { p: ed.p }; drawWizard(); };
     $("edCancel").onclick = closeEditor;
     $("edSave").onclick = saveEditor;
     if ($("edDel")) $("edDel").onclick = async (e) => {
@@ -3681,7 +3884,7 @@
         firstLoad = false;
         const h = location.hash;
         if (h) history.replaceState(null, "", location.pathname);
-        if (h === "#qr") openInfo(); else if (h === "#settings") openSettings(); else if (h === "#maj") openSettings("majBox"); else if (h === "#setup" || config.setup) openSetup();
+        if (h === "#qr") openInfo(); else if (h === "#tour") startTour(); else if (h === "#settings") openSettings(); else if (h === "#maj") openSettings("majBox"); else if (h === "#setup" || config.setup) openSetup();
         else showHello();
       }
     } catch (e) {
