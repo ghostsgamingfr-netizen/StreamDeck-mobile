@@ -54,6 +54,7 @@ from urllib.parse import parse_qs, urlparse  # noqa: E402
 import hue  # noqa: E402
 import tuya  # noqa: E402
 import evenements  # noqa: E402
+import messages_auto  # noqa: E402
 import youtube  # noqa: E402
 import licence  # noqa: E402
 import sequence  # noqa: E402
@@ -635,6 +636,7 @@ HUE = None
 LSC = None
 LICENCE = None  # code d'activation : sans lui, tout est bloqué
 EVENTS = None  # réactions au live (subs, bits, raids)
+AUTO = None  # messages automatiques dans le chat Twitch
 YOUTUBE = None  # chat YouTube (lecture, réactions)
 SEQ = sequence.Sequences()
 HEALTH = sante.Health()
@@ -854,6 +856,21 @@ def run_action(action, cfg):
         cancel_timer(action.get("id"))
     elif t == "wait":
         time.sleep(float(action.get("ms", 500)) / 1000)
+    elif t == "multi" and action.get("parallel"):  # toutes en même temps ; on attend la fin de chacune
+        errors = []
+
+        def one(n, step):
+            try:
+                run_action(step, cfg)
+            except Exception as e:
+                errors.append((n, e))
+        threads = [threading.Thread(target=one, args=(n, st), daemon=True) for n, st in enumerate(action.get("steps", []), start=1)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join(120)
+        if errors:
+            raise ValueError(" · ".join(f"action n° {n} : {e}" for n, e in sorted(errors, key=lambda x: x[0])))
     elif t == "multi":
         for n, step in enumerate(action.get("steps", []), start=1):
             try:
@@ -1217,7 +1234,10 @@ def clean_action(a, local, old=None):
         raise ValueError("action invalide")
     t = a.get("type")
     if t == "multi":
-        return {"type": "multi", "steps": clean_steps(a.get("steps"), local, old)}
+        out = {"type": "multi", "steps": clean_steps(a.get("steps"), local, old)}
+        if a.get("parallel"):
+            out["parallel"] = True
+        return out
     if t == "later":
         return clean_timer(a, local, old)
     if t == "cancel":
@@ -1395,11 +1415,23 @@ def build_event(old, data, local):
             r["min"] = 0
         if not 1 <= r["min"] <= 1000000:
             raise ValueError("la quantité minimum doit être entre 1 et 1 000 000")
-    if data.get("action") is not None:
+    if r["event"] in ("sub", "allsub"):
+        subs = [x for x in evenements.SUBS if x in (data.get("subs") or [])]
+        if subs and len(subs) < len(evenements.SUBS):
+            r["subs"] = subs
+    chat = str(data.get("chat") or "").strip()[:500]
+    if chat and r["event"] in evenements.TWITCH:
+        if chat.startswith(("/", ".")):
+            raise ValueError("le message ne peut pas commencer par / ou . (ce serait une commande du chat)")
+        r["chat"] = chat
+    if isinstance(data.get("action"), dict) and data["action"].get("type") == "none":
+        if not r.get("chat"):
+            raise ValueError("choisis une action, ou écris un message pour le chat")
+    elif data.get("action") is not None:
         r["action"] = clean_action(data["action"], local, (old or {}).get("action"))
     elif (old or {}).get("action"):
         r["action"] = old["action"]
-    else:
+    elif not r.get("chat"):
         raise ValueError("choisis une action")
     return r
 
@@ -1412,6 +1444,14 @@ def apply_event(cfg, req, local):
         if len(lst) >= evenements.MAX_RULES:
             raise ValueError(f"{evenements.MAX_RULES} réactions maximum")
         lst.append(build_event(None, req.get("event"), local))
+        return
+    if op == "eventAddMany":  # assistant des réactions : plusieurs paliers d'un coup (100, 500, 1000 bits…)
+        data = req.get("events")
+        if not isinstance(data, list) or not 1 <= len(data) <= evenements.MAX_RULES:
+            raise ValueError("aucune réaction à créer")
+        if len(lst) + len(data) > evenements.MAX_RULES:
+            raise ValueError(f"{evenements.MAX_RULES} réactions maximum (tu en as déjà {len(lst)})")
+        lst.extend([build_event(None, e, local) for e in data])
         return
     i = req.get("index")
     if not isinstance(i, int) or not 0 <= i < len(lst) or not isinstance(lst[i], dict):
@@ -1426,11 +1466,59 @@ def apply_event(cfg, req, local):
         raise ValueError(f"opération inconnue : {op}")
 
 
+def apply_auto(cfg, req):
+    if not isinstance(cfg.get("messages_auto"), list):
+        cfg["messages_auto"] = []
+    lst, op = cfg["messages_auto"], req.get("op")
+    if op == "autoAdd":
+        if len(lst) >= messages_auto.MAX_RULES:
+            raise ValueError(f"{messages_auto.MAX_RULES} messages automatiques maximum")
+        lst.append(messages_auto.clean(req.get("auto")))
+        return
+    i = req.get("index")
+    if not isinstance(i, int) or not 0 <= i < len(lst) or not isinstance(lst[i], dict):
+        raise ValueError("message automatique introuvable, recharge la page")
+    if op == "autoUpdate":
+        lst[i] = messages_auto.clean(req.get("auto"), lst[i])
+    elif op == "autoToggle":
+        lst[i]["on"] = bool(req.get("on"))
+    elif op == "autoDelete":
+        lst.pop(i)
+    else:
+        raise ValueError(f"opération inconnue : {op}")
+
+
+def is_live(cfg):
+    """En live ? (pour les messages automatiques, même page fermée)"""
+    try:
+        if current_app(cfg) == "obs":
+            return bool(OBS.request("GetStreamStatus").get("outputActive"))
+        return (SL.call("StreamingService", "getModel") or {}).get("streamingStatus") not in ("offline", None)
+    except StreamError:
+        return False
+
+
+def chat_ready():
+    """None si on peut écrire dans le chat, sinon la raison (affichée dans ⚙️)."""
+    if not (TWITCH.data or {}).get("login"):
+        return "connecte ton compte Twitch dans ⚙️ pour envoyer les messages"
+    if not live_channel(CONFIG.get()):
+        return "indique ta chaîne Twitch dans ⚙️ › Personnalisation › Chat"
+    return None
+
+
+def chat_say(message):
+    cfg = CONFIG.get()
+    twitch_action({"type": "twitch", "do": "say", "message": message, "channel": live_channel(cfg)}, cfg)
+
+
 def apply_edit(cfg, req, local):
     pages = cfg.setdefault("pages", [])
     op = req.get("op")
     if str(op).startswith("event"):
         return apply_event(cfg, req, local)
+    if str(op).startswith("auto"):
+        return apply_auto(cfg, req)
 
     def page(i):
         try:
@@ -1661,7 +1749,7 @@ def action_view(a, local, path=""):
                 x["keep"] = where
             steps.append(x)
         if t == "multi":
-            return {"type": "multi", "steps": steps}
+            return {"type": "multi", "steps": steps, "parallel": bool(a.get("parallel"))}
         return {"type": "later", "id": a.get("id") or "minuteur", "label": a.get("label") or a.get("id") or "", "ms": a.get("ms", 0),
                 "si_scene": a.get("si_scene") or "", "steps": steps}
     return {"type": "advanced", "kind": t or "?"}
@@ -1712,14 +1800,15 @@ def apply_connection(cfg, req, local):
 def event_view(r, local):
     return {"event": r.get("event"), "min": r.get("min") or 1, "label": r.get("label") or "", "on": r.get("on", True) is not False,
             "pause": r.get("pause", evenements.PAUSE), "nouveaux": bool(r.get("nouveaux")), "ignore": r.get("ignore") or "",
-            "pseudos": r.get("pseudos") or "",
-            "action": action_view(r.get("action") or {}, local)}
+            "pseudos": r.get("pseudos") or "", "chat": r.get("chat") or "", "subs": r.get("subs") or list(evenements.SUBS),
+            "action": action_view(r["action"], local) if isinstance(r.get("action"), dict) else {"type": "none"}}
 
 
 def edit_info(cfg, local):
     lst = cfg.get("evenements")
     return {"local": local,
             "events": [event_view(r if isinstance(r, dict) else {}, local) for r in (lst if isinstance(lst, list) else [])],
+            "autos": [messages_auto.view(r) for r in AUTO.rules()] if AUTO else [],
             "pages": [[edit_view(b, local) for b in p.get("buttons", [])] for p in cfg.get("pages", [])]}
 
 
@@ -1911,6 +2000,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(YOUTUBE.messages(since))
             if path == "/api/events":  # réactions au live : connexion au chat et derniers événements
                 return self._json(EVENTS.status())
+            if path == "/api/automsg":  # messages automatiques : période, prochain envoi
+                return self._json({"ok": True, "items": AUTO.status(), "ready": chat_ready(), "now": time.time()})
             if path == "/api/sounds":
                 return self._json({"sounds": SOUNDS.list(), "included": SOUNDS.included(), "output": sound_output(cfg)})
             if path == "/api/backup":
@@ -2147,10 +2238,16 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             old = None
         try:
-            action = clean_action(req.get("action"), self._is_same_pc(), old)
-            if req.get("event") is not None or req.get("isEvent"):
-                action = evenements.fill(action, "Testeur")
-            run_action(action, cfg)
+            ev = req.get("event") is not None or req.get("isEvent")
+            chat = str(req.get("chat") or "").strip()[:500] if ev else ""
+            if chat:  # réaction Twitch : le message du chat d'abord, comme pour de vrai
+                if chat.startswith(("/", ".")):
+                    raise ValueError("le message ne peut pas commencer par / ou .")
+                chat_say(evenements.words(chat, "Testeur", 100, 3))
+            a = req.get("action")
+            if not (chat and isinstance(a, dict) and a.get("type") == "none"):
+                action = clean_action(a, self._is_same_pc(), old)
+                run_action(evenements.fill(action, "Testeur", 100, 3) if ev else action, cfg)
             return self._json({"ok": True})
         except Exception as e:
             return self._json({"ok": False, "error": str(e)}, 400)
@@ -2160,9 +2257,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             i = self._body(500).get("index")
             lst = cfg.get("evenements")
-            if not isinstance(i, int) or not isinstance(lst, list) or not 0 <= i < len(lst) or not isinstance(lst[i].get("action"), dict):
+            if not isinstance(i, int) or not isinstance(lst, list) or not 0 <= i < len(lst) or not isinstance(lst[i], dict):
                 raise ValueError("réaction introuvable, recharge la page")
-            run_action(evenements.fill(lst[i]["action"], "Testeur"), cfg)
+            r = lst[i]
+            if r.get("chat") and r.get("event") in evenements.TWITCH:
+                chat_say(evenements.words(r["chat"], "Testeur", 100, 3))
+            if isinstance(r.get("action"), dict):
+                run_action(evenements.fill(r["action"], "Testeur", 100, 3), cfg)
+            elif not r.get("chat"):
+                raise ValueError("cette réaction n'a rien à faire")
             return self._json({"ok": True})
         except Exception as e:
             return self._json({"ok": False, "error": str(e)}, 400)
@@ -2171,7 +2274,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = CONFIG.get()
         path = urlparse(self.path).path
         if path not in ("/api/press", "/api/volume", "/api/color", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
-                        "/api/shortcut", "/api/events/test", "/api/try", "/api/licence", "/api/youtube") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
+                        "/api/shortcut", "/api/events/test", "/api/try", "/api/automsg/test", "/api/licence", "/api/youtube") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
             return self._json({"error": "introuvable"}, 404)
         if not self._authorized(cfg):
             return self._json({"error": "code d'accès invalide"}, 401)
@@ -2190,6 +2293,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._event_test(cfg)
         if path == "/api/try":
             return self._try(cfg)
+        if path == "/api/automsg/test":  # « Envoyer maintenant » d'un message automatique enregistré
+            try:
+                i = self._body(500).get("index")
+                lst = AUTO.rules()
+                if not isinstance(i, int) or not 0 <= i < len(lst):
+                    raise ValueError("message automatique introuvable, recharge la page")
+                AUTO.send_now(lst[i])
+                return self._json({"ok": True})
+            except Exception as e:
+                return self._json({"ok": False, "error": str(e)}, 400)
         if path == "/api/youtube":  # chaîne YouTube suivie (chat + réactions)
             try:
                 value = youtube.clean_target(_text(self._body(1000).get("channel"), 300))
@@ -2423,7 +2536,7 @@ def open_server(port):
 
 
 def main():
-    global CONFIG, TWITCH, HUE, LSC, EVENTS, YOUTUBE, LICENCE, UPDATER, ONLINE, RESTART
+    global CONFIG, TWITCH, HUE, LSC, EVENTS, AUTO, YOUTUBE, LICENCE, UPDATER, ONLINE, RESTART
     if "--verifier" in sys.argv:  # démarrage à blanc demandé par maj.py : les modules se chargent, c'est tout
         if IS_WIN:
             import raccourci  # noqa: F401
@@ -2442,6 +2555,7 @@ def main():
     YOUTUBE = youtube.YouTube(lambda: CONFIG.get().get("youtube"), lambda: evenements.wants_youtube(CONFIG.get()),
                               lambda ev: EVENTS.handle(ev))
     EVENTS = evenements.Events(CONFIG.get, lambda: live_channel(CONFIG.get()), lambda a: run_action(a, CONFIG.get()), lambda: SEQ.wait(90))
+    AUTO = messages_auto.AutoMessages(CONFIG.get, lambda: is_live(CONFIG.get()), chat_say, chat_ready)
     UPDATER = maj.Updater(DATA_DIR)
     ONLINE = maj.Online(VERSION, lambda: CONFIG.get().get("maj_auto", True) is not False)
     cfg = CONFIG.get()
@@ -2465,6 +2579,7 @@ def main():
 
     YOUTUBE.start()
     EVENTS.start()  # après l'ouverture du port : un 2e lancement ne doit pas réagir aussi
+    AUTO.start()
     if not use_tray:
         def restart():
             relaunch(httpd, False)

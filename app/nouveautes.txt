@@ -1,7 +1,5 @@
-- Quand un bouton échoue, le message explique quoi faire et propose la réparation en un clic (modifier le bouton, connexion OBS, compte Twitch, lampes…)
-- ▶ Essayer dans l'éditeur : teste ton bouton avant de l'enregistrer
-- Nouvelle scène dans OBS : le Stream Deck propose de créer son bouton
-- Recherche d'icônes par mot (micro, feu, pause, pizza…)
-- 📄 Pages toutes prêtes : Débutant, Mes scènes, Table de mixage, Modération Twitch, Lumières, Soundboard, Multistream, remplies avec ce que le Stream Deck trouve dans ton OBS
-- Curseurs côte à côte : en mode ✏️, tire la poignée ⟷ d'un curseur ou d'un bouton pour choisir sa largeur (deux curseurs de 2 cases = sur la même ligne)
-- Sur ordinateur, en mode ✏️ : déplace les fenêtres à la souris (⠿), change leur contenu, règle la largeur des colonnes en tirant leur bord
+- ⚡ Plusieurs actions EN MÊME TEMPS : dans un bouton à plusieurs actions, choisis « À la suite » ou « En même temps » (son + lampes + scène d'un coup)
+- 💬 Réactions Twitch : remercie automatiquement dans le chat, avec {pseudo}, {n} (bits, subs offerts, raiders) et {mois} (mois d'abonnement)
+- ⭐ Subs : réagis seulement aux nouveaux abonnements, aux réabonnements ou aux subs Prime
+- ✨ Nouvel assistant des réactions : coche tes paliers (100 / 500 / 1000 bits…, subs, subs offerts, raids, arrivées) et tout est créé d'un coup avec un message de remerciement prêt
+- 📅 Messages automatiques dans le chat : réseaux, follow, ou partenariat sur une soirée précise. Pendant le live, à une date, ou chaque semaine, avec fréquence et délai

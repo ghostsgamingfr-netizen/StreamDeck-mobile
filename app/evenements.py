@@ -23,6 +23,7 @@ BOTS = {"nightbot", "streamelements", "streamlabs", "moobot", "fossabot", "wizeb
         "botrixoficial", "tangiabot", "blerp", "pokemoncommunitygame", "commanderroot", "streamstickers", "frostytoolsdotcom",
         "own3d", "creatisbot", "deepbot", "phantombot", "coebot", "lumiastream", "mixitupbot", "sery bot"}
 MAX_RULES = 30
+SUBS = ("new", "resub", "prime")  # sorte de sub, pour ne réagir qu'à certains (réglage « subs » ; vide = tous)
 CHANNEL_RE = re.compile(r"^[a-z0-9_]{2,25}$")
 LINE_RE = re.compile(r"^(?:@(\S+) )?(?::(\S+) )?(\S+)(?: (.*))?$")
 
@@ -69,7 +70,8 @@ class Reader:
         kind = tags.get("msg-id")
         lot = tags.get("msg-param-community-gift-id") or tags.get("msg-param-origin-id")
         if kind in ("sub", "resub", "giftpaidupgrade", "anongiftpaidupgrade", "primepaidupgrade"):
-            return {"event": "sub", "n": 1, "who": who}
+            sort = "resub" if kind == "resub" else "prime" if tags.get("msg-param-sub-plan") == "Prime" else "new"
+            return {"event": "sub", "n": 1, "who": who, "sub": sort, "months": _int(tags.get("msg-param-cumulative-months")) or 1}
         if kind in ("submysterygift", "anonsubmysterygift"):  # annonce du lot ; un message « subgift » par personne suit
             if lot:
                 self.lots = (self.lots + [lot])[-50:]
@@ -87,7 +89,9 @@ def rules(cfg):
 
 
 def active(cfg):
-    return [r for r in rules(cfg) if r.get("on", True) and r.get("event") in TYPES and isinstance(r.get("action"), dict)]
+    """Réactions activées : une action, et/ou un message dans le chat (Twitch seulement)."""
+    return [r for r in rules(cfg) if r.get("on", True) and r.get("event") in TYPES
+            and (isinstance(r.get("action"), dict) or r.get("chat") and r["event"] in TWITCH)]
 
 
 def wants_youtube(cfg):
@@ -115,7 +119,8 @@ def matching(cfg, ev):
     for kind in TYPES:
         if kind == ev["event"] or kind == "allsub" and ev["event"] in ("sub", "gift"):
             ok = [(_int(r.get("min")) if kind in COUNTED else 0, r) for r in active(cfg) if r["event"] == kind
-                  and (kind not in HELLO or _welcome(r, ev))]
+                  and (kind not in HELLO or _welcome(r, ev))
+                  and not (ev["event"] == "sub" and r.get("subs") and ev.get("sub", "new") not in r["subs"])]
             ok = [(m, r) for m, r in ok if m <= ev["n"]]
             out += [r for m, r in ok if m == max(x for x, _ in ok)]
     return out
@@ -138,15 +143,21 @@ def rule_key(r):
     return repr((r.get("event"), r.get("label"), r.get("ignore"), r.get("pseudos"), r.get("action")))
 
 
-def fill(action, who):
-    """« {pseudo} » dans un message Twitch (say, announce) → le pseudo de la personne."""
+def words(message, who, n=None, months=None):
+    """{pseudo}, {n} (bits, subs offerts, personnes du raid…) et {mois} (réabonnement) dans un message du chat."""
     name = str(who or "").strip().lstrip("/.!@ ")[:40] or "?"
+    out = str(message).replace("{pseudo}", name).replace("{n}", str(n if n is not None else 1)).replace("{mois}", str(months or 1))
+    return out.lstrip("/.")[:500]  # jamais une commande du chat (/ban…) fabriquée avec un pseudo
+
+
+def fill(action, who, n=None, months=None):
+    """« {pseudo} », « {n} », « {mois} » dans un message Twitch (say, announce)."""
     if isinstance(action, dict):
         if action.get("type") == "twitch" and isinstance(action.get("message"), str):
-            return {**action, "message": action["message"].replace("{pseudo}", name)[:500]}
-        return {k: fill(v, who) if isinstance(v, (dict, list)) else v for k, v in action.items()}
+            return {**action, "message": words(action["message"], who, n, months)}
+        return {k: fill(v, who, n, months) if isinstance(v, (dict, list)) else v for k, v in action.items()}
     if isinstance(action, list):
-        return [fill(x, who) for x in action]
+        return [fill(x, who, n, months) for x in action]
     return action
 
 
@@ -296,7 +307,10 @@ class Events:
 
     def launch(self, rule, ev=None):
         if ev and ev.get("who"):
-            rule = {**rule, "action": fill(rule["action"], ev["who"])}
+            n, months = ev.get("n"), ev.get("months")
+            rule = {**rule, "action": fill(rule.get("action"), ev["who"], n, months)}
+            if rule.get("chat"):
+                rule["chat"] = words(rule["chat"], ev["who"], n, months)
         try:
             self.todo.put_nowait(rule)
         except queue.Full:
@@ -310,7 +324,10 @@ class Events:
             rule = self.todo.get()
             name = rule.get("label") or rule.get("event")
             try:
-                self.run(rule["action"])
+                if rule.get("chat") and rule.get("event") in TWITCH:  # remerciement dans le chat, avant les lampes / sons
+                    self.run({"type": "twitch", "do": "say", "message": rule["chat"], "channel": self.channel or self.channel_fn()})
+                if isinstance(rule.get("action"), dict):
+                    self.run(rule["action"])
                 print(f"[réactions] « {name} » OK")
             except Exception as e:
                 self.last = (self.last + [{"text": f"« {name} » : {e}", "t": int(time.time()), "bad": True}])[-5:]

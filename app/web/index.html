@@ -564,6 +564,20 @@
   .colgrip { position: absolute; top: 0; bottom: 0; right: -12px; width: 12px; cursor: col-resize; z-index: 3; touch-action: none; display: grid; place-items: center; }
   .colgrip::after { content: ""; width: 4px; height: 56px; border-radius: 4px; background: var(--line2, var(--line)); }
   .colgrip:hover::after, .colgrip.on::after { background: var(--accent); height: 100%; }
+  /* ---- Assistant des réactions / messages automatiques ---- */
+  .ckl { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+  .ckl label { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; cursor: pointer;
+    background: var(--bg); font-size: 13px; user-select: none; }
+  .ckl label:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg)); }
+  .ckl input { margin: 0; accent-color: var(--accent); }
+  #editor textarea { font: inherit; }
+  .ewlist { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .ewlist .it { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 8px; align-items: center; font-size: 13px; }
+  .ewlist .it b { white-space: nowrap; }
+  .mpar { display: flex; gap: 6px; margin: 4px 0; } .mpar .sb { flex: 1; }
+  .amsum { font-size: 13px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); margin: 8px 0; line-height: 1.45; }
+  .whenc { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .whenc .wzc { padding: 8px; } .whenc .wzc.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
+  @media (max-width: 520px) { .whenc { grid-template-columns: 1fr; } .ewlist .it { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -2199,6 +2213,7 @@
         ${sec("lsc", "💡 Lampes LSC / Smart Life <small class=\"beta\">alpha expérimental</small>", wait("lscBox"), "stLsc")}
         ${sec("al", "🔔 Alertes pendant le live", `<div id="alBox"></div>`, "stAl")}
         ${sec("ev", "⚡ Réactions au live", wait("evBox"), "stEv")}
+        ${sec("auto", "📅 Messages automatiques", wait("amBox"), "stAm")}
         ${sec("bk", "💾 Sauvegarder / restaurer", wait("bkBox"))}
         ${sec("maj", "🔄 Mise à jour du Stream Deck", `<div id="majBox"></div>`, "stMaj")}
         ${sec("lic", "🔑 Code d'activation", `<div id="licBox"></div>`, "stLic")}
@@ -2307,6 +2322,7 @@
     $("setBody").querySelectorAll("[data-report]").forEach((b) => { b.onclick = () => openReport(b.dataset.report); });
     buildAlerts();
     buildEvents();
+    buildAutos();
     buildBackup();
     buildSounds();
     paintStats();
@@ -2402,6 +2418,11 @@
   const EV = { allsub: ["⭐ Un sub, réabo ou sub offert", "Sub"], sub: ["⭐ Un sub ou réabo (pas offert)", "Sub"], gift: ["🎁 Des subs offerts", "Subs offerts"], bits: ["💎 Des bits", "Bits"], raid: ["🚀 Un raid", "Raid"],
     yt_super: ["▶️ 💰 Un Super Chat YouTube", "Super Chat"], yt_member: ["▶️ ⭐ Un nouveau membre YouTube", "Membre YouTube"], yt_gift: ["▶️ 🎁 Des abonnements offerts sur YouTube", "Abos offerts YouTube"],
     hello: ["👋 Quelqu'un arrive dans le chat Twitch", "Arrivée Twitch"], yt_hello: ["▶️ 👋 Quelqu'un arrive dans le chat YouTube", "Arrivée YouTube"] };
+  // Messages proposés dans le chat ({pseudo}, {n} = quantité, {mois} = mois d'abonnement)
+  const EV_MSG = { allsub: ["Merci {pseudo} pour le sub ! 💜", "Bienvenue dans la team {pseudo} ! 💜"], sub: ["Merci {pseudo} pour le sub ! 💜", "Merci {pseudo} pour tes {mois} mois d'abonnement ! 💜"],
+    gift: ["Merci {pseudo} pour les {n} subs offerts ! 🎁", "{pseudo} régale : {n} subs offerts, merci ! 🎁"], bits: ["Merci {pseudo} pour les {n} bits ! 💎", "{n} bits de la part de {pseudo}, merci ! 💎"],
+    raid: ["Merci {pseudo} pour le raid ! Bienvenue aux {n} raiders 🚀", "Bienvenue à toute la team de {pseudo} ! 🚀"], hello: ["Salut {pseudo}, bienvenue ! 👋", "Hey {pseudo} ! Installe-toi 😄"] };
+  const SUBKIND = [["new", "⭐ Nouvel abonnement"], ["resub", "🔁 Réabonnement"], ["prime", "👑 Sub Prime"]];
   const EV_UNIT = { gift: "subs offerts d'un coup", bits: "bits", raid: "personnes", yt_super: "montant, dans la monnaie du don", yt_gift: "abonnements offerts d'un coup" };
   let evPoll = null;
   function paintEvStat() {
@@ -2427,7 +2448,7 @@
     const box = $("evBox"), list = editInfo.events || [];
     if (!box) return;
     box.innerHTML = `<p class="hint">Un sub, des bits, un raid, un Super Chat YouTube ou quelqu'un qui arrive dans le chat, et hop : tes lampes jouent une séquence de couleurs, un son part, une scène change… Le PC écoute ton chat Twitch (et YouTube si tu l'as indiqué dans ⚙️ › Personnalisation › Chat), sans connexion de compte, même page fermée.</p>
-      ${list.map((e, i) => `<div class="step ev"><label class="chk"><input type="checkbox" data-evon="${i}"${e.on ? " checked" : ""}> <span><b>${esc(e.label || EV[e.event]?.[1] || "?")}</b><br><small>${esc(EV[e.event]?.[0] || "?")}${EV_UNIT[e.event] && e.min > 1 ? ` · à partir de ${e.min}` : ""}${e.pseudos ? " · " + esc(e.pseudos) : ""}${e.nouveaux ? " · nouveaux seulement" : ""}${/hello$/.test(e.event) ? ` · pause ${e.pause ?? 60} s` : ""}</small></span></label>
+      ${list.map((e, i) => `<div class="step ev"><label class="chk"><input type="checkbox" data-evon="${i}"${e.on ? " checked" : ""}> <span><b>${esc(e.label || EV[e.event]?.[1] || "?")}</b><br><small>${esc(EV[e.event]?.[0] || "?")}${EV_UNIT[e.event] && e.min > 1 ? ` · à partir de ${e.min}` : ""}${e.pseudos ? " · " + esc(e.pseudos) : ""}${e.nouveaux ? " · nouveaux seulement" : ""}${/sub/.test(e.event) && e.subs && e.subs.length < 3 ? " · " + e.subs.map((k) => SUBKIND.find((x) => x[0] === k)?.[1].slice(2)).join(", ") : ""}${e.chat ? " · 💬 " + esc(e.chat.slice(0, 40)) + (e.chat.length > 40 ? "…" : "") : ""}${/hello$/.test(e.event) ? ` · pause ${e.pause ?? 60} s` : ""}</small></span></label>
         <button type="button" class="sb" data-evtry="${i}">▶ Essayer</button><button type="button" class="sb" data-eved="${i}" aria-label="Modifier">✏️</button></div>`).join("")}
       <div class="srow"><button type="button" class="sb primary" id="evAdd">＋ Ajouter une réaction</button></div>
       <p class="hint" id="evSt"></p>`;
@@ -2438,9 +2459,98 @@
       try { await api("/api/events/test", { method: "POST", body: JSON.stringify({ index: +e.dataset.evtry }) }); toast("Réaction lancée ✓", true); } catch (x) { toast(x.message); }
       e.disabled = false;
     }; });
-    $("evAdd").onclick = () => openEvent(null);
+    $("evAdd").onclick = () => openEvWizard();
     paintEvStat(); pollEvents();
   }
+  // ---- Assistant des réactions : paliers et cases à cocher, puis tout est créé d'un coup ----
+  let EW = null;
+  const EW_TYPES = [
+    { k: "bits", e: "💎", t: "Des bits", s: "Des paliers : 100, 500, 1000 bits…" },
+    { k: "subs", e: "⭐", t: "Des subs", s: "Nouvel abonnement, réabonnement, Prime, subs offerts" },
+    { k: "raid", e: "🚀", t: "Un raid", s: "Quelqu'un te raid, selon le nombre de personnes" },
+    { k: "hello", e: "👋", t: "Une arrivée dans le chat", s: "Le 1er message de quelqu'un pendant le live (ex. ton modo)" },
+    { k: "yt", e: "▶️", t: "YouTube", s: "Super Chat, nouveau membre, abonnements offerts, arrivées" }];
+  function ewItems() {  // ce que propose l'assistant pour le type choisi : [id, libellé, réaction, coché par défaut]
+    const k = EW.k, T = (n) => n.toLocaleString("fr-FR");
+    if (k === "bits") return [100, 500, 1000, 5000, 10000].map((n, j) => [`b${n}`, `${T(n)} bits`, { event: "bits", min: n, label: `${T(n)} bits` }, j === 0 || j === 2]);
+    if (k === "raid") return [[1, "Tous les raids"], [10, "10 personnes et +"], [50, "50 personnes et +"], [100, "100 personnes et +"]].map(([n, t], j) => [`r${n}`, t, { event: "raid", min: n, label: n > 1 ? `Raid ${n}+` : "Raid" }, !j]);
+    if (k === "subs") return [...SUBKIND.map(([s, t]) => [s, t, { event: "sub", subs: [s], label: t.slice(2) }, true]),
+      ...[1, 5, 10, 20, 50].map((n, j) => [`g${n}`, n > 1 ? `🎁 ${n} subs offerts et +` : "🎁 Sub offert", { event: "gift", min: n, label: n > 1 ? `${n} subs offerts` : "Sub offert" }, !j])];
+    if (k === "hello") return [["all", "Tout le monde", { event: "hello", label: "Arrivée" }, true], ["new", "Seulement les tout nouveaux", { event: "hello", nouveaux: true, label: "Nouveau venu" }, false],
+      ["who", "Seulement certains pseudos (ex. ton modo)", { event: "hello", label: "Arrivée d'un proche", pause: 0 }, false]];
+    return [...[1, 5, 20, 50, 100].map((n, j) => [`s${n}`, n > 1 ? `💰 Super Chat de ${n} et +` : "💰 Tous les Super Chat", { event: "yt_super", min: n, label: n > 1 ? `Super Chat ${n}+` : "Super Chat" }, !j]),
+      ["m", "⭐ Nouveau membre", { event: "yt_member", label: "Membre YouTube" }, true], ["g", "🎁 Abonnements offerts", { event: "yt_gift", min: 1, label: "Abos offerts YouTube" }, false],
+      ["h", "👋 Arrivée dans le chat YouTube", { event: "yt_hello", label: "Arrivée YouTube" }, false]];
+  }
+  const ewMsg = (ev) => ev.event === "sub" ? { new: "Bienvenue dans la team {pseudo}, merci pour le sub ! 💜", resub: "Merci {pseudo} pour tes {mois} mois d'abonnement ! 💜", prime: "Merci {pseudo} pour le sub Prime ! 👑" }[ev.subs[0]]
+    : ev.event === "hello" && ev.nouveaux ? "Bienvenue {pseudo}, c'est ta première fois ici ! 🎉" : (EV_MSG[ev.event] || [""])[0];
+  async function openEvWizard() {
+    if (store.get("sd_wz_off") === "1") return openEvent(null);
+    try { await refreshEditInfo(); } catch (e) { return toast(e.message); }
+    EW = { k: null };
+    drawEvWizard();
+    $("editor").classList.remove("hidden");
+  }
+  function drawEvWizard() {
+    const box = $("editor").firstElementChild;
+    ed = null;
+    if (!EW.k) {
+      box.innerHTML = `<div class="edhead"><h2>⚡ Nouvelle réaction</h2><button class="hbtn" id="wzX" aria-label="Fermer">✕</button></div>
+        <p class="hint" style="margin:0">À quoi veux-tu réagir ? Je te propose ensuite des paliers à cocher et un message de remerciement : tout est créé d'un coup.</p>
+        <div class="wzg" style="grid-template-columns:1fr;margin-top:12px">${EW_TYPES.map((t) => `<button type="button" class="wzc" data-ewk="${t.k}"><span class="e">${t.e}</span><span><b>${t.t}</b><small>${t.s}</small></span></button>`).join("")}</div>
+        <div class="edfoot"><button class="sb" id="ewFull">Éditeur complet</button><span class="grow"></span><button class="sb" id="wzCancel">Annuler</button></div>`;
+      box.querySelectorAll("[data-ewk]").forEach((b) => { b.onclick = () => {
+        EW.k = b.dataset.ewk; EW.items = ewItems(); EW.on = new Set(EW.items.filter((x) => x[3]).map((x) => x[0])); EW.msg = {};
+        EW.chat = EW.k !== "yt"; EW.lamp = !!ewLamp(); EW.sound = EW.k === "yt" && !EW.lamp || EW.k === "raid"; EW.file = ewSounds()[0] || ""; EW.who = "";
+        drawEvWizard();
+      }; });
+      $("ewFull").onclick = () => openEvent(null);
+    } else {
+      const t = EW_TYPES.find((x) => x.k === EW.k), picked = EW.items.filter((x) => EW.on.has(x[0])), lamp = ewLamp(), snd = ewSounds();
+      const tw = EW.k !== "yt";
+      box.innerHTML = `<div class="edhead"><h2>${t.e} ${t.t}</h2><button class="hbtn" id="wzX" aria-label="Fermer">✕</button></div>
+        <a href="#" id="ewBack">← Choisir autre chose</a>
+        ${fld(EW.k === "hello" ? "Pour qui ?" : "Coche ce qui doit déclencher une réaction", `<div class="ckl">${EW.items.map(([id, lb]) => `<label><input type="checkbox" data-ewi="${id}"${EW.on.has(id) ? " checked" : ""}> ${esc(lb)}</label>`).join("")}</div>`)}
+        ${EW.k === "bits" || EW.k === "raid" || EW.k === "subs" && [...EW.on].filter((x) => x[0] === "g").length > 1 ? `<p class="hint">Plusieurs paliers : seul le plus haut atteint se lance (500 bits → la réaction « 500 bits », pas aussi celle de 100).</p>` : ""}
+        ${EW.k === "hello" && EW.on.has("who") ? fld("Pseudos (séparés par des virgules)", `<input class="txt" id="ewWho" value="${esc(EW.who)}" placeholder="ex. tonmodo, unami">`) + `<p class="hint">Une fois par live pour chacun d'eux.</p>` : ""}
+        ${fld("Que faire ?", `<div class="ckl">
+          ${tw ? `<label><input type="checkbox" id="ewChat"${EW.chat ? " checked" : ""}> 💬 Remercier dans le chat</label>` : ""}
+          ${lamp ? `<label><input type="checkbox" id="ewLamp"${EW.lamp ? " checked" : ""}> 💡 Faire clignoter les lampes</label>` : ""}
+          <label><input type="checkbox" id="ewSnd"${EW.sound ? " checked" : ""}> 🔊 Jouer un son</label></div>`)}
+        ${EW.sound ? `<select id="ewFile" class="txt">${snd.map((f) => opt(f, f.replace(/\.\w+$/, ""), f === EW.file)).join("")}</select>` : ""}
+        ${!tw ? `<p class="hint">YouTube : le Stream Deck lit le chat mais ne peut pas y écrire. Le chat YouTube doit être indiqué dans ⚙️ › Personnalisation › Chat.</p>` : ""}
+        ${picked.length ? fld(`Ce qui va être créé (${picked.length})`, `<div class="ewlist">${picked.map(([id, lb, ev]) => `<div class="it"><b>${esc(lb)}</b>${tw && EW.chat ? `<input class="txt" data-ewm="${id}" maxlength="500" value="${esc(EW.msg[id] ?? ewMsg(ev))}">` : `<span class="hint">${[EW.lamp && lamp ? "💡 lampes" : "", EW.sound ? "🔊 son" : ""].filter(Boolean).join(" + ") || "⚠️ choisis quoi faire"}</span>`}</div>`).join("")}</div>`) +
+          (tw && EW.chat ? `<p class="hint">Remplacé tout seul : <b>{pseudo}</b>, <b>{n}</b> (la quantité), <b>{mois}</b> (mois d'abonnement). Envoyé avec ton compte Twitch connecté (⚙️ › Compte Twitch).</p>` : "") : `<p class="hint">Coche au moins une case.</p>`}
+        <p class="hint">Tu pourras ensuite modifier chaque réaction (✏️) : couleurs des lampes, autre son, scène…</p>
+        <div class="edfoot"><span class="grow"></span><button class="sb" id="wzCancel">Annuler</button><button class="sb primary" id="ewGo"${picked.length ? "" : " disabled"}>✨ Créer ${picked.length > 1 ? `les ${picked.length} réactions` : "la réaction"}</button></div>`;
+      const keep = () => box.querySelectorAll("[data-ewm]").forEach((x) => { EW.msg[x.dataset.ewm] = x.value; });
+      const redraw = () => { keep(); if ($("ewWho")) EW.who = $("ewWho").value; const y = box.scrollTop; drawEvWizard(); box.scrollTop = y; };
+      $("ewBack").onclick = (e) => { e.preventDefault(); EW.k = null; drawEvWizard(); };
+      box.querySelectorAll("[data-ewi]").forEach((c) => { c.onchange = () => { c.checked ? EW.on.add(c.dataset.ewi) : EW.on.delete(c.dataset.ewi); redraw(); }; });
+      for (const [id, k] of [["ewChat", "chat"], ["ewLamp", "lamp"], ["ewSnd", "sound"]]) if ($(id)) $(id).onchange = (e) => { EW[k] = e.target.checked; redraw(); };
+      if ($("ewFile")) $("ewFile").onchange = (e) => { EW.file = e.target.value; };
+      $("ewGo").onclick = async () => {
+        keep(); if ($("ewWho")) EW.who = $("ewWho").value;
+        const steps = [...(EW.lamp && lamp ? [{ type: "hue", do: "blink", target: lamp }] : []), ...(EW.sound && EW.file ? [{ type: "sound", do: "play", file: EW.file, volume: 100 }] : [])];
+        const action = steps.length > 1 ? { type: "multi", parallel: true, steps } : steps[0] || { type: "none" };
+        if (action.type === "none" && !(tw && EW.chat)) return toast("Choisis quoi faire : message, lampes ou son");
+        if (EW.k === "hello" && EW.on.has("who") && !EW.who.trim()) return toast("Indique au moins un pseudo");
+        const events = picked.map(([id, lb, ev]) => ({ ...ev, ...(id === "who" ? { pseudos: EW.who } : {}), chat: tw && EW.chat ? (EW.msg[id] ?? ewMsg(ev)) : "", action }));
+        $("ewGo").disabled = true;
+        if (await editOp({ op: "eventAddMany", events }, events.length > 1 ? `${events.length} réactions créées ✓` : "Réaction créée ✓")) { closeEditor(); openSettings("evBox"); }
+        else $("ewGo").disabled = false;
+      };
+    }
+    $("wzX").onclick = closeEditor;
+    if ($("wzCancel")) $("wzCancel").onclick = closeEditor;
+  }
+  function ewLamp() {  // lampe(s) à faire clignoter : toutes les Hue, sinon toutes les LSC
+    if ((editInfo.hue?.lights || []).length) return "group:0";
+    const l = (editInfo.lsc?.lights || []).filter((x) => !x.part);
+    return l.length > 1 ? "lsc:all" : l[0]?.id || "";
+  }
+  const ewSounds = () => { const all = [...(editInfo.sounds || []), ...(editInfo.soundsInc || [])]; const fav = all.filter((f) => /applau|fanfare|tada|victoire|cloche/i.test(f)); return [...new Set([...fav, ...all])]; };
+
   async function openEvent(i) {
     try { await refreshEditInfo(); } catch (e) { return toast(e.message); }
     const src = i == null ? null : editInfo.events[i];
@@ -2451,6 +2561,124 @@
     ed = { p: 0, i, d, orig: d.action, armed: false, clean: () => "", was: "" };
     drawEditor();
     $("editor").classList.remove("hidden");
+  }
+
+  // ---- Messages automatiques dans le chat Twitch ----
+  const DAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+  const AM_PRESETS = [
+    { e: "🤝", t: "Partenariat d'une soirée", r: { label: "Partenariat", quand: "date", every: 20, delay: 5, live: true, messages: ["Ce soir, le live est en partenariat avec [marque] ! 🎉 Profite de -10 % avec le code [CODE] 👉 [lien]", "Merci à [marque] de soutenir la chaîne ce soir 💜 Code [CODE] 👉 [lien]"] } },
+    { e: "📣", t: "Mes réseaux", r: { label: "Réseaux", quand: "live", every: 30, delay: 10, messages: ["Retrouve-moi aussi sur Instagram et TikTok : @[pseudo] 📸"] } },
+    { e: "💜", t: "Rappel follow", r: { label: "Follow", quand: "live", every: 45, delay: 15, messages: ["Tu passes un bon moment ? Pense à follow, ça aide énormément la chaîne 💜"] } },
+    { e: "💬", t: "Discord", r: { label: "Discord", quand: "live", every: 40, delay: 20, messages: ["Rejoins la commu sur Discord 👉 [lien]"] } },
+    { e: "🗓️", t: "Chaque semaine", r: { label: "Planning", quand: "jours", days: [4], from: "20:00", to: "23:00", every: 60, delay: 0, live: true, messages: ["Le planning des lives est sur [lien] 🗓️"] } }];
+  const hm = (t) => new Date(t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const dt = (s) => { const d = new Date(s); return isNaN(d) ? s : d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) + " à " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }); };
+  function amWhen(r) {
+    let w = r.quand === "date" ? (r.end ? (r.start.slice(0, 10) === r.end.slice(0, 10) ? `le ${dt(r.start)} jusqu'à ${r.end.slice(11)}` : `du ${dt(r.start)} au ${dt(r.end)}`) : `à partir du ${dt(r.start)}`)
+      : r.quand === "jours" ? `chaque ${(r.days || []).map((x) => DAYS[x]).join(", ")} de ${r.from} à ${r.to}` : "pendant tes lives";
+    if (r.quand !== "live" && r.live) w += ", seulement si tu es en live";
+    return w;
+  }
+  const amEvery = (r) => (+r.every ? `toutes les ${r.every} min` : "une seule fois") + (+r.delay ? `, le 1er ${r.delay} min après le début` : ", dès le début");
+  let amPoll = null;
+  async function buildAutos() {
+    if (!editInfo) { try { await refreshEditInfo(); } catch (e) { if ($("amBox")) $("amBox").innerHTML = `<p class="hint">⚠️ ${esc(e.message)}</p>`; return; } }
+    const box = $("amBox"), list = editInfo.autos || [];
+    if (!box) return;
+    box.innerHTML = `<p class="hint">Des messages écrits tout seuls dans ton chat Twitch : rappel des réseaux, follow, ou un partenariat sur une soirée précise. Tu choisis quand, à quelle fréquence et le délai avant le premier. Envoyés par le PC avec ton compte Twitch connecté, même page fermée.</p>
+      ${list.map((r, i) => `<div class="step ev"><label class="chk"><input type="checkbox" data-amon="${i}"${r.on ? " checked" : ""}> <span><b>${esc(r.label || r.messages[0]?.slice(0, 40) || "Message")}</b><br><small>${esc(amWhen(r))} · ${esc(amEvery(r))}${r.messages.length > 1 ? ` · ${r.messages.length} messages à tour de rôle` : ""}</small><br><small class="amst" id="amSt${i}"></small></span></label>
+        <button type="button" class="sb" data-amtry="${i}" title="Envoie le prochain message tout de suite">📤 Envoyer</button><button type="button" class="sb" data-amed="${i}" aria-label="Modifier">✏️</button></div>`).join("")}
+      <div class="srow"><button type="button" class="sb primary" id="amAdd">＋ Ajouter un message automatique</button></div>
+      <p class="hint" id="amReady"></p>`;
+    box.querySelectorAll("[data-amon]").forEach((e) => { e.onchange = () => editOp({ op: "autoToggle", index: +e.dataset.amon, on: e.checked }); });
+    box.querySelectorAll("[data-amed]").forEach((e) => { e.onclick = () => openAuto(+e.dataset.amed); });
+    box.querySelectorAll("[data-amtry]").forEach((e) => { e.onclick = async () => {
+      e.disabled = true;
+      try { await api("/api/automsg/test", { method: "POST", body: JSON.stringify({ index: +e.dataset.amtry }) }); toast("Message envoyé dans le chat ✓", true); pollAutos(); }
+      catch (x) { showErr("Message automatique", x.message, fixesFor(x.message)); }
+      e.disabled = false;
+    }; });
+    $("amAdd").onclick = () => openAuto(null);
+    box.closest("details").ontoggle = () => pollAutos();
+    const n = list.filter((r) => r.on).length;
+    setStat("stAm", n ? "on" : "", n ? n + (n > 1 ? " actifs" : " actif") : "Aucun");
+    pollAutos();
+  }
+  async function pollAutos() {
+    clearTimeout(amPoll);
+    if (!$("amBox") || $("settings").classList.contains("hidden") || !(editInfo?.autos || []).length) return;
+    if ($("amBox").closest("details").open) try {
+      const r = await api("/api/automsg");
+      r.items.forEach((it, i) => {
+        const e = $("amSt" + i);
+        if (!e) return;
+        e.textContent = !editInfo.autos[i]?.on ? "⏸️ Désactivé" : it.error ? "⚠️ " + it.error
+          : it.active && !it.started ? "⏳ Démarre dans quelques secondes"
+          : it.active ? (it.next ? `⏳ Prochain envoi à ${hm(it.next)}` : "✅ Envoyé pour cette période") + (it.last ? ` · dernier à ${hm(it.last)}` : "")
+          : "💤 En dehors de sa période" + (it.last ? ` · dernier envoi à ${hm(it.last)}` : "");
+      });
+      if ($("amReady")) $("amReady").innerHTML = r.ready ? `⚠️ ${esc(r.ready)}` : "";
+    } catch {}
+    amPoll = setTimeout(pollAutos, 10000);
+  }
+  async function openAuto(i) {
+    try { await refreshEditInfo(); } catch (e) { return toast(e.message); }
+    const src = i == null ? null : editInfo.autos[i];
+    if (i != null && !src) return toast("Message introuvable : recharge la page");
+    const today = new Date(), iso = (d, h) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${h}`;
+    const base = { label: "", quand: "live", every: 30, delay: 10, live: true, messages: [], start: iso(today, "20:00"), end: iso(today, "23:00"), days: [], from: "20:00", to: "23:00" };
+    ed = null;
+    const A = { i, r: src ? { ...base, ...JSON.parse(JSON.stringify(src)), start: src.start || base.start, end: src.end || "" } : { ...base } };
+    drawAuto(A);
+    $("editor").classList.remove("hidden");
+  }
+  function drawAuto(A) {
+    const { r, i } = A, box = $("editor").firstElementChild;
+    const W = [["live", "🔴", "Pendant mes lives"], ["date", "📅", "À une date précise"], ["jours", "🔁", "Chaque semaine"]];
+    box.innerHTML = `<div class="edhead"><h2>📅 ${i == null ? "Nouveau message automatique" : "Modifier le message"}</h2><button class="hbtn" id="wzX" aria-label="Fermer">✕</button></div>
+      ${i == null ? `<p class="hint" style="margin:0 0 4px">Pars d'un exemple (tu pourras tout changer) :</p><div class="ckl">${AM_PRESETS.map((p, k) => `<button type="button" class="sb" data-ampre="${k}">${p.e} ${esc(p.t)}</button>`).join("")}</div>` : ""}
+      ${fld("Nom (pour toi)", `<input class="txt" data-am="label" maxlength="40" value="${esc(r.label)}" placeholder="ex. Partenariat Nord VPN">`)}
+      ${fld("Message(s) — un par ligne, envoyés à tour de rôle", `<textarea class="txt" data-am="messages" rows="4" maxlength="5000" placeholder="Retrouve-moi sur Instagram : @…">${esc(r.messages.join("\n"))}</textarea>`)}
+      <p class="hint">10 messages maximum, 500 caractères chacun. Pas de / ni de . au début (ce serait une commande du chat).</p>
+      ${fld("Quand ?", `<div class="whenc">${W.map(([k, e, t]) => `<button type="button" class="wzc${r.quand === k ? " sel" : ""}" data-amw="${k}"><span class="e">${e}</span><span><b>${t}</b></span></button>`).join("")}</div>`)}
+      ${r.quand === "date" ? `<div class="two">${fld("Début", `<input class="txt" type="datetime-local" data-am="start" value="${esc(r.start)}">`)}${fld("Fin (facultatif)", `<input class="txt" type="datetime-local" data-am="end" value="${esc(r.end)}">`)}</div>` : ""}
+      ${r.quand === "jours" ? fld("Jours", `<div class="ckl">${DAYS.map((d, k) => `<label><input type="checkbox" data-amd="${k}"${(r.days || []).includes(k) ? " checked" : ""}> ${d}</label>`).join("")}</div>`) +
+        `<div class="two">${fld("De", `<input class="txt" type="time" data-am="from" value="${esc(r.from)}">`)}${fld("À", `<input class="txt" type="time" data-am="to" value="${esc(r.to)}">`)}</div>` : ""}
+      ${r.quand !== "live" ? `<label class="chk"><input type="checkbox" data-am="live"${r.live ? " checked" : ""}> Seulement si je suis en live à ce moment-là</label>` : ""}
+      ${fld("Fréquence", `<div class="ckl">${[[10, "10 min"], [15, "15 min"], [20, "20 min"], [30, "30 min"], [60, "1 h"], [0, "Une seule fois"]].map(([v, t]) => `<button type="button" class="sb${+r.every === v ? " primary" : ""}" data-amev="${v}">${t}</button>`).join("")}</div>
+        <div class="two" style="margin-top:6px"><label class="hint">ou toutes les <input class="txt" type="number" min="0" max="1440" data-am="every" value="${+r.every}" style="width:80px;display:inline-block"> minutes (0 = une seule fois)</label></div>`)}
+      ${fld("Premier message après (minutes)", `<input class="txt" type="number" min="0" max="1440" data-am="delay" value="${+r.delay}" style="width:100px">`)}
+      <div class="amsum" id="amSum"></div>
+      <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="amDel">Supprimer</button>`}<span class="grow"></span><button class="sb" id="wzCancel">Annuler</button><button class="sb primary" id="amSave">Enregistrer</button></div>`;
+    const sum = () => {
+      const m = r.messages.filter((x) => x.trim()).length;
+      $("amSum").innerHTML = `📤 <b>${m || "Aucun"} message${m > 1 ? "s" : ""}</b> envoyé${m > 1 ? "s à tour de rôle" : ""} ${esc(amWhen(r))}, ${esc(amEvery(r))}.` +
+        (r.quand === "live" ? "<br><small>Le compte à rebours repart à chaque nouveau live.</small>" : "");
+    };
+    sum();
+    const redraw = () => { const y = box.scrollTop; drawAuto(A); box.scrollTop = y; };
+    box.querySelectorAll("[data-am]").forEach((x) => x.addEventListener("input", () => {
+      const k = x.dataset.am;
+      r[k] = x.type === "checkbox" ? x.checked : k === "messages" ? x.value.split("\n") : x.type === "number" ? +x.value : x.value;
+      if (k === "every") box.querySelectorAll("[data-amev]").forEach((b) => b.classList.toggle("primary", +b.dataset.amev === +x.value));
+      sum();
+    }));
+    box.querySelectorAll("[data-amw]").forEach((b) => { b.onclick = () => { r.quand = b.dataset.amw; redraw(); }; });
+    box.querySelectorAll("[data-amd]").forEach((c) => { c.onchange = () => { r.days = [...box.querySelectorAll("[data-amd]:checked")].map((x) => +x.dataset.amd); sum(); }; });
+    box.querySelectorAll("[data-amev]").forEach((b) => { b.onclick = () => { r.every = +b.dataset.amev; redraw(); }; });
+    box.querySelectorAll("[data-ampre]").forEach((b) => { b.onclick = () => { Object.assign(r, JSON.parse(JSON.stringify(AM_PRESETS[+b.dataset.ampre].r))); redraw(); }; });
+    $("wzX").onclick = $("wzCancel").onclick = closeEditor;
+    if ($("amDel")) $("amDel").onclick = async (e) => {
+      if (!A.armed) { A.armed = true; e.target.textContent = "Confirmer ?"; e.target.classList.add("armed"); return; }
+      if (await editOp({ op: "autoDelete", index: i }, "Supprimé")) closeEditor();
+    };
+    $("amSave").onclick = async () => {
+      const auto = { ...r, messages: r.messages.map((x) => x.trim()).filter(Boolean) };
+      if (/\[(marque|code|lien|pseudo)\]/i.test(auto.messages.join(" ")) && !confirm("Il reste des [crochets] de l'exemple à remplacer (marque, code, lien…). Enregistrer quand même ?")) return;
+      $("amSave").disabled = true;
+      if (await editOp(i == null ? { op: "autoAdd", auto } : { op: "autoUpdate", index: i, auto }, "Enregistré ✓")) { closeEditor(); openSettings("amBox"); }
+      else $("amSave").disabled = false;
+    };
   }
 
   // ---- Sauvegarder / restaurer ses réglages (sur le PC du serveur uniquement) ----
@@ -3487,7 +3715,7 @@
       config = r.config;
       editInfo = { detected: {}, ...(editInfo || {}), ...r.edit };
       render();
-      if (!$("settings").classList.contains("hidden")) { buildPages(); buildPanels(); buildEvents(); }
+      if (!$("settings").classList.contains("hidden")) { buildPages(); buildPanels(); buildEvents(); buildAutos(); }
       if (okMsg) toast(okMsg, true);
       return true;
     } catch (e) {
@@ -3584,7 +3812,7 @@
 
   // ---- Fenêtre de modification d'un bouton ---------------------------------------
   const ACTIONS = [
-    ["Combiner", [["multi", "🧩 Plusieurs actions à la suite"]]],
+    ["Combiner", [["multi", "🧩 Plusieurs actions (à la suite ou en même temps)"]]],
     ["Stream", [["stream:toggle_stream", "🔴 Live : démarrer / arrêter"], ["stream:start_stream", "Démarrer le live"], ["stream:stop_stream", "Arrêter le live"],
       ["stream:toggle_record", "⏺️ Enregistrement : démarrer / arrêter"], ["stream:start_record", "Démarrer l'enregistrement"], ["stream:stop_record", "Arrêter l'enregistrement"],
       ["stream:save_replay", "✂️ Sauvegarder le replay (clip)"], ["stream:start_replay", "Démarrer le replay"], ["stream:stop_replay", "Arrêter le replay"],
@@ -4001,7 +4229,9 @@
   const stepAt = (path) => path === "" ? ed.d.action : path.split("/").reduce((x, n) => x.steps[+n], ed.d.action);
   function stepsHtml(a, path = "", inTimer = false) {
     const sub = (n) => (path ? path + "/" : "") + n;
-    return (inTimer ? "" : `<p class="hint">Les actions s'enchaînent de haut en bas. Si l'une échoue, les suivantes ne sont pas lancées.</p>`) + a.steps.map((x, n) => `<div class="step" data-path="${sub(n)}">
+    const par = !inTimer && !path && a.parallel;
+    return (inTimer ? "" : path ? `<p class="hint">Les actions s'enchaînent de haut en bas.</p>` : `<div class="mpar"><button type="button" class="sb${par ? "" : " primary"}" data-mpar="0">⬇️ À la suite</button><button type="button" class="sb${par ? " primary" : ""}" data-mpar="1">⚡ En même temps</button></div>
+      <p class="hint">${par ? "Toutes les actions partent <b>en même temps</b> (ex. un son + les lampes + une scène). Un « Attendre » ne retarde rien ici : pour un décalage, choisis « À la suite »." : "Les actions s'enchaînent de haut en bas. Si l'une échoue, les suivantes ne sont pas lancées."}</p>`) + a.steps.map((x, n) => `<div class="step" data-path="${sub(n)}">
       <div class="sthead"><b>${n + 1}</b><select data-stepact>${x.type === "advanced" ? opt("advanced", `${ADV[x.kind] || x.kind} – conservé`, true) : ""}${actOptions(actVal(x), true, inTimer)}</select>
         <button type="button" class="sb" data-up${n ? "" : " disabled"} aria-label="Monter">↑</button><button type="button" class="sb" data-down${n < a.steps.length - 1 ? "" : " disabled"} aria-label="Descendre">↓</button><button type="button" class="sb danger" data-del aria-label="Supprimer l'action">✕</button></div>
       ${x.type === "advanced" ? "" : actFields(x, sub(n))}</div>`).join("") +
@@ -4032,8 +4262,12 @@
         <p class="hint">Rempli : la réaction ne se lance que pour eux, une fois par live (ex. faire clignoter les lampes quand ton modo arrive). Vide : pour tout le monde.</p>
         ${fld("Pseudos à ignorer (facultatif)", `<input data-k="ignore" maxlength="1500" value="${esc(d.ignore || "")}" placeholder="ex. monbot, unmodo">`)}
         <p class="hint">💬 Avec l'action « Twitch › Écrire dans le chat », <b>{pseudo}</b> est remplacé par son nom : « Bienvenue {pseudo} ! ».</p>` : ""}
+      ${/^(sub|allsub)$/.test(d.event) ? fld("Quels subs ?", `<div class="ckl">${SUBKIND.map(([k, t]) => `<label><input type="checkbox" data-sub="${k}"${(d.subs || SUBKIND.map((x) => x[0])).includes(k) ? " checked" : ""}> ${t}</label>`).join("")}</div>`) + `<p class="hint">Sub Prime = nouvel abonnement avec Prime Gaming. Les subs offerts ont leur propre réaction (🎁).</p>` : ""}
       ${EV_UNIT[d.event] ? fld("À partir de (" + EV_UNIT[d.event] + ")", `<input data-k="min" type="number" min="1" max="1000000" value="${+d.min || 1}">`) + `<p class="hint">Tu peux créer plusieurs paliers : seul le plus haut atteint se lance.</p>` : ""}
-      ${fld("Faire", `<select id="edAct">${acts}</select>`)}${extra}${detHint}
+      ${d.event.startsWith("yt_") ? "" : fld("💬 Écrire dans le chat (facultatif)", `<textarea data-k="chat" maxlength="500" rows="2" placeholder="${esc((EV_MSG[d.event] || [""])[0])}">${esc(d.chat || "")}</textarea>`) +
+        `<div class="ckl">${(EV_MSG[d.event] || []).map((m, k) => `<button type="button" class="sb" data-chatpick="${k}">${esc(m)}</button>`).join("")}</div>
+        <p class="hint">Envoyé avec ton compte Twitch connecté (⚙️ › Compte Twitch). Remplacé tout seul : <b>{pseudo}</b>${EV_UNIT[d.event] ? `, <b>{n}</b> (${esc(EV_UNIT[d.event])})` : ""}${/sub/.test(d.event) ? ", <b>{mois}</b> (mois d'abonnement)" : ""}.</p>`}
+      ${fld("Faire aussi", `<select id="edAct">${opt("none", d.event.startsWith("yt_") ? "— Choisis une action" : "— Rien d'autre (juste le message du chat)", av === "none")}${acts}</select>`)}${extra}${detHint}
       ${fld("Nom (facultatif)", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="ex. Fête des subs">`)}
       <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button>`}<button class="sb" id="edTry" title="Lance l'action tout de suite, sans enregistrer">▶ Essayer</button><span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>` : `
       <div class="edhead"><div class="edprev" id="edPrev"></div><h2>${i == null ? "Ajouter" : "Modifier"}</h2><button class="hbtn" id="edX" aria-label="Fermer">✕</button></div>
@@ -4054,7 +4288,7 @@
     box.querySelectorAll("[data-k]").forEach((inp) => inp.addEventListener("input", () => {
       const k = inp.dataset.k;
       const stepEl = inp.closest("[data-path]");
-      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue", "w"].includes(k) || isEv && ["event", "min", "pause", "ignore", "pseudos", "nouveaux"].includes(k)) || (k === "source" && isSl) ? d : d.action;
+      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue", "w"].includes(k) || isEv && ["event", "min", "pause", "ignore", "pseudos", "nouveaux", "chat"].includes(k)) || (k === "source" && isSl) ? d : d.action;
       if (/^seq\d$/.test(k)) target.colors[+k.slice(3)] = inp.value;
       else if (k === "sec") target.ms = Math.round((parseFloat(inp.value.replace(",", ".")) || 0) * 1000);
       else if (k === "tlabel") target.label = inp.value;
@@ -4108,6 +4342,9 @@
         q("[data-down]").onclick = () => { steps.splice(n + 1, 0, steps.splice(n, 1)[0]); redraw(); };
         q("[data-del]").onclick = () => { steps.splice(n, 1); redraw(); };
       });
+      box.querySelectorAll("[data-sub]").forEach((c) => { c.onchange = () => { d.subs = [...box.querySelectorAll("[data-sub]:checked")].map((x) => x.dataset.sub); }; });
+    box.querySelectorAll("[data-chatpick]").forEach((b) => { b.onclick = () => { d.chat = EV_MSG[d.event][+b.dataset.chatpick]; const t = box.querySelector('[data-k="chat"]'); if (t) t.value = d.chat; }; });
+    box.querySelectorAll("[data-mpar]").forEach((b) => { b.onclick = () => { if (d.action.type === "multi") { d.action.parallel = b.dataset.mpar === "1"; redraw(); } }; });
       box.querySelectorAll("[data-add]").forEach((b) => { b.onclick = () => {
         stepAt(b.dataset.add).steps.push({ type: "stream", do: "scene", scene: "" }); redraw();
         box.querySelector(`[data-add="${b.dataset.add}"]`).scrollIntoView({ block: "nearest" });
@@ -4138,7 +4375,7 @@
         !confirm("Cette action agit pour de vrai (live, pub, raid, chat, programme…). L'essayer maintenant ?")) return;
       const b = $("edTry"); b.disabled = true;
       try {
-        await api("/api/try", { method: "POST", body: JSON.stringify({ action: a, ...(isEv ? (i == null ? { isEvent: true } : { event: i }) : i == null ? {} : { page: ed.p, index: i }) }) });
+        await api("/api/try", { method: "POST", body: JSON.stringify({ action: a, ...(isEv ? { chat: d.event.startsWith("yt_") ? "" : d.chat || "", ...(i == null ? { isEvent: true } : { event: i }) } : i == null ? {} : { page: ed.p, index: i }) }) });
         toast("▶ Action lancée ✓", true); setTimeout(pollState, 300);
       } catch (e) { showErr("Essai", e.message, fixesFor(e.message)); }
       b.disabled = false;
@@ -4157,7 +4394,8 @@
   async function saveEditor() {
     const { p, i, d } = ed;
     if (d.kind === "event") {
-      const event = { event: d.event, min: +d.min || 0, label: d.label || "", pause: d.pause ?? 60, nouveaux: !!d.nouveaux, ignore: d.ignore || "", pseudos: d.pseudos || "", ...(d.action.type !== "advanced" ? { action: d.action } : {}) };
+      const event = { event: d.event, min: +d.min || 0, label: d.label || "", pause: d.pause ?? 60, nouveaux: !!d.nouveaux, ignore: d.ignore || "", pseudos: d.pseudos || "",
+        chat: d.chat || "", subs: d.subs || SUBKIND.map((x) => x[0]), ...(d.action.type !== "advanced" ? { action: d.action } : {}) };
       $("edSave").disabled = true;
       if (await editOp(i == null ? { op: "eventAdd", event } : { op: "eventUpdate", index: i, event }, "Enregistré ✓")) closeEditor(); else $("edSave").disabled = false;
       return;

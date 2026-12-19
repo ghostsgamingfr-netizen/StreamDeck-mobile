@@ -197,7 +197,7 @@ Bouton **✏️** en haut à droite → mode édition :
 - **Pages** : ajouter / renommer / supprimer dans ⚙️ → Personnalisation.
 
 Actions disponibles dans l'éditeur : live, enregistrement, replay, scène, couper/rétablir une source, **afficher/masquer une source**,
-raccourci clavier, lien web, **son**, **minuteur**, **plusieurs actions à la suite**. **Lancer un programme** et **commande** : uniquement depuis le navigateur du PC du serveur (sécurité).
+raccourci clavier, lien web, **son**, **minuteur**, **plusieurs actions** (à la suite ou en même temps). **Lancer un programme** et **commande** : uniquement depuis le navigateur du PC du serveur (sécurité).
 Lampes Philips Hue (pont associé) : voir « 💡 Lampes Philips Hue ».
 Actions Twitch (compte connecté) : marqueur, pub, vider le chat, modes du chat on/off, raid, message, annonce.
 Les requêtes OBS ou Streamlabs brutes se font toujours dans config.json ; l'éditeur les conserve, y compris au milieu d'un
@@ -205,15 +205,18 @@ bouton à plusieurs actions ou d'un minuteur.
 
 ### 🧩 Plusieurs actions avec un seul bouton
 
-Dans l'éditeur, choisis **Plusieurs actions à la suite**, puis **＋ Ajouter une action** (20 maximum). Exemple « Be back » :
+Dans l'éditeur, choisis **Plusieurs actions**, puis **＋ Ajouter une action** (20 maximum). Exemple « Be back » :
 changer de scène, couper le micro, lampes en bleu, message dans le chat. ↑ ↓ changent l'ordre et **⏳ Attendre** ajoute une
 pause (60 s maximum). Si une action échoue, les suivantes ne sont pas lancées et le téléphone affiche laquelle a échoué.
+
+En haut de la liste, choisis **⬇️ À la suite** (une action après l'autre) ou **⚡ En même temps** : toutes les actions partent
+ensemble (ex. un son + les lampes + une scène, sans attendre que le son soit fini). En même temps, « Attendre » ne décale rien
+et une action qui échoue n'empêche pas les autres.
 
 ### ⏲️ Minuteurs : faire quelque chose plus tard
 
 Action **⏲️ Faire plus tard (minuteur)** : un nom, une durée (12 h maximum) et ce qu'il faut faire à la fin. Le compte à
-rebours s'affiche en haut de l'écran et le bouton reste allumé pendant ce temps. Exemple « Ending » avec **Plusieurs actions à
-la suite** : scène de fin, puis un minuteur de 2 minutes qui arrête le live.
+rebours s'affiche en haut de l'écran et le bouton reste allumé pendant ce temps. Exemple « Ending » avec **Plusieurs actions** : scène de fin, puis un minuteur de 2 minutes qui arrête le live.
 - **Seulement si on est encore sur la scène…** : si tu as changé de scène entre-temps, rien ne se passe.
 - **✋ Annuler un minuteur** : un minuteur précis, ou tous ceux en cours.
 - Fermer le Stream Deck sur le PC annule les minuteurs en cours.
@@ -359,7 +362,7 @@ Il faut un **pont Hue** branché sur la même box que le PC du serveur. Tout res
    - **Curseur de lampe** : fais glisser pour la luminosité (0 = éteint), touche l'icône pour allumer / éteindre,
      et la petite **roue colorée** pour ouvrir le cercle chromatique (couleur, luminosité, blancs ; lampes couleur).
 
-Pour changer les lampes en même temps que la scène OBS, choisis **Plusieurs actions à la suite** avec ✏️. Dans config.json :
+Pour changer les lampes en même temps que la scène OBS, choisis **Plusieurs actions** avec ✏️. Dans config.json :
 
 ```json
 { "type": "multi", "steps": [
@@ -408,8 +411,18 @@ Si tu es en live sur YouTube en même temps que sur Twitch :
 Un sub, des subs offerts, des bits, un raid, un Super Chat YouTube ou l'arrivée de quelqu'un dans le chat lancent une action tout seuls : séquence de couleurs sur tes lampes, son, scène…
 
 1. ⚙️ › **Réactions au live** › **＋ Ajouter une réaction**.
-2. Choisis l'événement (et une quantité minimum pour les bits, les subs offerts et les raids), puis l'action.
-3. **▶ Essayer** la lance tout de suite, sans attendre un vrai sub.
+2. Choisis à quoi réagir (bits, subs, raid, arrivée, YouTube), puis **coche** ce qui t'intéresse : paliers de 100, 500, 1 000,
+   5 000, 10 000 bits ; nouvel abonnement, réabonnement, sub Prime, 1 / 5 / 10 / 20 / 50 subs offerts ; raids de 1, 10, 50, 100 personnes…
+3. Choisis quoi faire : **💬 remercier dans le chat** (un message tout prêt pour chaque palier, que tu peux changer),
+   faire clignoter les lampes, jouer un son. **✨ Créer** fait toutes les réactions d'un coup.
+4. ✏️ sur une réaction pour la modifier, **▶ Essayer** la lance tout de suite, sans attendre un vrai sub.
+   (« Éditeur complet » dans l'assistant = créer une seule réaction à la main.)
+
+**💬 Écrire dans le chat (Twitch seulement)** : la réaction peut envoyer un message avec ton compte Twitch connecté
+(⚙️ › Compte Twitch), seul ou avec une action. Remplacé tout seul : `{pseudo}`, `{n}` (nombre de bits, de subs offerts, de
+personnes du raid) et `{mois}` (mois d'abonnement). Ex. « Merci {pseudo} pour tes {mois} mois d'abonnement ! 💜 ».
+Pour les subs, tu peux réagir seulement aux **nouveaux abonnements**, aux **réabonnements** ou aux **subs Prime**.
+YouTube : le Stream Deck lit le chat mais ne peut pas y écrire.
 
 - Le PC lit ton chat Twitch : aucune connexion de compte, et la page peut être fermée. Le Stream Deck doit être lancé sur le PC.
 - La chaîne écoutée est celle du chat (⚙️ › Personnalisation › Chat).
@@ -423,6 +436,22 @@ Un sub, des subs offerts, des bits, un raid, un Super Chat YouTube ou l'arrivée
   (leur tout premier message sur ta chaîne). Une **pause** (60 s par défaut) évite que la réaction tourne en boucle au
   début du live. Avec l'action « Twitch › Écrire dans le chat », `{pseudo}` est remplacé par son nom :
   « Bienvenue {pseudo} ! ». La liste des personnes déjà vues repart de zéro à chaque nouveau live.
+
+## 📅 Messages automatiques dans le chat
+
+Des messages écrits tout seuls dans ton chat Twitch : tes réseaux, un rappel de follow, ou un **partenariat sur une soirée
+précise** (code promo toutes les 20 minutes de 20 h à 23 h).
+
+1. Connecte ton compte Twitch (⚙️ › Compte Twitch).
+2. ⚙️ › **📅 Messages automatiques** › **＋ Ajouter**, pars d'un exemple (partenariat, réseaux, follow, Discord, chaque semaine).
+3. Écris un ou plusieurs messages (un par ligne, envoyés **à tour de rôle**, 10 maximum).
+4. **Quand** : 🔴 pendant tes lives · 📅 à une date précise (début, fin facultative) · 🔁 chaque semaine (jours + heures).
+   Pour une date ou chaque semaine, coche « seulement si je suis en live » si tu veux.
+5. **Fréquence** (toutes les X minutes, ou une seule fois) et **délai** avant le premier message.
+
+Une phrase résume ce qui va se passer. C'est le PC qui envoie : la page peut être fermée, mais le Stream Deck doit tourner.
+La liste montre le prochain envoi, et **📤 Envoyer** envoie le message suivant tout de suite. Au moins 2 minutes entre deux
+messages, et jamais de commande du chat (/…).
 
 ## 💡 Lampes LSC / Smart Life (alpha expérimental)
 
