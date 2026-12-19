@@ -52,6 +52,12 @@ def secrets_to_check():
             found.append(f.read().split("clé :")[-1].strip())
     except OSError:
         pass
+    try:  # Access ID / Secret Tuya mémorisés (chiffrés dans data/tuya-compte.json)
+        sys.path.insert(0, os.path.join(ROOT, "app"))
+        import tuya
+        found += list(tuya.Lamps(os.path.join(ROOT, "data", "tuya.json")).account() or ())
+    except Exception:
+        pass
     try:
         with open(os.path.join(ROOT, "data", "config.json"), encoding="utf-8") as f:
             cfg = json.load(f)

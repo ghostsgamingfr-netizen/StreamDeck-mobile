@@ -386,7 +386,7 @@ Si tu es en live sur YouTube en même temps que sur Twitch :
 
 ## ⚡ Réactions au live
 
-Un sub, des subs offerts, des bits, un raid ou un Super Chat YouTube lancent une action tout seuls : séquence de couleurs sur tes lampes, son, scène…
+Un sub, des subs offerts, des bits, un raid, un Super Chat YouTube ou l'arrivée de quelqu'un dans le chat lancent une action tout seuls : séquence de couleurs sur tes lampes, son, scène…
 
 1. ⚙️ › **Réactions au live** › **＋ Ajouter une réaction**.
 2. Choisis l'événement (et une quantité minimum pour les bits, les subs offerts et les raids), puis l'action.
@@ -397,6 +397,13 @@ Un sub, des subs offerts, des bits, un raid ou un Super Chat YouTube lancent une
 - **Séquence de couleurs** : 1 à 8 couleurs, puis la lampe revient comme avant. Elle existe aussi pour les boutons normaux.
 - Plusieurs paliers (100 bits, 1000 bits…) : seul le plus haut atteint se lance. 10 subs offerts d'un coup = une seule réaction.
 - Les follows et les points de chaîne ne sont pas gérés : ils n'apparaissent pas dans le chat.
+- **👋 Arrivée dans le chat** (Twitch ou YouTube) : se lance au **premier message** de chaque personne pendant le live.
+  Twitch et YouTube ne signalent pas les spectateurs qui ne parlent pas. Toi et les bots connus (Nightbot, StreamElements…)
+  ne comptez pas, et tu peux ajouter des pseudos à ignorer. **Seulement ces pseudos** : la réaction ne se lance que pour
+  eux (ex. faire clignoter tes lampes quand ton modo arrive, une fois par live). Sur Twitch, tu peux réagir **seulement aux tout nouveaux**
+  (leur tout premier message sur ta chaîne). Une **pause** (60 s par défaut) évite que la réaction tourne en boucle au
+  début du live. Avec l'action « Twitch › Écrire dans le chat », `{pseudo}` est remplacé par son nom :
+  « Bienvenue {pseudo} ! ». La liste des personnes déjà vues repart de zéro à chaque nouveau live.
 
 ## 💡 Lampes LSC / Smart Life (alpha expérimental)
 
@@ -409,7 +416,7 @@ leur parle directement sur le Wi-Fi de la maison ; Internet ne sert qu'à récup
 
 1. Sur le PC : **⚙️ → Lampes LSC / Smart Life → 🔎 Ma lampe est-elle compatible ?** (sans compte, même si elle est encore dans l'appli LSC).
 2. Si oui, suis le guide (bouton **🖼️ Ouvrir le guide en images**) : lampe dans l'appli **Smart Life**, puis compte sur iot.tuya.com.
-3. Colle l'**Access ID** et l'**Access Secret**, puis **🔍 Trouver mes lampes**. Ces deux codes ne sont pas enregistrés.
+3. Colle l'**Access ID** et l'**Access Secret**, puis **🔍 Trouver mes lampes**. Coche « Mémoriser » (par défaut) : ils sont gardés sur ce PC, chiffrés par Windows, et la prochaine lampe s'ajoute sans les retrouver (champs laissés vides). « Les oublier » dans ⚙️ les efface.
 4. Crée tes boutons avec **✏️ → ＋ Ajouter** : allumer / éteindre, couleur, blanc, luminosité, clignoter, curseur de lampe
    (luminosité, et cercle chromatique avec la petite roue colorée).
 
@@ -428,6 +435,19 @@ plugins compris. Ça marche même si OBS est sur un autre PC, et même si aucune
 
 - Raccourcis liés à une source (couper le son, afficher un élément…) : indique la source concernée.
 - Un plugin qui ne déclare pas ses raccourcis dans OBS (Paramètres › Raccourcis clavier) n'apparaît pas dans la liste.
+
+## 📡 Plugins Aitum (Multistream, Vertical)
+
+Certains plugins ont leurs propres boutons dans OBS, et le bouton « Démarrer le streaming » ne les lance pas.
+Le Stream Deck sait piloter ces deux plugins (éditeur d'un bouton › groupe **Plugins OBS : Aitum**) :
+
+- **Aitum Multistream** : démarrer, arrêter, ou démarrer / arrêter une plateforme (Twitch, YouTube, TikTok…) ou
+  **toutes les plateformes du plugin** d'un coup. La liste vient du plugin. Le bouton s'allume quand la plateforme est en live.
+  Le live principal d'OBS reste sur « Live : démarrer / arrêter » : pour tout lancer d'un appui, combine les deux (🧩).
+- **Aitum Vertical** : live vertical, enregistrement vertical, clip vertical (backtrack), scène verticale.
+
+Les autres plugins se pilotent par leurs raccourcis (ci-dessus) quand ils en déclarent. obs-websocket ne permet pas de
+découvrir tout seul les commandes des plugins : chaque plugin est ajouté à la main. Dis-moi lesquels tu utilises.
 
 ## ✨ Nouveautés et mises à jour
 

@@ -1,5 +1,3 @@
-- Chat YouTube : si tu es en live sur YouTube en même temps que Twitch, tape ton @pseudo YouTube en haut du chat YouTube. Il a son propre chat, séparé de Twitch : onglet « ▶ YouTube » sur téléphone, panneau « Chat YouTube » sur ordinateur. Aucun compte à connecter
-- Réactions YouTube : un Super Chat (à partir d'un montant), un nouveau membre ou des abonnements offerts peuvent lancer une action
-- Raccourcis OBS : un bouton peut déclencher n'importe quel raccourci d'OBS ou de ses plugins, même quand OBS est sur un autre PC
-- Au lancement, une fenêtre montre ta version, ses nouveautés et si une mise à jour existe
-- Signaler un bug ou proposer une idée : nouveau bouton dans ⚙️, qui ouvre un formulaire sur GitHub avec ta version déjà remplie
+- Plugins Aitum : un bouton peut démarrer ou arrêter une plateforme d'Aitum Multistream (ou toutes d'un coup) et piloter Aitum Vertical (live, enregistrement, clip et scène verticale). Le bouton s'allume quand la plateforme est en live
+- Réaction à l'arrivée dans le chat (Twitch et YouTube) : au premier message de chaque personne pendant le live, pour tout le monde ou seulement certains pseudos (ex. faire clignoter les lampes quand ton modo arrive), avec une pause anti-boucle, l'option « seulement les tout nouveaux » sur Twitch et {pseudo} pour souhaiter la bienvenue dans le chat
+- Lampes LSC / Smart Life : ton Access ID et ton Access Secret Tuya peuvent être mémorisés sur ton PC (chiffrés par Windows). Plus besoin de les retrouver pour ajouter une nouvelle lampe

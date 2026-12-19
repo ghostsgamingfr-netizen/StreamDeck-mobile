@@ -712,6 +712,90 @@ def obs_hotkeys(cfg):
     return sorted({str(n) for n in names if isinstance(n, str) and 0 < len(n) <= 200})
 
 
+# Plugins OBS qui acceptent des ordres par obs-websocket (CallVendorRequest). obs-websocket ne sait pas lister
+# les plugins de ce genre : chacun est ajouté à la main, d'après son code source.
+PLUGINS = {"multistream": ("aitum-multistream", "Aitum Multistream"), "vertical": ("aitum-vertical-canvas", "Aitum Vertical")}
+MULTI_DO = ("toggle", "start", "stop")
+MULTI_PREFIX = "aitum_multi_output_"  # nom des sorties créées par Aitum Multistream dans OBS
+VERTICAL_DO = ("toggle_streaming", "start_streaming", "stop_streaming", "toggle_recording", "start_recording", "stop_recording",
+               "save_backtrack", "start_backtrack", "stop_backtrack", "scene")
+
+
+def plugin_call(cfg, plugin, request, data=None):
+    vendor, title = PLUGINS[plugin]
+    if current_app(cfg) != "obs":
+        raise StreamError(f"le plugin {title} ne marche qu'avec OBS Studio")
+    try:
+        r = OBS.request("CallVendorRequest", {"vendorName": vendor, "requestType": request, "requestData": data or {}})
+    except StreamError as e:
+        if "vendor" in str(e).lower() or "604" in str(e) or "600" in str(e):
+            raise StreamError(f"plugin {title} introuvable dans OBS (installé ? à jour ?)") from None
+        raise
+    resp = r.get("responseData") or {}
+    if resp.get("success") is False:
+        raise StreamError(f"{title} : {resp.get('error') or 'refusé'}")
+    return resp
+
+
+def multistream_outputs(cfg):
+    """Plateformes réglées dans Aitum Multistream : [{"name", "vertical"}]."""
+    out = plugin_call(cfg, "multistream", "get_outputs").get("outputs") or []
+    return [{"name": str(o["name"])[:100], "vertical": bool(o.get("vertical"))} for o in out if isinstance(o, dict) and o.get("name")]
+
+
+def multistream_active():
+    """{plateforme: en live ?} d'après les sorties d'OBS (le plugin ne donne pas leur état)."""
+    outs = OBS.request("GetOutputList").get("outputs") or []
+    return {o["outputName"][len(MULTI_PREFIX):]: bool(o.get("outputActive")) for o in outs
+            if isinstance(o, dict) and str(o.get("outputName") or "").startswith(MULTI_PREFIX)}
+
+
+def multistream_action(a, cfg):
+    names = [o["name"] for o in multistream_outputs(cfg)] if a["name"] == "*" else [a["name"]]
+    if not names:
+        raise StreamError("aucune plateforme réglée dans Aitum Multistream")
+    on = a["do"] == "start"
+    if a["do"] == "toggle":
+        live = multistream_active()
+        on = not any(live.get(n) for n in names)
+    for n in names:
+        plugin_call(cfg, "multistream", "start_output" if on else "stop_output", {"name": n})
+
+
+def plugin_states(cfg):
+    """États des boutons « multistream:… » et « vertical:… » (seulement si un bouton les utilise)."""
+    wanted = {str(b.get("state") or "") for p in cfg.get("pages", []) for b in p.get("buttons", [])}
+    out = {}
+    if any(s.startswith("multistream:") for s in wanted):
+        try:
+            live = multistream_active()
+            out["multistream"] = {**live, "*": any(live.values())}
+        except StreamError:
+            pass
+    if any(s.startswith("vertical:") for s in wanted):
+        try:
+            st = plugin_call(cfg, "vertical", "status")
+            out["vertical"] = {k: bool(st.get(k)) for k in ("streaming", "recording", "backtrack")}
+        except StreamError:
+            pass
+    return out
+
+
+def plugins_info(cfg):
+    """Pour l'éditeur : None = plugin absent ou OBS injoignable."""
+    info = {}
+    try:
+        info["multistream"] = multistream_outputs(cfg)
+    except StreamError:
+        info["multistream"] = None
+    try:
+        sc = plugin_call(cfg, "vertical", "get_scenes").get("scenes") or []
+        info["vertical"] = [str(s["name"]) for s in sc if isinstance(s, dict) and s.get("name")]
+    except StreamError:
+        info["vertical"] = None
+    return info
+
+
 def run_action(action, cfg):
     if not LICENCE.ok():  # boutons, minuteurs et réactions au live
         raise ValueError(LOCKED)
@@ -733,6 +817,13 @@ def run_action(action, cfg):
         if action.get("context"):
             data["contextName"] = action["context"]
         return OBS.request("TriggerHotkeyByName", data)
+    elif t == "multistream":  # plugin Aitum Multistream : une plateforme ("*" = toutes)
+        multistream_action(action, cfg)
+    elif t == "vertical":  # plugin Aitum Vertical
+        if action["do"] == "scene":
+            plugin_call(cfg, "vertical", "switch_scene", {"scene": action["scene"]})
+        else:
+            plugin_call(cfg, "vertical", action["do"])
     elif t == "obs":  # requête OBS brute (avancé)
         return OBS.request(action["request"], action.get("data"))
     elif t == "streamlabs":  # appel Streamlabs brut (avancé)
@@ -846,6 +937,8 @@ def _stream_secs(active, dur_ms):
     dur_ms = float(dur_ms or 0)
     if c["start"] is None or dur_ms + 5000 < c["dur"]:  # nouveau live (ou serveur relancé pendant le live)
         c["start"] = now - dur_ms / 1000
+        if dur_ms < 120000 and EVENTS:  # vrai début de live : tout le monde redevient « nouveau » dans le chat
+            EVENTS.new_live()
     c["dur"] = dur_ms
     return int(now - c["start"])
 
@@ -905,6 +998,7 @@ def get_state(cfg):
                 except StreamError:
                     state["muted"][name] = None
             state["visible"] = visible_states(cfg, state["scene"])
+            state["plugins"] = plugin_states(cfg)
             state["health"] = HEALTH.update(s, rec_on, obs_stats)
             state["volumes"] = {}
             for name in slider_sources(cfg):
@@ -980,7 +1074,7 @@ SOURCE_DO = ("toggle_source", "show_source", "hide_source")
 STREAM_DO = SOURCE_DO + ("toggle_stream", "start_stream", "stop_stream", "toggle_record", "start_record", "stop_record",
              "save_replay", "start_replay", "stop_replay", "scene", "toggle_mute", "mute", "unmute")
 STATE_RE = re.compile(r"^(streaming|recording|(scene|muted|unmuted):.{1,100}|hue:(light|group):\d{1,6}|hue:lsc:[A-Za-z0-9]{3,40}(-tige|-base)?|sound:.{1,80}|timer:[\w-]{1,40}"
-                      r"|visible:[^\t]{0,100}\t[^\t]{1,100})$")
+                      r"|visible:[^\t]{0,100}\t[^\t]{1,100}|multistream:[^\t]{1,100}|vertical:(streaming|recording|backtrack))$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -1139,6 +1233,20 @@ def clean_action(a, local, old=None):
             if not (k in VK or (len(k) == 1 and k.isascii() and k.isalnum())):
                 raise ValueError(f"touche inconnue : {k}")
         return {"type": "hotkey", "keys": "+".join(keys)}
+    if t == "multistream":
+        if a.get("do") not in MULTI_DO:
+            raise ValueError("action Multistream inconnue")
+        name = _required(a.get("name"), "la plateforme", 100)
+        if any(ord(ch) < 32 for ch in name):
+            raise ValueError("nom de plateforme invalide")
+        return {"type": "multistream", "do": a["do"], "name": name}
+    if t == "vertical":
+        if a.get("do") not in VERTICAL_DO:
+            raise ValueError("action Aitum Vertical inconnue")
+        out = {"type": "vertical", "do": a["do"]}
+        if a["do"] == "scene":
+            out["scene"] = _required(a.get("scene"), "la scène verticale", 100)
+        return out
     if t == "obshotkey":
         name = _required(a.get("name"), "le raccourci OBS", 200)
         if any(ord(ch) < 32 for ch in name):
@@ -1239,6 +1347,21 @@ def build_event(old, data, local):
     if not isinstance(data, dict) or data.get("event") not in evenements.TYPES:
         raise ValueError("choisis ce qui déclenche la réaction")
     r = {"event": data["event"], "label": _text(data.get("label"), 40), "on": (old or {}).get("on", True) is not False}
+    if r["event"] in evenements.HELLO:
+        try:
+            r["pause"] = int(float(data.get("pause") if data.get("pause") not in (None, "") else evenements.PAUSE))
+        except (TypeError, ValueError, OverflowError):
+            r["pause"] = -1
+        if not 0 <= r["pause"] <= 86400:
+            raise ValueError("la pause doit être entre 0 et 86 400 secondes")
+        if r["event"] == "hello" and data.get("nouveaux"):
+            r["nouveaux"] = True
+        for key, what in (("pseudos", "pseudos choisis"), ("ignore", "pseudos à ignorer")):
+            names = [x.strip().lstrip("@") for x in str(data.get(key) or "").split(",") if x.strip()]
+            if any(len(x) > 60 or any(ord(c) < 32 for c in x) for x in names) or len(names) > 50:
+                raise ValueError(f"{what} : 50 maximum, séparés par des virgules")
+            if names:
+                r[key] = ", ".join(names)
     if r["event"] in evenements.COUNTED:
         try:
             r["min"] = int(float(data.get("min") or 1))
@@ -1461,6 +1584,10 @@ def action_view(a, local, path=""):
         return {"type": "url", "url": a.get("url")}
     if t == "obshotkey":
         return {"type": "obshotkey", "name": a.get("name") or "", "context": a.get("context") or ""}
+    if t == "multistream" and a.get("do") in MULTI_DO:
+        return {"type": "multistream", "do": a["do"], "name": a.get("name") or ""}
+    if t == "vertical" and a.get("do") in VERTICAL_DO:
+        return {"type": "vertical", "do": a["do"], "scene": a.get("scene") or ""}
     if t == "twitch" and a.get("do") in TWITCH_DO:
         return {k: a.get(k) for k in ("type", "do", "message", "user", "length", "description")}
     if t == "hue" and a.get("do") in hue.DO:
@@ -1538,6 +1665,8 @@ def apply_connection(cfg, req, local):
 
 def event_view(r, local):
     return {"event": r.get("event"), "min": r.get("min") or 1, "label": r.get("label") or "", "on": r.get("on", True) is not False,
+            "pause": r.get("pause", evenements.PAUSE), "nouveaux": bool(r.get("nouveaux")), "ignore": r.get("ignore") or "",
+            "pseudos": r.get("pseudos") or "",
             "action": action_view(r.get("action") or {}, local)}
 
 
@@ -1698,6 +1827,7 @@ class Handler(BaseHTTPRequestHandler):
                 info["items"] = items_by_scene(cfg)
                 info["soundsInc"] = SOUNDS.included()
                 info["hotkeys"] = obs_hotkeys(cfg)
+                info["plugins"] = plugins_info(cfg) if current_app(cfg) == "obs" else {}
                 return self._json(info)
             if path == "/api/state":
                 return self._json(get_state(cfg))
@@ -1941,11 +2071,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             req = self._body(2000)
             if op == "pair":
-                n = LSC.pair(str(req.get("id") or "").strip()[:100], str(req.get("secret") or "").strip()[:100])
+                n = LSC.pair(str(req.get("id") or "").strip()[:100], str(req.get("secret") or "").strip()[:100], req.get("keep") is not False)
                 self.log_message("%d lampe(s) LSC / Smart Life ajoutée(s)", n)
                 return self._json({"ok": True, "added": n, "lsc": {**LSC.inventory(), "local": True}})
             if op == "check":
                 return self._json({"ok": True, "found": LSC.check()})
+            if op == "forgetaccount":  # oublier l'Access ID / Secret mémorisés
+                LSC.forget_account()
+                return self._json({"ok": True, "lsc": {**LSC.inventory(), "local": True}})
             if op == "forget":
                 LSC.forget()
                 return self._json({"ok": True, "lsc": {**LSC.inventory(), "local": True}})
@@ -1962,7 +2095,7 @@ class Handler(BaseHTTPRequestHandler):
             lst = cfg.get("evenements")
             if not isinstance(i, int) or not isinstance(lst, list) or not 0 <= i < len(lst) or not isinstance(lst[i].get("action"), dict):
                 raise ValueError("réaction introuvable, recharge la page")
-            run_action(lst[i]["action"], cfg)
+            run_action(evenements.fill(lst[i]["action"], "Testeur"), cfg)
             return self._json({"ok": True})
         except Exception as e:
             return self._json({"ok": False, "error": str(e)}, 400)

@@ -164,6 +164,8 @@ def parse_item(item):
     ev = None
     if kind == "liveChatTextMessageRenderer":
         m["kind"] = "msg"
+        if "owner" not in m["badges"]:  # arrivée dans le chat (le streamer ne compte pas)
+            ev = {"event": "yt_hello", "n": 1, "who": m["who"], "id": m["uid"] or m["who"]}
     elif kind in ("liveChatPaidMessageRenderer", "liveChatPaidStickerRenderer"):
         amount = _txt(r.get("purchaseAmountText"))[:30]
         m.update(kind="super", amount=amount, color=_color(r.get("bodyBackgroundColor") or r.get("backgroundColor")))
@@ -337,9 +339,10 @@ class YouTube:
                     if len(seen) > 5000:
                         seen.clear()
                 self._push(m)
-                if ev and since is not None and m["ts"] >= since:
+                old = since is None or m["ts"] < since
+                if ev and (not old or ev["event"] == "yt_hello"):
                     try:
-                        self.on_event(ev)
+                        self.on_event({**ev, "old": True} if old else ev)
                     except Exception as e:
                         print(f"[youtube] réaction : {e}")
             for k in ("removeChatItemAction", "markChatItemAsDeletedAction"):

@@ -712,6 +712,8 @@
     if (st?.startsWith("timer:")) return (state.timers || []).some((t) => t.id === st.slice(6));
     if (!st || !state.obs) return null;
     if (st.startsWith("visible:")) return state.visible?.[st.slice(8)] ?? null;
+    if (st.startsWith("multistream:")) { const m = state.plugins?.multistream; return m ? !!m[st.slice(12)] : null; }
+    if (st.startsWith("vertical:")) return state.plugins?.vertical?.[st.slice(9)] ?? null;
     if (st === "streaming") return !!state.streaming;
     if (st === "recording") return !!state.recording;
     if (st.startsWith("scene:")) return state.scene === st.slice(6);
@@ -2113,7 +2115,8 @@
 
   // ---- Réactions au live : sub, subs offerts, bits, raid → une action (lampes, son, scène…) ----
   const EV = { allsub: ["⭐ Un sub, réabo ou sub offert", "Sub"], sub: ["⭐ Un sub ou réabo (pas offert)", "Sub"], gift: ["🎁 Des subs offerts", "Subs offerts"], bits: ["💎 Des bits", "Bits"], raid: ["🚀 Un raid", "Raid"],
-    yt_super: ["▶️ 💰 Un Super Chat YouTube", "Super Chat"], yt_member: ["▶️ ⭐ Un nouveau membre YouTube", "Membre YouTube"], yt_gift: ["▶️ 🎁 Des abonnements offerts sur YouTube", "Abos offerts YouTube"] };
+    yt_super: ["▶️ 💰 Un Super Chat YouTube", "Super Chat"], yt_member: ["▶️ ⭐ Un nouveau membre YouTube", "Membre YouTube"], yt_gift: ["▶️ 🎁 Des abonnements offerts sur YouTube", "Abos offerts YouTube"],
+    hello: ["👋 Quelqu'un arrive dans le chat Twitch", "Arrivée Twitch"], yt_hello: ["▶️ 👋 Quelqu'un arrive dans le chat YouTube", "Arrivée YouTube"] };
   const EV_UNIT = { gift: "subs offerts d'un coup", bits: "bits", raid: "personnes", yt_super: "montant, dans la monnaie du don", yt_gift: "abonnements offerts d'un coup" };
   let evPoll = null;
   function paintEvStat() {
@@ -2138,8 +2141,8 @@
     if (!editInfo) { try { await refreshEditInfo(); } catch (e) { if ($("evBox")) $("evBox").innerHTML = `<p class="hint">⚠️ ${esc(e.message)}</p>`; return; } }
     const box = $("evBox"), list = editInfo.events || [];
     if (!box) return;
-    box.innerHTML = `<p class="hint">Un sub, des bits, un raid ou un Super Chat YouTube sur ta chaîne, et hop : tes lampes jouent une séquence de couleurs, un son part, une scène change… Le PC écoute ton chat Twitch (et YouTube si tu l'as indiqué dans ⚙️ › Personnalisation › Chat), sans connexion de compte, même page fermée.</p>
-      ${list.map((e, i) => `<div class="step ev"><label class="chk"><input type="checkbox" data-evon="${i}"${e.on ? " checked" : ""}> <span><b>${esc(e.label || EV[e.event]?.[1] || "?")}</b><br><small>${esc(EV[e.event]?.[0] || "?")}${EV_UNIT[e.event] && e.min > 1 ? ` · à partir de ${e.min}` : ""}</small></span></label>
+    box.innerHTML = `<p class="hint">Un sub, des bits, un raid, un Super Chat YouTube ou quelqu'un qui arrive dans le chat, et hop : tes lampes jouent une séquence de couleurs, un son part, une scène change… Le PC écoute ton chat Twitch (et YouTube si tu l'as indiqué dans ⚙️ › Personnalisation › Chat), sans connexion de compte, même page fermée.</p>
+      ${list.map((e, i) => `<div class="step ev"><label class="chk"><input type="checkbox" data-evon="${i}"${e.on ? " checked" : ""}> <span><b>${esc(e.label || EV[e.event]?.[1] || "?")}</b><br><small>${esc(EV[e.event]?.[0] || "?")}${EV_UNIT[e.event] && e.min > 1 ? ` · à partir de ${e.min}` : ""}${e.pseudos ? " · " + esc(e.pseudos) : ""}${e.nouveaux ? " · nouveaux seulement" : ""}${/hello$/.test(e.event) ? ` · pause ${e.pause ?? 60} s` : ""}</small></span></label>
         <button type="button" class="sb" data-evtry="${i}">▶ Essayer</button><button type="button" class="sb" data-eved="${i}" aria-label="Modifier">✏️</button></div>`).join("")}
       <div class="srow"><button type="button" class="sb primary" id="evAdd">＋ Ajouter une réaction</button></div>
       <p class="hint" id="evSt"></p>`;
@@ -2401,7 +2404,13 @@
     const list = h.lights.filter((l) => !l.part).map((l) => `<b>${esc(l.name)}</b> ${l.error ? "⚠️ " + esc(l.error) : "✓"}${h.lights.some((x) => x.part && x.id.startsWith(l.id + "-")) ? " (tige et base réglables à part)" : ""}`).join("<br>");
     if (h.paired && !again) {
       box.innerHTML = `<div class="det">${list}</div><p class="hint">Ajoute tes boutons avec ✏️ › ＋ Ajouter : actions « Lampes », ou « Curseur de lampe » pour la luminosité.</p>
-        <div class="srow"><button class="sb" id="lscRe">Vérifier</button>${h.local ? `<button class="sb" id="lscAdd">＋ Nouvelle lampe / nouvelle clé</button><button class="sb danger" id="lscOut">Oublier</button>` : ""}</div>${h.local ? "" : `<p class="hint">Pour ajouter une lampe, ouvre cette page sur le PC du Stream Deck.</p>`}`;
+        <div class="srow"><button class="sb" id="lscRe">Vérifier</button>${h.local ? `<button class="sb" id="lscAdd">＋ Nouvelle lampe / nouvelle clé</button><button class="sb danger" id="lscOut">Oublier</button>` : ""}</div>${h.local ? "" : `<p class="hint">Pour ajouter une lampe, ouvre cette page sur le PC du Stream Deck.</p>`}
+        ${h.local && h.account ? `<p class="hint">🔑 Ton Access ID et ton Access Secret Tuya sont mémorisés sur ce PC (chiffrés par Windows) : pour une nouvelle lampe, plus besoin de les retrouver. <a href="#" id="lscAccOut">Les oublier</a></p>` : ""}`;
+      if ($("lscAccOut")) $("lscAccOut").onclick = async (e) => {
+        e.preventDefault();
+        if (!confirm("Oublier l'Access ID et l'Access Secret mémorisés ? Tes lampes continuent de marcher.")) return;
+        try { buildLsc((await post("forgetaccount")).lsc); toast("Codes Tuya oubliés ✓", true); } catch (x) { toast(x.message); }
+      };
       $("lscRe").onclick = (e) => { e.target.disabled = true; buildLsc(); };
       if (h.local) {
         $("lscAdd").onclick = () => buildLsc(h, true);
@@ -2425,9 +2434,11 @@
         <li>Choisis <b>Automatic Link</b>, puis <b>OK</b>. Ta lampe doit être comptée (1/1).</li>
         <li>Onglet <b>Overview</b> : copie l'<b>Access ID</b> et l'<b>Access Secret</b> ci-dessous.</li></ol>
         <p class="hint">L'essai gratuit d'IoT Core finit par expirer : ce n'est pas grave, il ne sert qu'à récupérer les clés. Ne paie rien.</p></details>
-      ${fld("Access ID", `<input class="txt" id="lscId" spellcheck="false" autocomplete="off">`)}
-      ${fld("Access Secret", `<input class="txt" id="lscSec" type="password" autocomplete="new-password">`)}
-      <p class="hint">Ces deux codes ne sont pas enregistrés. Allume tes lampes et ferme Smart Life avant de continuer.</p>
+      ${h.account ? `<div class="det">🔑 <b>Codes Tuya mémorisés sur ce PC</b> : laisse les deux champs vides pour les utiliser, ou colle-en d'autres.</div>` : ""}
+      ${fld("Access ID", `<input class="txt" id="lscId" spellcheck="false" autocomplete="off"${h.account ? ` placeholder="mémorisé ✓"` : ""}>`)}
+      ${fld("Access Secret", `<input class="txt" id="lscSec" type="password" autocomplete="new-password"${h.account ? ` placeholder="mémorisé ✓"` : ""}>`)}
+      <label class="chk"><input type="checkbox" id="lscKeep" checked> Mémoriser ces codes sur ce PC (chiffrés par Windows, jamais envoyés au navigateur ni au téléphone)</label>
+      <p class="hint">Allume tes lampes et ferme Smart Life avant de continuer.</p>
       <div class="srow"><button class="sb" id="lscGo">🔍 Trouver mes lampes</button>${again ? `<button class="sb" id="lscBack">Retour</button>` : ""}</div><div id="lscMsg"></div>`;
     $("lscChk").onclick = async () => {
       const b = $("lscChk"); b.disabled = true; $("lscChkR").innerHTML = `<p class="hint">Recherche… (10 s, lampe allumée)</p>`;
@@ -2445,7 +2456,7 @@
     $("lscGo").onclick = async () => {
       const go = $("lscGo"); go.disabled = true; $("lscMsg").innerHTML = `<p class="hint">Recherche des lampes… (10 à 20 s)</p>`;
       try {
-        const x = await post("pair", { id: $("lscId").value, secret: $("lscSec").value });
+        const x = await post("pair", { id: $("lscId").value, secret: $("lscSec").value, keep: $("lscKeep").checked });
         toast(x.added > 1 ? x.added + " lampes ajoutées ✓" : "Lampe ajoutée ✓", true);
         if (editInfo) editInfo.lsc = x.lsc;
         buildLsc(x.lsc);
@@ -3165,6 +3176,11 @@
     ["Scènes et sources", [["stream:scene", "🎬 Changer de scène"], ["stream:toggle_mute", "🎙️ Couper / rétablir une source"],
       ["stream:mute", "Couper une source"], ["stream:unmute", "Rétablir une source"],
       ["stream:toggle_source", "👁️ Afficher / masquer une source"], ["stream:show_source", "Afficher une source"], ["stream:hide_source", "Masquer une source"]]],
+    ["Plugins OBS : Aitum", [["ms:toggle", "📡 Multistream : démarrer / arrêter une plateforme"], ["ms:start", "Multistream : démarrer"], ["ms:stop", "Multistream : arrêter"],
+      ["vt:toggle_streaming", "📱 Live vertical : démarrer / arrêter"], ["vt:start_streaming", "Démarrer le live vertical"], ["vt:stop_streaming", "Arrêter le live vertical"],
+      ["vt:toggle_recording", "⏺️ Enregistrement vertical : démarrer / arrêter"], ["vt:start_recording", "Démarrer l'enregistrement vertical"], ["vt:stop_recording", "Arrêter l'enregistrement vertical"],
+      ["vt:save_backtrack", "✂️ Clip vertical (backtrack)"], ["vt:start_backtrack", "Démarrer le backtrack vertical"], ["vt:stop_backtrack", "Arrêter le backtrack vertical"],
+      ["vt:scene", "🎬 Scène verticale"]]],
     ["Minuteurs", [["later", "⏲️ Faire plus tard (minuteur)"], ["cancel", "✋ Annuler un minuteur"]]],
     ["Twitch (compte connecté dans ⚙️)", [["tw:marker", "📍 Marqueur dans la vidéo"], ["tw:commercial", "📺 Lancer une pub"],
       ["tw:clear", "🧹 Vider le chat"], ["tw:slow", "🐢 Mode lent : activer / désactiver"], ["tw:emote_only", "😀 Émotes seulement : on / off"],
@@ -3179,12 +3195,15 @@
   const ICONS = ["🔴", "⏺️", "✂️", "🎙️", "🔇", "🔊", "🎮", "💬", "☕", "🏁", "🎬", "🎵", "📷", "🎧", "⭐", "❤️", "🔥", "🎉", "👋", "🚀", "📢", "⏯️", "⏭️", "🌐", "💡", "🌈", "🧩", "🥁", "👏", "😂", "⏲️", "✋", "👁️", "🖼️"];
   const COLORS = ["#e5484d", "#f76b15", "#ffc53d", "#30a46c", "#12a594", "#0090ff", "#3e63dd", "#8e4ec6", "#d6409f", "#3a3f4b"];
   const fld = (label, html) => `<div class="fld"><span>${esc(label)}</span>${html}</div>`;
-  const stText = (s) => /^visible:/.test(s) ? "visible : " + s.slice(8).split("\t").filter(Boolean).reverse().join(", scène ") : /^timer:/.test(s) ? "minuteur en cours" : s;
+  const stText = (s) => /^multistream:/.test(s) ? (s === "multistream:*" ? "une plateforme Multistream en live" : "Multistream : " + s.slice(12) + " en live")
+    : /^vertical:/.test(s) ? { streaming: "live vertical en cours", recording: "enregistrement vertical en cours", backtrack: "backtrack vertical actif" }[s.slice(9)] || s : /^visible:/.test(s) ? "visible : " + s.slice(8).split("\t").filter(Boolean).reverse().join(", scène ") : /^timer:/.test(s) ? "minuteur en cours" : s;
   const autoState = (d) => {
     const a = d.action || {};
     if (a.type === "hue") return /^(toggle|on)$/.test(a.do) && a.target ? "hue:" + a.target : "";
     if (a.type === "sound") return a.do === "play" && a.file ? "sound:" + a.file : "";
     if (a.type === "later") return a.id ? "timer:" + a.id : "";
+    if (a.type === "multistream") return a.name ? "multistream:" + a.name : "";
+    if (a.type === "vertical") { const m = /_(streaming|recording|backtrack)$/.exec(a.do); return m && !/^save/.test(a.do) ? "vertical:" + m[1] : ""; }
     if (a.type === "multi") return autoState({ action: (a.steps || []).find((x) => x.type === "stream" && x.do === "scene") });
     if (a.type !== "stream") return "";
     if (/_stream$/.test(a.do)) return "streaming";
@@ -3268,7 +3287,7 @@
   }
 
   // --- Une action : valeur du menu, changement de type et champs à remplir (bouton simple ou étape d'un multi) ---
-  const actVal = (a) => ({ stream: "stream:", twitch: "tw:", hue: "hue:", sound: "sound:" }[a.type] ? ({ twitch: "tw" }[a.type] || a.type) + ":" + a.do : a.type);
+  const actVal = (a) => ({ stream: "stream:", twitch: "tw:", hue: "hue:", sound: "sound:", multistream: "ms:", vertical: "vt:" }[a.type] ? ({ twitch: "tw", multistream: "ms", vertical: "vt" }[a.type] || a.type) + ":" + a.do : a.type);
   function newAct(v, a, d) {
     if (v === "wait") return { type: "wait", ms: 1000 };
     if (v === "cancel") return { type: "cancel", id: "" };
@@ -3281,6 +3300,8 @@
     if (v.startsWith("hue:")) return { type: "hue", do: v.slice(4), target: a.target || d.hue || "" };
     if (v.startsWith("sound:")) return { type: "sound", do: v.slice(6), file: a.file || "", volume: a.volume || 100 };
     if (v.startsWith("tw:")) return { type: "twitch", do: v.slice(3) };
+    if (v.startsWith("ms:")) return { type: "multistream", do: v.slice(3), name: a.type === "multistream" ? a.name : "" };
+    if (v.startsWith("vt:")) return { type: "vertical", do: v.slice(3), scene: a.type === "vertical" ? a.scene || "" : "" };
     return { type: v };
   }
   function actOptions(av, inSteps, inTimer) {
@@ -3357,6 +3378,19 @@
     if (/_source$/.test(av)) return sourceFields(a, path);
     if (av === "later") return timerFields(a, path);
     if (av === "obshotkey") return hotkeyFields(a, path);
+    if (av.startsWith("ms:")) {
+      const outs = editInfo.plugins?.multistream;
+      const sel = outs ? `<select data-k="name" data-redraw>${a.name ? "" : opt("", outs.length ? "Choisis…" : "Aucune plateforme réglée dans le plugin", true)}${opt("*", "📡 Toutes les plateformes du plugin", a.name === "*")}${a.name && a.name !== "*" && !outs.some((o) => o.name === a.name) ? opt(a.name, a.name + " (introuvable dans le plugin)", true) : ""}${outs.map((o) => opt(o.name, o.name + (o.vertical ? " (vertical)" : ""), o.name === a.name)).join("")}</select>`
+        : `<input data-k="name" value="${esc(a.name || "")}" placeholder="nom exact dans le plugin, ou * pour toutes">`;
+      return fld("Plateforme", sel) + (outs ? `<p class="hint">Les plateformes que tu as ajoutées dans le panneau Aitum Multistream d'OBS. Le live principal d'OBS se pilote avec « Live : démarrer / arrêter ».</p>`
+        : `<p class="hint">⚠️ Plugin Aitum Multistream introuvable : OBS n'est pas connecté, ou le plugin n'est pas installé. Tape le nom de la plateforme tel qu'il apparaît dans le plugin.</p>`);
+    }
+    if (av === "vt:scene") {
+      const sc = editInfo.plugins?.vertical, id = "dlVt" + path.replace(/\//g, "_");
+      return fld("Scène verticale", `<input data-k="scene" list="${id}" value="${esc(a.scene || "")}" placeholder="nom exact de la scène"><datalist id="${id}">${(sc || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist>`) +
+        (sc ? "" : `<p class="hint">⚠️ Plugin Aitum Vertical introuvable : OBS n'est pas connecté, ou le plugin n'est pas installé.</p>`);
+    }
+    if (av.startsWith("vt:") && editInfo.plugins && !editInfo.plugins.vertical) return `<p class="hint">⚠️ Plugin Aitum Vertical introuvable : OBS n'est pas connecté, ou le plugin n'est pas installé.</p>`;
     if (av === "cancel") {
       const t = allTimers();
       return fld("Minuteur", `<select data-k="id">${opt("", "Tous les minuteurs en cours", !a.id)}${a.id && !t.has(a.id) ? opt(a.id, a.id + " (introuvable)", true) : ""}${[...t].map(([k, v]) => opt(k, v, k === a.id)).join("")}</select>`);
@@ -3409,6 +3443,14 @@
       ${fld("Quand il y a", `<select data-k="event" data-redraw>${Object.entries(EV).map(([k, v]) => opt(k, v[0], k === d.event)).join("")}</select>`)}
       ${d.event.startsWith("yt_") && !config.youtube ? `<p class="hint">⚠️ Indique d'abord ta chaîne YouTube dans ⚙️ › Personnalisation › Chat.</p>` : ""}
       ${d.event === "yt_super" ? `<p class="hint">Les Super Stickers comptent aussi. Le montant est comparé tel quel, quelle que soit la monnaie (5 = 5 € ou 5 $).</p>` : ""}
+      ${/hello$/.test(d.event) ? `<p class="hint">Se lance au <b>premier message</b> de chaque personne pendant le live (${d.event === "hello" ? "Twitch" : "YouTube"} ne signale pas les spectateurs qui ne parlent pas). Ni toi ni les bots connus (Nightbot, StreamElements…) ne comptent.</p>
+        ${d.event === "hello" ? `<label class="chk"><input type="checkbox" data-k="nouveaux"${d.nouveaux ? " checked" : ""}> Seulement les tout nouveaux (leur 1er message de toute leur vie sur ta chaîne)</label>` : ""}
+        ${fld("Pause minimum entre deux lancements (secondes)", `<input data-k="pause" type="number" min="0" max="86400" value="${d.pause ?? 60}">`)}
+        <p class="hint">Évite que la réaction tourne en boucle quand beaucoup de monde arrive au début du live : les arrivées pendant la pause sont juste notées. 0 = à chaque arrivée.</p>
+        ${fld("Seulement ces pseudos (facultatif)", `<input data-k="pseudos" maxlength="1500" value="${esc(d.pseudos || "")}" placeholder="ex. tonmodo, unami">`)}
+        <p class="hint">Rempli : la réaction ne se lance que pour eux, une fois par live (ex. faire clignoter les lampes quand ton modo arrive). Vide : pour tout le monde.</p>
+        ${fld("Pseudos à ignorer (facultatif)", `<input data-k="ignore" maxlength="1500" value="${esc(d.ignore || "")}" placeholder="ex. monbot, unmodo">`)}
+        <p class="hint">💬 Avec l'action « Twitch › Écrire dans le chat », <b>{pseudo}</b> est remplacé par son nom : « Bienvenue {pseudo} ! ».</p>` : ""}
       ${EV_UNIT[d.event] ? fld("À partir de (" + EV_UNIT[d.event] + ")", `<input data-k="min" type="number" min="1" max="1000000" value="${+d.min || 1}">`) + `<p class="hint">Tu peux créer plusieurs paliers : seul le plus haut atteint se lance.</p>` : ""}
       ${fld("Faire", `<select id="edAct">${acts}</select>`)}${extra}${detHint}
       ${fld("Nom (facultatif)", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="ex. Fête des subs">`)}
@@ -3429,14 +3471,14 @@
     box.querySelectorAll("[data-k]").forEach((inp) => inp.addEventListener("input", () => {
       const k = inp.dataset.k;
       const stepEl = inp.closest("[data-path]");
-      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue"].includes(k) || isEv && ["event", "min"].includes(k)) || (k === "source" && isSl) ? d : d.action;
+      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue"].includes(k) || isEv && ["event", "min", "pause", "ignore", "pseudos", "nouveaux"].includes(k)) || (k === "source" && isSl) ? d : d.action;
       if (/^seq\d$/.test(k)) target.colors[+k.slice(3)] = inp.value;
       else if (k === "sec") target.ms = Math.round((parseFloat(inp.value.replace(",", ".")) || 0) * 1000);
       else if (k === "tlabel") target.label = inp.value;
       else if (k === "tmin" || k === "tsec") {
         const v = (q) => Math.max(0, Math.floor(+inp.closest(".dur").querySelector(`[data-k="${q}"]`).value || 0));
         target.ms = (v("tmin") * 60 + v("tsec")) * 1000;
-      } else target[k === "hcolor" ? "color" : k] = inp.value;
+      } else target[k === "hcolor" ? "color" : k] = inp.type === "checkbox" ? inp.checked : inp.value;
       if (k === "file") { const b = (stepEl || box).querySelector("[data-sndplay]"); if (b) b.disabled = !inp.value; }
       if (k === "color") box.querySelectorAll(".sw").forEach((s) => s.classList.remove("sel"));
       const so = box.querySelector('#edState option[value="auto"]');
@@ -3518,7 +3560,7 @@
   async function saveEditor() {
     const { p, i, d } = ed;
     if (d.kind === "event") {
-      const event = { event: d.event, min: +d.min || 0, label: d.label || "", ...(d.action.type !== "advanced" ? { action: d.action } : {}) };
+      const event = { event: d.event, min: +d.min || 0, label: d.label || "", pause: d.pause ?? 60, nouveaux: !!d.nouveaux, ignore: d.ignore || "", pseudos: d.pseudos || "", ...(d.action.type !== "advanced" ? { action: d.action } : {}) };
       $("edSave").disabled = true;
       if (await editOp(i == null ? { op: "eventAdd", event } : { op: "eventUpdate", index: i, event }, "Enregistré ✓")) closeEditor(); else $("edSave").disabled = false;
       return;

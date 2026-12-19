@@ -1,5 +1,5 @@
 """
-Réactions au live : un sub, des subs offerts, des bits ou un raid lancent une action (lampes, son, scène…).
+Réactions au live : un sub, des subs offerts, des bits, un raid ou l'arrivée de quelqu'un dans le chat lancent une action.
 Les événements sont lus dans le chat Twitch, en anonyme (IRC) : aucun compte ni autorisation nécessaire.
 Les réactions sont dans config.json : "evenements": [{"event", "min", "label", "on", "action"}].
 La connexion n'est ouverte que si au moins une réaction est activée.
@@ -12,10 +12,16 @@ import socket
 import threading
 import time
 
-TWITCH = ("allsub", "sub", "gift", "bits", "raid")  # allsub = sub, réabonnement ou sub offert
-YOUTUBE = ("yt_super", "yt_member", "yt_gift")      # Super Chat (montant), nouveau membre, abonnements offerts (youtube.py)
+TWITCH = ("allsub", "sub", "gift", "bits", "raid", "hello")  # allsub = sub, réabonnement ou sub offert
+YOUTUBE = ("yt_super", "yt_member", "yt_gift", "yt_hello")  # Super Chat (montant), nouveau membre, abonnements offerts (youtube.py)
 TYPES = TWITCH + YOUTUBE
 COUNTED = ("gift", "bits", "raid", "yt_super", "yt_gift")  # ceux qui ont une quantité (réglage « à partir de »)
+HELLO = ("hello", "yt_hello")  # 1er message d'une personne pendant le live (ni Twitch ni YouTube ne signalent les simples spectateurs)
+PAUSE = 60          # secondes entre deux lancements d'une même réaction d'arrivée (réglable : "pause")
+FORGET_AFTER = 3 * 3600  # chat silencieux depuis 3 h : nouveau live, tout le monde redevient « nouveau »
+BOTS = {"nightbot", "streamelements", "streamlabs", "moobot", "fossabot", "wizebot", "sery_bot", "soundalerts", "kofistreambot",
+        "botrixoficial", "tangiabot", "blerp", "pokemoncommunitygame", "commanderroot", "streamstickers", "frostytoolsdotcom",
+        "own3d", "creatisbot", "deepbot", "phantombot", "coebot", "lumiastream", "mixitupbot", "sery bot"}
 MAX_RULES = 30
 CHANNEL_RE = re.compile(r"^[a-z0-9_]{2,25}$")
 LINE_RE = re.compile(r"^(?:@(\S+) )?(?::(\S+) )?(\S+)(?: (.*))?$")
@@ -43,15 +49,22 @@ class Reader:
     def __init__(self):
         self.lots = []
 
-    def event(self, line):
+    def event(self, line, hello=False):
+        """hello=True : l'arrivée de la personne dans le chat (pour un message normal), sinon sub, bits…"""
         tags, sender, cmd = parse_line(line)
         if tags.get("source-room-id") and tags["source-room-id"] != tags.get("room-id"):
             return None  # chat partagé : ça s'est passé sur une autre chaîne
         who = (tags.get("display-name") or tags.get("login") or sender or "?").replace("\\s", " ").strip()[:40]
         if cmd == "PRIVMSG":
+            if hello:
+                if "broadcaster/" in tags.get("badges", ""):
+                    return None
+                login = (tags.get("login") or sender or "").lower()
+                return {"event": "hello", "n": 1, "who": who, "id": tags.get("user-id") or login, "login": login,
+                        "first": tags.get("first-msg") == "1"}
             n = _int(tags.get("bits"))
             return {"event": "bits", "n": n, "who": who} if n else None
-        if cmd != "USERNOTICE":
+        if cmd != "USERNOTICE" or hello:
             return None
         kind = tags.get("msg-id")
         lot = tags.get("msg-param-community-gift-id") or tags.get("msg-param-origin-id")
@@ -81,12 +94,28 @@ def wants_youtube(cfg):
     return any(r["event"] in YOUTUBE for r in active(cfg))
 
 
+def ignored(rule, key="ignore"):
+    """Pseudos d'une réaction d'arrivée, en minuscules : "ignore" (à ignorer) ou "pseudos" (seulement eux)."""
+    return {x.strip().lstrip("@").lower() for x in str(rule.get(key) or "").split(",") if x.strip()}
+
+
+def _welcome(r, ev):
+    if r.get("nouveaux") and ev["event"] == "hello" and not ev.get("first"):
+        return False
+    names = {str(ev.get("who") or "").strip().lstrip("@").lower(), str(ev.get("login") or "").lower()} - {""}
+    only = ignored(r, "pseudos")
+    if only:  # ex. faire clignoter les lampes quand son modo arrive
+        return bool(names & only) and not names & ignored(r)
+    return not names & (BOTS | ignored(r))
+
+
 def matching(cfg, ev):
     """Réactions à lancer. Avec plusieurs paliers (100 bits, 1000 bits…), seulement le plus haut atteint."""
     out = []
     for kind in TYPES:
         if kind == ev["event"] or kind == "allsub" and ev["event"] in ("sub", "gift"):
-            ok = [(_int(r.get("min")) if kind in COUNTED else 0, r) for r in active(cfg) if r["event"] == kind]
+            ok = [(_int(r.get("min")) if kind in COUNTED else 0, r) for r in active(cfg) if r["event"] == kind
+                  and (kind not in HELLO or _welcome(r, ev))]
             ok = [(m, r) for m, r in ok if m <= ev["n"]]
             out += [r for m, r in ok if m == max(x for x, _ in ok)]
     return out
@@ -100,7 +129,25 @@ def text(ev):
             "raid": f"Raid de {ev['who']} ({n})",
             "yt_super": f"Super Chat de {ev['who']} ({ev.get('amount') or n})",
             "yt_member": f"{ev['who']} est devenu(e) membre (YouTube)",
-            "yt_gift": f"{ev['who']} a offert {n} abonnement{'s' if n > 1 else ''} (YouTube)"}[ev["event"]]
+            "yt_gift": f"{ev['who']} a offert {n} abonnement{'s' if n > 1 else ''} (YouTube)",
+            "hello": f"{ev['who']} arrive dans le chat" + (" (1er message sur la chaîne)" if ev.get("first") else ""),
+            "yt_hello": f"{ev['who']} arrive dans le chat YouTube"}[ev["event"]]
+
+
+def rule_key(r):
+    return repr((r.get("event"), r.get("label"), r.get("ignore"), r.get("pseudos"), r.get("action")))
+
+
+def fill(action, who):
+    """« {pseudo} » dans un message Twitch (say, announce) → le pseudo de la personne."""
+    name = str(who or "").strip().lstrip("/.!@ ")[:40] or "?"
+    if isinstance(action, dict):
+        if action.get("type") == "twitch" and isinstance(action.get("message"), str):
+            return {**action, "message": action["message"].replace("{pseudo}", name)[:500]}
+        return {k: fill(v, who) if isinstance(v, (dict, list)) else v for k, v in action.items()}
+    if isinstance(action, list):
+        return [fill(x, who) for x in action]
+    return action
 
 
 class Events:
@@ -110,6 +157,8 @@ class Events:
         self.todo = queue.Queue(maxsize=20)
         self.connected, self.channel, self.error = False, "", None
         self.last = []  # derniers événements, pour ⚙️
+        self.seen, self.seen_t, self.cool = {}, 0, {}  # arrivées : personnes déjà vues pendant ce live, pauses
+        self.lock = threading.Lock()
         self.host = os.environ.get("STREAMDECK_TWITCH_IRC")  # tests : "127.0.0.1:PORT", sans chiffrement
 
     def start(self):
@@ -192,20 +241,62 @@ class Events:
                     elif " RECONNECT" in line[:40] and not line.startswith("@"):
                         return True
                     else:
-                        ev = reader.event(line)
-                        if ev:
-                            self.handle(ev)
+                        for ev in (reader.event(line), reader.event(line, True)):
+                            if ev:
+                                self.handle(ev)
         finally:
             sock.close()
 
     # ---- Réactions ----
-    def handle(self, ev):
-        hit = matching(self.config(), ev)
-        self.last = (self.last + [{"text": text(ev), "t": int(time.time()), "n": len(hit)}])[-5:]
-        for r in hit:
-            self.launch(r)
+    def new_live(self):
+        """Début d'un live : tout le monde redevient « nouveau » dans le chat."""
+        with self.lock:
+            self.seen, self.cool = {}, {}
 
-    def launch(self, rule):
+    def _arrived(self, ev):
+        """True la 1re fois qu'on voit cette personne pendant ce live (old = message d'avant la connexion : juste noté)."""
+        now = time.time()
+        with self.lock:
+            if now - self.seen_t > FORGET_AFTER:
+                self.seen = {}
+            self.seen_t = now
+            people = self.seen.setdefault(ev["event"], set())
+            uid = str(ev.get("id") or ev.get("who") or "").lower()
+            if not uid or uid in people:
+                return False
+            if len(people) < 20000:
+                people.add(uid)
+            return not ev.get("old")
+
+    def handle(self, ev):
+        if ev["event"] in HELLO:
+            if not ev.get("id") and not ev.get("who") or not any(r["event"] == ev["event"] for r in active(self.config())):
+                return
+            if not self._arrived(ev):
+                return
+        hit = matching(self.config(), ev)
+        if ev["event"] in HELLO:
+            now, ready = time.monotonic(), []
+            with self.lock:
+                for r in hit:
+                    k = rule_key(r)
+                    if now - self.cool.get(k, -1e9) >= max(0, _int(r.get("pause", PAUSE))):
+                        self.cool[k] = now
+                        ready.append(r)
+            if not hit:
+                return  # bot, pseudo ignoré, pas un nouveau : rien à signaler
+            pause = len(ready) < len(hit)
+            hit = ready
+            self.last = (self.last + [{"text": text(ev) + (" (pause entre deux arrivées)" if pause and not hit else ""),
+                                       "t": int(time.time()), "n": len(hit)}])[-5:]
+        else:
+            self.last = (self.last + [{"text": text(ev), "t": int(time.time()), "n": len(hit)}])[-5:]
+        for r in hit:
+            self.launch(r, ev)
+
+    def launch(self, rule, ev=None):
+        if ev and ev.get("who"):
+            rule = {**rule, "action": fill(rule["action"], ev["who"])}
         try:
             self.todo.put_nowait(rule)
         except queue.Full:

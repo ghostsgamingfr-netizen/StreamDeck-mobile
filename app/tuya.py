@@ -564,9 +564,40 @@ class Lamp:
             raise problem[0]
 
 
+ENTROPY = b"streamdeck-mobile:tuya"
+
+
+def _dpapi(data, encrypt):
+    """Chiffrement Windows (DPAPI) : seul ce compte Windows, sur ce PC, peut relire. OSError ailleurs."""
+    if os.name != "nt":
+        raise OSError("mémorisation possible seulement sous Windows")
+    import ctypes
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    def blob(b):
+        buf = ctypes.create_string_buffer(b, len(b))
+        return Blob(len(b), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), buf
+    crypt32, kernel32 = ctypes.windll.crypt32, ctypes.windll.kernel32
+    kernel32.LocalFree.argtypes, kernel32.LocalFree.restype = [ctypes.c_void_p], ctypes.c_void_p
+    src, keep1 = blob(data)
+    ent, keep2 = blob(ENTROPY)
+    out = Blob()
+    fn = crypt32.CryptProtectData if encrypt else crypt32.CryptUnprotectData
+    if not fn(ctypes.byref(src), None, ctypes.byref(ent), None, None, 1, ctypes.byref(out)):  # 1 = jamais de fenêtre
+        raise OSError("chiffrement Windows impossible")
+    try:
+        return ctypes.string_at(out.pbData, out.cbData)
+    finally:
+        kernel32.LocalFree(ctypes.cast(out.pbData, ctypes.c_void_p))
+
+
 class Lamps:
     def __init__(self, path):
         self.path = path
+        self.account_path = os.path.join(os.path.dirname(path), "tuya-compte.json")  # Access ID / Secret chiffrés
         self.lock = threading.Lock()
         self.slides, self.slide_lock = {}, threading.Lock()
         self.search_t = 0
@@ -584,9 +615,40 @@ class Lamps:
             json.dump({u: x.info for u, x in self.lamps.items()}, f, indent=2, ensure_ascii=False)
         os.replace(tmp, self.path)
 
+    # ---- Compte Tuya mémorisé (chiffré par Windows, jamais envoyé au navigateur) ----
+    def account(self):
+        """(Access ID, Access Secret) mémorisés, None sinon."""
+        try:
+            with open(self.account_path, encoding="utf-8") as f:
+                raw = bytes.fromhex(json.load(f)["data"])
+            d = json.loads(_dpapi(raw, False).decode("utf-8"))
+            return (d["id"], d["secret"]) if d.get("id") and d.get("secret") else None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+
+    def remember(self, access, secret):
+        data = _dpapi(json.dumps({"id": access, "secret": secret}).encode("utf-8"), True).hex()
+        tmp = self.account_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"info": "Access ID et Access Secret Tuya, chiffrés par Windows (lisibles seulement sur ce PC, avec ce compte)",
+                       "data": data}, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, self.account_path)
+
+    def forget_account(self):
+        try:
+            os.remove(self.account_path)
+        except FileNotFoundError:
+            pass
+
     # ---- Ajout ----
-    def pair(self, access, secret):
-        """Cherche les lampes du réseau et récupère leur clé. Les codes Tuya ne sont pas enregistrés."""
+    def pair(self, access, secret, keep=True):
+        """Cherche les lampes du réseau et récupère leur clé. Sans codes : ceux mémorisés sur ce PC.
+        keep = mémoriser les codes (chiffrés) s'ils ont marché."""
+        saved = not access and not secret
+        if saved:
+            access, secret = self.account() or ("", "")
+            if not access:
+                raise TuyaError("colle l'Access ID et l'Access Secret")
         if not access or not secret:
             raise TuyaError("colle l'Access ID et l'Access Secret")
         found = [d for d in search() if d["version"] == "3.5" and hue.TARGET_RE.match("lsc:" + d["uuid"])]
@@ -609,7 +671,17 @@ class Lamps:
             if new:
                 break
         if not new:
+            if saved:
+                raise TuyaError(f"{error} (avec les codes mémorisés : s'ils ne marchent plus, l'essai IoT Core de Tuya a peut-être expiré ; "
+                                "renouvelle-le gratuitement sur iot.tuya.com ou colle d'autres codes)")
             raise error
+        if keep and not saved:
+            try:
+                self.remember(access, secret)
+            except OSError as e:
+                print(f"[lsc] codes Tuya non mémorisés : {e}")
+        elif not keep and not saved:
+            self.forget_account()
         with self.lock:
             for u, info in new.items():
                 self._drop(u)
@@ -722,7 +794,7 @@ class Lamps:
             out.append(one)
             if has_parts(x.dps):
                 out += [{**one, "id": f"{one['id']}-{p}", "name": f"{one['name']} – {p}", "part": p} for p in PARTS]
-        return {"paired": bool(lamps), "lights": out}
+        return {"paired": bool(lamps), "lights": out, "account": os.path.exists(self.account_path) and self.account() is not None}
 
     # ---- Commandes ----
     def _each(self, lamps, make):
