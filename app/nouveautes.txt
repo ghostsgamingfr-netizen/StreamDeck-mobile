@@ -1,2 +1,7 @@
-- Nouveau bouton plus simple : « ＋ Ajouter » demande d'abord ce que le bouton doit faire (live, scène, micro, son, lampes, Multistream, plusieurs actions…), propose tes scènes et sources d'OBS, puis remplit tout : il ne reste qu'à vérifier
-- Visite guidée : au premier lancement, une visite montre chaque partie de l'écran et des réglages. Relance-la quand tu veux depuis ⚙️ › 🎓 Visite guidée
+- Quand un bouton échoue, le message explique quoi faire et propose la réparation en un clic (modifier le bouton, connexion OBS, compte Twitch, lampes…)
+- ▶ Essayer dans l'éditeur : teste ton bouton avant de l'enregistrer
+- Nouvelle scène dans OBS : le Stream Deck propose de créer son bouton
+- Recherche d'icônes par mot (micro, feu, pause, pizza…)
+- 📄 Pages toutes prêtes : Débutant, Mes scènes, Table de mixage, Modération Twitch, Lumières, Soundboard, Multistream, remplies avec ce que le Stream Deck trouve dans ton OBS
+- Curseurs côte à côte : en mode ✏️, tire la poignée ⟷ d'un curseur ou d'un bouton pour choisir sa largeur (deux curseurs de 2 cases = sur la même ligne)
+- Sur ordinateur, en mode ✏️ : déplace les fenêtres à la souris (⠿), change leur contenu, règle la largeur des colonnes en tirant leur bord

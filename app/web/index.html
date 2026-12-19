@@ -90,6 +90,11 @@
   body.noic .btn .lb { font-size: clamp(11px, calc(19cqi * var(--lbs)), 44px); -webkit-line-clamp: 3; }
   body.nolbl .btn:not(.add) .lb { display: none; }
   body.nolbl .btn .ic { font-size: clamp(18px, calc(48cqi * var(--ics)), 140px); }
+  /* bouton large (plusieurs cases) : icône et texte gardent la taille d'une case */
+  .btn[data-w] { --sp: 1; } .btn[data-w] .ic { font-size: clamp(14px, calc(36cqi / var(--sp) * var(--ics)), 120px); }
+  .btn[data-w] .lb { font-size: clamp(9px, calc(13cqi / var(--sp) * var(--lbs)), 34px); }
+  body.noic .btn[data-w] .lb { font-size: clamp(11px, calc(19cqi / var(--sp) * var(--lbs)), 44px); }
+  body.nolbl .btn[data-w] .ic { font-size: clamp(18px, calc(48cqi / var(--sp) * var(--ics)), 140px); }
   body.upper .btn .lb, body.upper .sl-lb { text-transform: uppercase; letter-spacing: .4px; }
   body.bst-flat .btn { box-shadow: none; }
   body.bst-flat .btn::before, body.bst-outline .btn::before, body.bst-neon .btn::before { display: none; }
@@ -520,6 +525,45 @@
   #tour .tcard h3 { margin: 0 0 6px; font-size: 17px; } #tour .tcard p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
   #tour .tfoot { display: flex; align-items: center; gap: 6px; margin-top: 12px; } #tour .tfoot .n { color: var(--muted); font-size: 12px; flex: 1; }
   #tour .tbar { height: 4px; border-radius: 4px; background: var(--line); margin-top: 10px; overflow: hidden; } #tour .tbar i { display: block; height: 100%; background: var(--accent); }
+  /* ---- Erreur avec réparation / proposition (nouvelles scènes) ---- */
+  .nudge { position: fixed; left: 50%; translate: -50% 0; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 31; width: min(440px, calc(100vw - 20px));
+    background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--err); border-radius: 14px; padding: 12px 14px;
+    box-shadow: 0 14px 40px rgba(0,0,0,.55); font-size: 14px; }
+  .nudge.info { border-left-color: var(--accent); }
+  .nudge b.t { display: block; margin-bottom: 2px; } .nudge p { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .nudge .srow { margin-top: 10px; } .nudge .x { float: right; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; margin: -4px -4px 0 6px; }
+  #nudge2 { bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .icsearch { width: 100%; margin-bottom: 6px; }
+  .tplprev { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; } .tplprev span { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: var(--panel2, var(--line)); color: var(--text); }
+  .wzc[disabled] { opacity: .5; cursor: not-allowed; }
+  /* ---- Largeur des curseurs / boutons sur la grille ---- */
+  .sl.sm { gap: 8px; padding: 8px 10px 8px 8px; } .sl.sm .sl-ic { width: 40px; height: 40px; font-size: 20px; }
+  .sl.sm .sl-top { font-size: 12px; } .sl.sm input[type=range] { height: 28px; }
+  /* ---- Fenêtres déplaçables (mode édition, ordinateur) ---- */
+  body.editing.desk .col { position: relative; }
+  .pbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; flex-wrap: wrap; flex: none;
+    background: color-mix(in srgb, var(--accent) 16%, var(--panel)); border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .pbar select { font: inherit; font-size: 12px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); max-width: 190px; }
+  .pbar button { border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 8px; padding: 3px 9px; cursor: pointer; font: inherit; font-size: 14px; }
+  .pbar .pgrip { cursor: grab; touch-action: none; font-size: 17px; padding: 1px 8px; } .pbar .pdel { margin-left: auto; }
+  body.editing.desk .panel { outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -1px; }
+  .panel.pdragging { opacity: .4; }
+  .pdrop { position: fixed; z-index: 40; background: var(--accent); border-radius: 4px; pointer-events: none; box-shadow: 0 0 12px var(--accent); display: none; }
+  .padd { border: 2px dashed var(--line2, var(--line)); background: transparent; color: var(--muted); border-radius: 12px; padding: 10px; cursor: pointer; font: inherit; font-weight: 600; flex: none; }
+  .padd:hover, .colnew:hover { color: var(--text); border-color: var(--accent); }
+  body:not(.desk) .deskonly { display: none; }
+  /* poignée ⟷ : largeur d'un curseur / bouton en mode édition */
+  .wgrip { display: none; position: absolute; top: 50%; right: -2px; translate: 0 -50%; width: 22px; height: 46px; border-radius: 8px; z-index: 3;
+    background: var(--accent); color: #fff; font-size: 13px; place-items: center; cursor: ew-resize; touch-action: none; box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+  body.editing .grid > [data-i] > .wgrip { display: grid; }
+  body.editing .grid > .sl[data-i] { position: relative; padding-right: 30px; }
+  .grid > .resizing { outline: 2px solid var(--accent) !important; }
+  .wtip { position: fixed; z-index: 41; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 99px; pointer-events: none; translate: -50% -130%; }
+  .colnew { flex: 0 0 70px; border: 2px dashed var(--line2, var(--line)); background: transparent; color: var(--muted); border-radius: 14px; cursor: pointer;
+    font: inherit; font-weight: 600; white-space: pre-line; min-height: 160px; }
+  .colgrip { position: absolute; top: 0; bottom: 0; right: -12px; width: 12px; cursor: col-resize; z-index: 3; touch-action: none; display: grid; place-items: center; }
+  .colgrip::after { content: ""; width: 4px; height: 56px; border-radius: 4px; background: var(--line2, var(--line)); }
+  .colgrip:hover::after, .colgrip.on::after { background: var(--accent); height: 100%; }
 </style>
 </head>
 <body>
@@ -537,7 +581,7 @@
     <button class="hbtn" id="editBtn" title="Modifier les boutons" aria-label="Modifier les boutons">✏️</button>
     <button class="hbtn" id="setBtn" title="Réglages : configuration et personnalisation" aria-label="Réglages">⚙️</button>
   </header>
-  <div id="editBar" class="hidden"><span>✏️ <b>Mode édition</b> : glisse un bouton pour le déplacer (appui long sur téléphone), lâche-le sur un onglet pour le changer de page, touche-le pour le modifier, ou « ＋ » pour en ajouter.</span><button class="sb primary" id="editDone">Terminé</button></div>
+  <div id="editBar" class="hidden"><span>✏️ <b>Mode édition</b> : glisse un bouton pour le déplacer (appui long sur téléphone), lâche-le sur un onglet pour le changer de page, touche-le pour le modifier, ou « ＋ » pour en ajouter.<b> Largeur</b> : tire la poignée ⟷ d'un curseur ou d'un bouton (deux curseurs de 2 cases = côte à côte).<span class="deskonly"> Fenêtres : ⠿ pour les déplacer (sur le côté d'une colonne = nouvelle colonne), tire le bord entre deux colonnes pour leur largeur.</span></span><button class="sb" id="editTpl">📄 Page toute prête</button><button class="sb primary" id="editDone">Terminé</button></div>
   <div id="alert" class="hidden" role="alert"><span id="alertT"></span><button id="alertX">OK</button></div>
   <main id="work"></main>
   <nav id="tabs"></nav>
@@ -575,6 +619,8 @@
 <div id="editor" class="hidden"><div class="edbox" role="dialog" aria-label="Modifier le bouton"></div></div>
 <datalist id="dlScenes"></datalist><datalist id="dlAudio"></datalist>
 
+<div id="errbox" class="nudge hidden" role="alert"></div>
+<div id="nudge2" class="nudge info hidden" role="status"></div>
 <div id="tour" class="hidden" role="dialog" aria-label="Visite guidée"><div class="tspot"></div><div class="tcard"></div></div>
 <div id="lock" class="hidden"><div class="lkbox">
   <h2>🔒 Stream Deck bloqué</h2>
@@ -762,12 +808,31 @@
 
     if (desk) {
       if (!Array.isArray(L.columns) || !L.columns.length) L.columns = PRESETS.tabsChat();
-      L.columns.forEach((col) => {
+      L.columns.forEach((col, ci) => {
         const c = el("div", "col");
+        c.dataset.ci = ci;
         c.style.setProperty("--w", clamp(+col.w || 1, 1, 4));
-        (col.panels || []).forEach((p) => c.appendChild(makePanel(p)));
+        (col.panels || []).forEach((p, pi) => c.appendChild(makePanel(p, ci, pi)));
+        if (editing) {  // mode édition : ajouter une fenêtre, régler la largeur en tirant le bord
+          const add = el("button", "padd", "＋ Fenêtre");
+          add.title = "Ajoute une fenêtre (page de boutons, onglets ou chat) dans cette colonne";
+          add.onclick = () => { col.panels = col.panels || []; col.panels.push(P("page", 0)); layoutChanged(); };
+          c.appendChild(add);
+          if (ci < L.columns.length - 1) {
+            const g = el("div", "colgrip");
+            g.title = "Glisse pour changer la largeur des colonnes";
+            g.addEventListener("pointerdown", (e) => colResize(e, ci, c, g));
+            c.appendChild(g);
+          }
+        }
         if (c.children.length) work.appendChild(c);
       });
+      if (editing) {
+        const nc = el("button", "colnew", "＋\nColonne");
+        nc.title = "Ajoute une colonne à droite (ou glisse une fenêtre ici)";
+        nc.onclick = () => { L.columns.push({ w: 1, panels: [P("page", 0)] }); layoutChanged(); };
+        work.appendChild(nc);
+      }
       tabs.classList.add("hidden");
     } else {
       const ytTab = L.chatTab && L.ytTab !== false;
@@ -806,14 +871,27 @@
     const fixed = cols > 0;
     if (fixed) grid.style.setProperty("--cols", cols); else grid.classList.add("auto");
     const buttons = config.pages[p]?.buttons || [];
+    // largeur sur la grille : w = 0 → toute la ligne, 1-4 cases (curseur : toute la ligne par défaut)
+    const span = (b) => { const w = b.w == null ? (b.type === "slider" ? 0 : 1) : +b.w; return w > 0 && fixed ? Math.min(w, cols) : w; };
+    const place = (e, b) => {
+      const w = span(b);
+      e.dataset.w = w;
+      e.style.gridColumn = w > 0 ? `span ${w}` : "1 / -1";
+      if (b.type !== "slider" && w !== 1) e.style.aspectRatio = w > 0 ? `${w} / 1` : "auto";
+      if (b.type !== "slider") e.style.setProperty("--sp", w > 0 ? w : fixed ? cols : 4);
+      if (b.type !== "slider" && w === 0) e.style.minHeight = "84px";
+      if (b.type === "slider" && w > 0 && w <= 2) e.classList.add("sm");
+      return e;
+    };
+    const grip = (e) => { if (editing) { const g = el("span", "wgrip", "⟷"); g.title = "Glisse pour changer la largeur (deux curseurs de 2 cases = côte à côte)"; e.appendChild(g); } return e; };
     buttons.forEach((b, i) => {
-      if (b.type === "slider") return grid.appendChild(makeSlider(b, p, i));
-      const e = el("button", "btn");
+      if (b.type === "slider") return grid.appendChild(grip(place(makeSlider(b, p, i), b)));
+      const e = place(el("button", "btn"), b);
       if (b.color) e.style.setProperty("--c", b.color);
       e.dataset.p = p; e.dataset.i = i;
       e.append(el("span", "ic", b.icon || "⬛"), el("span", "lb", b.label || ""));
       e.addEventListener("click", () => { if (!editing) press(p, i, e, b); });
-      grid.appendChild(e);
+      grid.appendChild(grip(e));
     });
     if (editing) {
       const add = el("button", "btn add");
@@ -821,20 +899,124 @@
       add.onclick = () => openWizard(p);
       grid.appendChild(add);
       enableDrag(grid, p);
-    } else if (fixed) {
-      const lastSlider = buttons.map((b) => b.type).lastIndexOf("slider");
-      const fill = (cols - ((buttons.length - lastSlider - 1) % cols)) % cols;
-      for (let k = 0; k < fill; k++) grid.appendChild(el("div", "btn empty"));
+    } else if (fixed) {  // cases vides pour finir la dernière ligne (même calcul que le placement de la grille)
+      let pos = 0;
+      buttons.forEach((b) => { const w = span(b) || cols; if (pos + w > cols) pos = 0; pos = (pos + w) % cols; });
+      for (let k = 0; k < (cols - pos) % cols; k++) grid.appendChild(el("div", "btn empty"));
     }
+    if (!fixed) requestAnimationFrame(() => {  // taille auto : jamais plus large que le nombre de colonnes réel
+      const n = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+      grid.querySelectorAll("[data-w]").forEach((e) => { const w = +e.dataset.w; if (w > n || (!w && e.classList.contains("btn"))) { e.style.gridColumn = w ? `span ${n}` : "1 / -1"; if (e.classList.contains("btn")) { e.style.setProperty("--sp", n); if (w) e.style.aspectRatio = `${n} / 1`; } } });
+    });
     return grid;
   }
 
-  function makePanel(p) {
+  // ---- Fenêtres déplaçables en mode édition (ordinateur) ----
+  function layoutChanged() {
+    L.columns = (L.columns || []).filter((c) => (c.panels || []).length);
+    if (!L.columns.length) L.columns = PRESETS.tabsChat();
+    saveL(); render();
+    if (!$("settings").classList.contains("hidden")) buildPanels();
+  }
+  function panelBar(p, ci, pi) {
+    const pages = config.pages, kind = p.t === "page" ? "page:" + (p.page | 0) : p.t, h = p.h == null ? (p.t === "chat" ? 1 : 0) : +p.h;
+    const bar = el("div", "pbar");
+    bar.innerHTML = `<button class="pgrip" title="Glisse pour déplacer cette fenêtre (dans une autre colonne, au-dessus, en dessous, ou sur le côté pour créer une colonne)" aria-label="Déplacer la fenêtre">⠿</button>
+      <select data-f="t" title="Ce qu'affiche la fenêtre">${opt("tabs", "📑 Onglets (toutes les pages)", kind === "tabs")}${pages.map((pg, i) => opt("page:" + i, "📄 " + pg.name, kind === "page:" + i)).join("")}${opt("chat", "💬 Chat Twitch", kind === "chat")}${opt("yt", "▶ Chat YouTube", kind === "yt")}</select>
+      <select data-f="h" title="Hauteur de la fenêtre">${[[0, "↕ Selon le contenu"], [1, "↕ Remplir"], [2, "↕ Remplir ×2"], [3, "↕ Remplir ×3"]].map(([v, t]) => opt(v, t, h === v)).join("")}</select>
+      ${p.t === "chat" || p.t === "yt" ? "" : `<select data-f="cols" title="Boutons par ligne">${opt(0, "▦ Taille auto", !(p.cols > 0))}${[2, 3, 4, 5, 6, 7, 8].map((c) => opt(c, `▦ ${c} par ligne`, p.cols === c)).join("")}</select>`}
+      <button class="pdel" title="Retirer cette fenêtre" aria-label="Retirer la fenêtre">✕</button>`;
+    bar.addEventListener("change", (e) => {
+      const f = e.target.dataset.f, v = e.target.value;
+      if (f === "t") { if (v.startsWith("page:")) { p.t = "page"; p.page = +v.slice(5); } else p.t = v; }
+      else if (f === "h") p.h = +v;
+      else if (f === "cols") p.cols = +v;
+      layoutChanged();
+    });
+    bar.querySelector(".pdel").onclick = () => { L.columns[ci].panels.splice(pi, 1); layoutChanged(); toast("Fenêtre retirée", true); };
+    bar.querySelector(".pgrip").addEventListener("pointerdown", (e) => panelDrag(e, ci, pi));
+    return bar;
+  }
+  function panelDrag(e, ci, pi) {
+    if (e.button > 0) return;
+    e.preventDefault();
+    const grip = e.currentTarget, src = grip.closest(".panel"), item = L.columns[ci].panels[pi];
+    try { grip.setPointerCapture(e.pointerId); } catch {}
+    const mark = el("div", "pdrop");
+    document.body.appendChild(mark);
+    let target = null, moved = false;
+    const show = (x, y, w, h) => Object.assign(mark.style, { display: "block", left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+    const move = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+      if (!moved) { moved = true; src.classList.add("pdragging"); document.body.classList.add("dragmode"); }
+      const under = document.elementFromPoint(ev.clientX, ev.clientY);
+      const pan = under?.closest(".panel"), col = under?.closest(".col"), nc = under?.closest(".colnew");
+      target = null; mark.style.display = "none";
+      if (nc) { const r = nc.getBoundingClientRect(); target = { newAt: L.columns.length }; show(r.left + r.width / 2 - 3, r.top, 6, r.height); }
+      else if (pan && col) {
+        const r = pan.getBoundingClientRect(), cr = col.getBoundingClientRect(), c = +col.dataset.ci, side = Math.min(60, cr.width / 4);
+        if (ev.clientX < cr.left + side) { target = { newAt: c }; show(cr.left - 9, cr.top, 6, cr.height); }        // bord gauche : nouvelle colonne
+        else if (ev.clientX > cr.right - side) { target = { newAt: c + 1 }; show(cr.right + 3, cr.top, 6, cr.height); }  // bord droit
+        else if (pan !== src) {
+          const before = ev.clientY < r.top + r.height / 2, i = +pan.dataset.pi;
+          target = { col: L.columns[c], idx: before ? i : i + 1 };
+          show(r.left, before ? r.top - 8 : r.bottom + 2, r.width, 6);
+        }
+      } else if (col) {  // espace libre de la colonne : à la fin
+        const c = +col.dataset.ci, last = col.querySelector(".padd")?.getBoundingClientRect() || col.getBoundingClientRect();
+        target = { col: L.columns[c], idx: L.columns[c].panels.length };
+        show(last.left, last.top - 8, last.width, 6);
+      }
+    };
+    const up = () => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      mark.remove(); src.classList.remove("pdragging"); document.body.classList.remove("dragmode");
+      if (!moved || !target) return;
+      const from = L.columns[ci];
+      const ref = target.newAt != null ? L.columns[target.newAt] : null;  // colonne devant laquelle insérer (null = à la fin)
+      from.panels.splice(pi, 1);
+      if (target.col) {
+        let idx = target.idx;
+        if (target.col === from && idx > pi) idx--;
+        target.col.panels.splice(idx, 0, item);
+      } else {
+        const at = ref ? L.columns.indexOf(ref) : L.columns.length;
+        L.columns.splice(at, 0, { w: 1, panels: [item] });
+      }
+      buzz(10); layoutChanged();
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  }
+  function colResize(e, ci, colEl, grip) {
+    if (e.button > 0) return;
+    e.preventDefault();
+    const next = colEl.nextElementSibling, A = L.columns[ci], B = L.columns[ci + 1];
+    if (!next || !B) return;
+    try { grip.setPointerCapture(e.pointerId); } catch {}
+    grip.classList.add("on"); document.body.classList.add("dragmode");
+    const wA = clamp(+A.w || 1, 1, 4), wB = clamp(+B.w || 1, 1, 4), px = colEl.getBoundingClientRect().width + next.getBoundingClientRect().width;
+    const move = (ev) => {
+      const share = (wA + wB) * (ev.clientX - e.clientX) / px;
+      let a = Math.round(clamp(wA + share, 1, 4) * 4) / 4, b = Math.round((wA + wB - a) * 4) / 4;
+      if (b < 1) { b = 1; a = wA + wB - 1; } else if (b > 4) { b = 4; a = wA + wB - 4; }
+      A.w = clamp(a, 1, 4); B.w = clamp(b, 1, 4);
+      colEl.style.setProperty("--w", A.w); next.style.setProperty("--w", B.w);
+    };
+    const up = () => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      grip.classList.remove("on"); document.body.classList.remove("dragmode"); layoutChanged();
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  }
+
+  function makePanel(p, ci, pi) {
     const box = el("section", "panel");
     const h = p.h == null ? (p.t === "chat" ? 1 : 0) : +p.h;
     if (h > 0) { box.classList.add("fill"); box.style.setProperty("--h", h); }
     const head = el("div", "ph"), body = el("div", "pb");
     box.append(head, body);
+    box.dataset.ci = ci; box.dataset.pi = pi;
+    if (editing && ci != null) box.prepend(panelBar(p, ci, pi));
     if (p.t === "yt") {
       box.classList.add("chatp");
       body.className = "pb chatb";
@@ -1067,6 +1249,80 @@
   }
   setInterval(() => { if (state.streaming || state.recording || (state.timers || []).length) paintClocks(); }, 1000);
 
+  // ---- Erreur d'un bouton : le message + de quoi réparer en un clic ----
+  let errTimer;
+  function errHint(m) {
+    if (/introuvable/i.test(m) && /sc[eè]ne|source|entr[ée]e|input|son |raccourci|plateforme/i.test(m)) return "Le nom a peut-être changé dans OBS : modifie le bouton et choisis-le dans la liste.";
+    if (/plugin/i.test(m)) return "Vérifie que le plugin est installé dans OBS, puis redémarre OBS.";
+    if (!state.obs && !/Twitch|Hue|LSC|lampe|son/i.test(m)) return "OBS n'est pas connecté : vérifie qu'OBS est ouvert, puis l'adresse et le mot de passe.";
+    if (/Twitch/i.test(m)) return "Il faut connecter ton compte Twitch (et qu'il ait les droits nécessaires).";
+    return "";
+  }
+  function fixesFor(m, p, i) {
+    const out = [];
+    if (/code d'activation|bloqué/i.test(m)) out.push(["🔑 Code d'activation", () => openSettings("licBox")]);
+    else if (/Twitch/i.test(m)) out.push(["💜 Compte Twitch", () => openSettings("twBox")]);
+    else if (/LSC|Smart Life/i.test(m)) out.push(["💡 Lampes LSC", () => openSettings("lscBox")]);
+    else if (/Hue|pont|lampe/i.test(m)) out.push(["💡 Lampes Hue", () => openSettings("hueBox")]);
+    else if (!state.obs || /OBS|Streamlabs|injoignable|WebSocket|mot de passe/i.test(m) && !/introuvable|plugin/i.test(m)) out.push(["🎬 Connexion OBS", () => openSettings("connBox")]);
+    if (p != null) out.push(["✏️ Modifier ce bouton", () => editButton(p, i)]);
+    return out;
+  }
+  async function editButton(p, i) {
+    if (!editing) await setEditing(true); else { try { await refreshEditInfo(); } catch {} }
+    if (editInfo) openEditor(p, i);
+  }
+  function showErr(title, msg, fixes = []) {
+    const box = $("errbox"), hint = errHint(msg);
+    box.innerHTML = `<button class="x" aria-label="Fermer">✕</button><b class="t">⚠️ ${esc(title)}</b><div>${esc(msg)}</div>${hint ? `<p>💡 ${esc(hint)}</p>` : ""}
+      ${fixes.length ? `<div class="srow">${fixes.map((f, n) => `<button class="sb${n ? "" : " primary"}" data-fix="${n}">${esc(f[0])}</button>`).join("")}</div>` : ""}`;
+    box.classList.remove("hidden");
+    const close = () => box.classList.add("hidden");
+    box.querySelector(".x").onclick = close;
+    box.querySelectorAll("[data-fix]").forEach((b) => b.onclick = () => { close(); fixes[+b.dataset.fix][1](); });
+    clearTimeout(errTimer); errTimer = setTimeout(close, 15000);
+  }
+
+  // ---- Nouvelle scène dans OBS : propose de créer son bouton ----
+  const SCENE_IC = [[/jeu|game|gaming|play/i, "🎮"], [/chat|tchat|discu|talk|just/i, "💬"], [/pause|brb|back|afk/i, "☕"], [/d[ée]but|start|intro|bient/i, "🎬"],
+    [/fin|end|outro|bye/i, "🏁"], [/art|dessin|draw/i, "🎨"], [/cam|face/i, "📷"], [/music|musique/i, "🎵"]];
+  const sceneIcon = (n) => (SCENE_IC.find(([re]) => re.test(n)) || [0, "🎬"])[1];
+  const sceneBtn = (n) => ({ label: n.slice(0, 40), icon: sceneIcon(n), color: "#3e63dd", action: { type: "stream", do: "scene", scene: n }, state: "scene:" + n });
+  let sceneLater = new Set(), sceneShown = "";
+  function checkNewScenes() {
+    const list = state.scenes;
+    if (!config || !Array.isArray(list) || !list.length || editing || SU || TR || ed || WZS) return;
+    // jamais par-dessus une fenêtre ouverte (accueil, réglages, éditeur…) : elle sera proposée une fois fermée
+    if (document.querySelector("#settings:not(.hidden), #info:not(.hidden), #health:not(.hidden), #lamp:not(.hidden), #hello:not(.hidden), #setup:not(.hidden), #editor:not(.hidden), #lock:not(.hidden), #login:not(.hidden)")) {
+      if (sceneShown) { $("nudge2").classList.add("hidden"); sceneShown = ""; }
+      return;
+    }
+    if (!Array.isArray(L.knownScenes)) { L.knownScenes = list.slice(0, 300); saveL(); return; }  // 1re fois : ce qui existe déjà n'est pas « nouveau »
+    const known = new Set(L.knownScenes);
+    const has = new Set(config.pages.flatMap((pg) => pg.buttons.map((b) => b.state)).filter((s) => /^scene:/.test(s || "")).map((s) => s.slice(6)));
+    const fresh = list.filter((s) => !known.has(s) && !has.has(s) && !sceneLater.has(s));
+    const box = $("nudge2"), key = fresh.join("\t");
+    if (!fresh.length) { if (sceneShown) { box.classList.add("hidden"); sceneShown = ""; } return; }
+    if (key === sceneShown) return;
+    sceneShown = key;
+    const one = fresh.length === 1;
+    box.innerHTML = `<b class="t">🎬 ${one ? "Nouvelle scène" : fresh.length + " nouvelles scènes"} dans OBS</b><div>${fresh.slice(0, 6).map((s) => "« " + esc(s) + " »").join(", ")}${fresh.length > 6 ? "…" : ""}</div>
+      <p>Je crée ${one ? "son bouton" : "leurs boutons"} ? ${one ? "Il s'allumera" : "Ils s'allumeront"} quand la scène est affichée.</p>
+      <div class="srow"><button class="sb primary" id="nsAdd">＋ Créer ${one ? "le bouton" : "les " + fresh.length + " boutons"}</button><button class="sb" id="nsLater">Plus tard</button><button class="sb" id="nsNo">Ne plus proposer</button></div>`;
+    box.classList.remove("hidden");
+    const forget = () => { L.knownScenes = [...new Set([...L.knownScenes, ...fresh])].slice(-300); saveL(); box.classList.add("hidden"); sceneShown = ""; };
+    $("nsAdd").onclick = async () => {
+      $("nsAdd").disabled = true;
+      // sur la page qui a déjà le plus de boutons de scène, sinon la page affichée
+      const count = config.pages.map((pg) => pg.buttons.filter((b) => /^scene:/.test(b.state || "")).length);
+      const page = Math.max(...count) > 0 ? count.indexOf(Math.max(...count)) : Math.min(phonePage, config.pages.length - 1);
+      if (await editOp({ op: "addMany", page, buttons: fresh.slice(0, 40).map(sceneBtn) }, one ? "Bouton créé ✓" : fresh.length + " boutons créés ✓")) forget();
+      else $("nsAdd").disabled = false;
+    };
+    $("nsLater").onclick = () => { fresh.forEach((s) => sceneLater.add(s)); box.classList.add("hidden"); sceneShown = ""; };
+    $("nsNo").onclick = forget;
+  }
+
   async function press(p, i, e, b) {
     // Les boutons "confirm" demandent un deuxième appui dans les 2,5 s.
     if (b.confirm && pending !== e) {
@@ -1083,7 +1339,7 @@
       e.classList.add("ok");
       setTimeout(pollState, 250);
     } catch (err) {
-      e.classList.add("err"); buzz([30, 50, 30]); toast(`${b.label || "Bouton"} : ${err.message}`);
+      e.classList.add("err"); buzz([30, 50, 30]); showErr(b.label || "Bouton", err.message, fixesFor(err.message, p, i));
     }
     setTimeout(() => e.classList.remove("ok", "err"), 1200);
   }
@@ -1984,6 +2240,7 @@
         ${sec("pages", "📑 Pages de boutons", `
           <div id="pglist"></div>
           <div class="pgrow"><input class="txt" id="pgNew" maxlength="30" placeholder="Nom de la nouvelle page"><button class="sb" id="pgAdd">+ Ajouter</button></div>
+          <div class="srow"><button class="sb" id="pgTpl">📄 Page toute prête (débutant, scènes, mixage, Twitch, lumières…)</button></div>
           <p class="hint">Pour ajouter, déplacer ou modifier des boutons et des curseurs : bouton ✏️ en haut de l'écran.</p>`)}
         ${sec("cols", "🧱 Colonnes et panneaux (ordinateur)", `
           <p class="hint">Chaque colonne contient un ou plusieurs panneaux empilés (ex. Stream en haut, Audio en dessous, chat dans une 2e colonne). Les colonnes passent à la ligne si la fenêtre est trop étroite.</p>
@@ -2002,6 +2259,7 @@
     $("sPos").onchange = (e) => { L.chatPos = e.target.value; apply(); };
     $("sWizard").onclick = () => { closeSettings(); openSetup(); };
     $("sTour").onclick = () => { closeSettings(); startTour(); };
+    $("pgTpl").onclick = () => openTemplates();
     if ($("sLnk")) $("sLnk").onclick = makeShortcut;
     $("sMode").onchange = (e) => { mode = e.target.value; store.set("sd_mode", mode); render(); buildSettings(); };
     $("zMinus").onclick = () => setZoom(curZoom() - 0.1);
@@ -3135,7 +3393,7 @@
       const box = el("div", "colbox");
       const head = el("div", "pl-top");
       head.innerHTML = `<b>Colonne ${ci + 1}</b>
-        <select data-c="w" aria-label="Largeur de la colonne">${WIDTHS.map(([v, t]) => opt(v, t, (+col.w || 1) === v)).join("")}</select>
+        <select data-c="w" aria-label="Largeur de la colonne">${WIDTHS.some(([v]) => v === (+col.w || 1)) ? "" : opt(+col.w, `Sur mesure (${String(+col.w).replace(".", ",")})`, true)}${WIDTHS.map(([v, t]) => opt(v, t, (+col.w || 1) === v)).join("")}</select>
         <button class="sb" data-c="left" title="Déplacer la colonne à gauche"${ci === 0 ? " disabled" : ""}>←</button>
         <button class="sb" data-c="right" title="Déplacer la colonne à droite"${ci === nC - 1 ? " disabled" : ""}>→</button>
         <button class="sb" data-c="del" title="Supprimer la colonne">✕</button>`;
@@ -3221,6 +3479,7 @@
   }
   $("editBtn").onclick = () => setEditing(!editing);
   $("editDone").onclick = () => setEditing(false);
+  $("editTpl").onclick = () => openTemplates();
 
   async function editOp(req, okMsg) {
     try {
@@ -3238,6 +3497,38 @@
   }
 
   // Glisser-déposer : souris = on clique et on glisse ; tactile = appui long puis on glisse.
+  // Poignée ⟷ : la largeur suit le doigt / la souris, case par case
+  function resizeTile(e, grid, p) {
+    if (e.button > 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const g = e.target.closest(".wgrip"), t = g.parentNode, i = +t.dataset.i, b = config.pages[p].buttons[i], slider = b.type === "slider";
+    const cs = getComputedStyle(grid), n = cs.gridTemplateColumns.split(" ").filter(Boolean).length || 1, gap = parseFloat(cs.columnGap) || 0;
+    const cell = (grid.clientWidth - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0) - gap * (n - 1)) / n, left = t.getBoundingClientRect().left;
+    const old = { gc: t.style.gridColumn, ar: t.style.aspectRatio, sp: t.style.getPropertyValue("--sp") };
+    const tip = el("div", "wtip"); document.body.appendChild(tip);
+    try { g.setPointerCapture(e.pointerId); } catch {}
+    t.classList.add("resizing"); document.body.classList.add("dragmode");
+    let span = Math.max(1, Math.round((t.getBoundingClientRect().width + gap) / (cell + gap)));
+    const show = (x, y) => {
+      t.style.gridColumn = `span ${span}`;
+      if (!slider) { t.style.aspectRatio = `${span} / 1`; t.style.setProperty("--sp", span); }
+      t.classList.toggle("sm", slider && span <= 2);
+      tip.textContent = span >= n ? "Toute la ligne" : `${span} case${span > 1 ? "s" : ""}`;
+      Object.assign(tip.style, { left: x + "px", top: y + "px" });
+    };
+    show(e.clientX, e.clientY);
+    const move = (ev) => { span = clamp(Math.round((ev.clientX - left + gap / 2) / (cell + gap)), 1, n); show(ev.clientX, ev.clientY); };
+    const up = async () => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      tip.remove(); t.classList.remove("resizing"); document.body.classList.remove("dragmode");
+      const w = span >= n ? (slider || n > 4 ? 0 : n) : Math.min(span, 4), cur = b.w == null ? (slider ? 0 : 1) : +b.w;
+      if (w === cur) { Object.assign(t.style, { gridColumn: old.gc, aspectRatio: old.ar }); t.style.setProperty("--sp", old.sp); return; }
+      buzz(10);
+      await editOp({ op: "resize", page: p, index: i, w });
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  }
+
   function enableDrag(grid, p) {
     let st = null;
     const tiles = () => [...grid.children].filter((c) => c.dataset.i != null);
@@ -3248,6 +3539,7 @@
       buzz(12);
     };
     grid.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".wgrip")) return resizeTile(e, grid, p);
       const t = e.target.closest("[data-i]");
       if (!t || t.parentNode !== grid || e.button > 0) return;
       st = { t, id: e.pointerId, x: e.clientX, y: e.clientY, drag: false, from: tiles().indexOf(t), touch: e.pointerType !== "mouse" };
@@ -3338,6 +3630,26 @@
     return "";
   };
 
+  // Recherche d'icônes par mot (éditeur) : emoji + mots-clés
+  const ICON_DB = ("🔴 live rouge direct stream point rond|⏺️ enregistrer rec enregistrement|⏹️ stop arrêter carré|⏸️ pause|▶️ lecture play youtube|⏯️ lecture pause play|⏭️ suivant next|⏮️ précédent|🔁 boucle répéter|🔀 aléatoire|" +
+    "✂️ clip couper ciseaux replay|📹 caméra vidéo cam|📷 photo caméra cam appareil|🎥 film caméra cinéma|🎬 scène clap film action|🖼️ image cadre tableau|🖥️ écran pc ordinateur moniteur|💻 ordinateur portable pc|📱 téléphone mobile|⌨️ clavier raccourci|🖱️ souris|🎮 jeu manette game gaming|🕹️ jeu arcade joystick|" +
+    "🎙️ micro microphone voix parler|🎤 micro chanter karaoké|🔇 muet couper son silence|🔈 son bas volume|🔉 son moyen volume|🔊 son fort volume haut-parleur|🎧 casque écouteurs audio|🎵 musique note son|🎶 musique notes|🥁 tambour batterie|🎸 guitare|🎹 piano clavier|📯 cor trompette|📢 annonce mégaphone|📣 annonce mégaphone|🔔 cloche notification alerte|🔕 sans notification|" +
+    "💬 chat discussion message bulle|🗨️ chat bulle|💭 pensée|✉️ message mail|📍 marqueur épingle|📌 épingle|🧹 nettoyer vider balai|🛡️ modération bouclier|🚫 interdit bannir ban|⛔ interdit stop|⏱️ chrono minuteur|⏲️ minuteur timer|⏰ réveil alarme|⌛ sablier attente|⏳ sablier attente|" +
+    "☕ pause café brb|🍕 pizza manger repas|🍔 burger manger|🥤 boisson soda|🍺 bière|🛏️ dormir lit|🚽 toilettes wc|🏁 fin arrivée drapeau|🚩 drapeau|🏆 trophée victoire gagner|🥇 médaille or premier|🎯 cible objectif|🎲 dé hasard|🃏 carte joker|" +
+    "👋 salut bonjour coucou bienvenue|👏 applaudir bravo|🙌 youpi|👍 pouce ok bien|👎 pouce non|✋ stop main|🤝 poignée merci|❤️ coeur amour|💜 violet twitch coeur|💙 bleu coeur|💚 vert coeur|🔥 feu chaud hype|⚡ éclair énergie rapide|💥 boum explosion|✨ étincelles magie|🎉 fête confettis|🎊 fête|🎁 cadeau sub offert|💰 argent dons|💎 diamant bits|⭐ étoile favori sub|🌟 étoile brillante|" +
+    "😂 rire mdr lol|🤣 rire|😀 sourire content|😎 cool lunettes|😱 peur choc|😡 colère|😭 pleurer triste|🤔 réfléchir|😴 dormir|🥳 fête|🤡 clown|💀 mort crâne|👻 fantôme|👽 alien|🤖 robot bot|🐱 chat animal|🐶 chien animal|🦆 canard|🐸 grenouille|" +
+    "💡 lampe lumière ampoule idée|🌈 arc-en-ciel couleurs|🚨 alerte gyrophare urgence|🌙 nuit lune|☀️ soleil jour|🌧️ pluie|❄️ neige froid|🔦 lampe torche|🕯️ bougie|" +
+    "🚀 fusée lancer raid démarrer|✈️ avion voyage|🚗 voiture|🏠 maison accueil|🌐 internet web lien navigateur|🔗 lien|📂 dossier fichier|📁 dossier|📝 note écrire|📊 graphique stats|📈 hausse stats|🔍 chercher loupe zoom|⚙️ réglages paramètres|🔧 outil clé|🔒 verrou cadenas|🔓 déverrouiller|🔑 clé|🧩 puzzle plusieurs actions|" +
+    "👁️ voir œil afficher|🙈 cacher masquer|🆗 ok|✅ valider oui ok|❌ non annuler croix|❓ question aide|❗ attention important|⚠️ attention danger|♻️ recycler|🔄 actualiser recharger|↩️ retour annuler|➡️ suivant flèche|⬅️ précédent flèche|⬆️ haut|⬇️ bas|" +
+    "📡 multistream antenne diffusion|📺 télé pub publicité|🎞️ film pellicule|🎨 art dessin peinture|✏️ crayon modifier|🖌️ pinceau|📚 livres|🎓 école|💼 travail|🛒 boutique achat|💸 argent dépense|🪙 pièce|🎟️ ticket|🎫 ticket")
+    .split("|").map((x) => { const i = x.indexOf(" "); return [x.slice(0, i), x.slice(i + 1)]; });
+  const icNorm = (s) => s.toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  function iconPicks(q) {
+    const w = icNorm(q.trim());
+    const list = !w ? ICONS : ICON_DB.filter(([e, k]) => icNorm(k).split(" ").some((x) => x.startsWith(w)) || icNorm(k).includes(w)).map(([e]) => e).slice(0, 48);
+    return list.length ? list.map((x) => `<button type="button" data-icon="${x}">${x}</button>`).join("") : `<span class="hint">Rien trouvé : essaie un autre mot, ou colle un emoji dans la case.</span>`;
+  }
+
   let ed = null;
   // ---- Assistant de création : premier écran de « ＋ Ajouter », pour être guidé pas à pas ----
   const WZ = () => [
@@ -3363,12 +3675,13 @@
     ed = null;
     if (!pick) {
       box.innerHTML = `<div class="edhead"><h2>✨ Nouveau bouton</h2><button class="hbtn" id="wzX" aria-label="Fermer">✕</button></div>
-        <p class="hint" style="margin:0">Que doit faire ce bouton ? Choisis, je pré-remplis tout : il ne restera qu'à vérifier.</p>
+        <p class="hint" style="margin:0">Que doit faire ce bouton ? Choisis, je pré-remplis tout : il ne restera qu'à vérifier. Ou <a href="#" id="wzTpl">crée une page entière toute prête</a>.</p>
         ${WZ().map(([g, items]) => `<div class="wzh">${esc(g)}</div><div class="wzg">${items.map(([k, e, t, s]) => `<button type="button" class="wzc" data-wz="${k}"><span class="e">${e}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join("")}</div>`).join("")}
         <label class="chk" style="margin-top:16px"><input type="checkbox" id="wzOff"> Je connais : ouvrir directement l'éditeur complet la prochaine fois</label>
         <div class="edfoot"><button class="sb" id="wzFull">Éditeur complet</button><span class="grow"></span><button class="sb" id="wzCancel">Annuler</button></div>`;
       box.querySelectorAll("[data-wz]").forEach((b) => b.onclick = () => wizardPick(b.dataset.wz));
       $("wzFull").onclick = () => { saveWzOff(); openEditor(WZS.p, null); };
+      $("wzTpl").onclick = (e) => { e.preventDefault(); openTemplates(); };
     } else {
       const [title, hint, list, make, other] = pick;
       box.innerHTML = `<div class="edhead"><h2>${title}</h2><button class="hbtn" id="wzX" aria-label="Fermer">✕</button></div>
@@ -3415,6 +3728,67 @@
     }
   }
 
+  // ---- Pages toutes prêtes : remplies avec ce qui est trouvé dans OBS, les lampes, le plugin Multistream… ----
+  function templates() {
+    const det = editInfo.detected || {}, sc = det.scenes || [], au = det.audio || [];
+    const mic = au.find((a) => /mic|micro/i.test(a)) || "", desk = au.find((a) => /bureau|desktop|pc\b|ordinateur/i.test(a)) || "";
+    const lsc = (editInfo.lsc?.lights || []).filter((l) => !l.part), hues = editInfo.hue?.lights || [], ms = editInfo.plugins?.multistream;
+    const S = (d, x = {}) => ({ type: "stream", do: d, ...x });
+    const tw = (d, label, icon, x = {}) => ({ label, icon, color: "#8e4ec6", action: { type: "twitch", do: d, ...x } });
+    const noObs = det.error ? "OBS doit être connecté" : "";
+    return [
+      { k: "start", e: "🚀", t: "Débutant", s: "L'essentiel : live, enregistrement, clip, micro, son du PC et tes scènes.", name: "Stream", buttons: [
+        { label: "Live", icon: "🔴", color: "#e5484d", confirm: true, action: S("toggle_stream"), state: "streaming" },
+        { label: "Enregistrer", icon: "⏺️", color: "#f76b15", action: S("toggle_record"), state: "recording" },
+        { label: "Clip", icon: "✂️", color: "#8e4ec6", action: S("save_replay") },
+        ...(mic ? [{ label: "Micro", icon: "🎙️", color: "#30a46c", action: S("toggle_mute", { source: mic }), state: "muted:" + mic }] : []),
+        ...(desk ? [{ label: "Son PC", icon: "🔊", color: "#30a46c", action: S("toggle_mute", { source: desk }), state: "muted:" + desk }] : []),
+        ...sc.slice(0, 8).map(sceneBtn)] },
+      { k: "scenes", e: "🎬", t: "Mes scènes", s: "Un bouton par scène d'OBS, allumé quand elle est affichée.", name: "Scènes", need: sc.length ? "" : noObs || "aucune scène trouvée", buttons: sc.slice(0, 40).map(sceneBtn) },
+      { k: "audio", e: "🎚️", t: "Table de mixage", s: "Un curseur de volume par source audio (toucher l'icône coupe le son).", name: "Audio", need: au.length ? "" : noObs || "aucune source audio trouvée",
+        buttons: au.slice(0, 12).map((n) => ({ kind: "slider", label: n.slice(0, 40), icon: /mic/i.test(n) ? "🎙️" : "🔊", color: "#30a46c", source: n })) },
+      { k: "twitch", e: "💜", t: "Modération Twitch", s: "Marqueur, pub, vider le chat, mode lent, émotes / abonnés / followers seulement.", name: "Twitch",
+        buttons: [tw("marker", "Marqueur", "📍"), tw("commercial", "Pub 1 min", "📺", { length: 60 }), { ...tw("clear", "Vider le chat", "🧹"), confirm: true },
+          tw("slow", "Mode lent", "🐢"), tw("emote_only", "Émotes", "😀"), tw("sub_only", "Abonnés", "⭐"), tw("followers_only", "Followers", "💜")] },
+      { k: "lights", e: "💡", t: "Ambiance lumières", s: "Allumer / éteindre chaque lampe, et une alerte qui fait clignoter.", name: "Lumières", need: lsc.length || hues.length ? "" : "aucune lampe associée (⚙️ › Lampes)",
+        buttons: [...[...hues, ...lsc].slice(0, 10).map((l) => ({ label: l.name.slice(0, 40), icon: "💡", color: "#ffc53d", action: { type: "hue", do: "toggle", target: l.id }, state: "hue:" + l.id })),
+          ...(hues.length ? [{ label: "Alerte Hue", icon: "🚨", color: "#e5484d", action: { type: "hue", do: "blink", target: "group:0" } }] : []),
+          ...(lsc.length ? [{ label: "Alerte", icon: "🚨", color: "#e5484d", action: { type: "hue", do: "blink", target: "lsc:all" } }] : [])] },
+      { k: "sounds", e: "🎵", t: "Soundboard", s: "Les 21 sons inclus (applaudissements, buzzer, tambour…) et un bouton Stop.", name: "Sons", op: "soundPage", buttons: (editInfo.soundsInc || []).map((n) => ({ label: n.replace(/\.\w+$/, "") })) },
+      ...(ms ? [{ k: "ms", e: "📡", t: "Multistream", s: "Toutes les plateformes d'un coup, puis chacune à part.", name: "Multistream", need: ms.length ? "" : "aucune plateforme dans le plugin",
+        buttons: [{ label: "Tout", icon: "📡", color: "#8e4ec6", action: { type: "multistream", do: "toggle", name: "*" }, state: "multistream:*" },
+          ...ms.slice(0, 12).map((o) => ({ label: o.name.slice(0, 40), icon: "📡", color: "#3e63dd", action: { type: "multistream", do: "toggle", name: o.name }, state: "multistream:" + o.name }))] }] : []),
+    ].map((t) => ({ ...t, need: t.need || (t.buttons.length ? "" : "rien à mettre dedans") }));
+  }
+  async function openTemplates() {
+    closeSettings();
+    try { await refreshEditInfo(); } catch (e) { return toast(e.message); }
+    ed = null; WZS = { p: 0, tpl: true };
+    const box = $("editor").firstElementChild, list = templates();
+    box.innerHTML = `<div class="edhead"><h2>📄 Page toute prête</h2><button class="hbtn" id="wzX" aria-label="Fermer">✕</button></div>
+      <p class="hint" style="margin:0">Choisis un modèle : je crée une nouvelle page remplie avec ce que je trouve dans ton OBS, tes lampes… Tu pourras tout modifier ensuite avec ✏️.</p>
+      <div class="wzg" style="grid-template-columns:1fr;margin-top:12px">${list.map((t, n) => `<button type="button" class="wzc" data-tpl="${n}"${t.need ? " disabled" : ""}><span class="e">${t.e}</span><span><b>${esc(t.t)}${t.need ? "" : ` · ${t.buttons.length + (t.op ? 1 : 0)} boutons`}</b><small>${esc(t.need ? "⚠️ " + t.need : t.s)}</small>
+        ${t.need ? "" : `<span class="tplprev">${t.buttons.slice(0, 8).map((b) => `<span>${esc((b.icon ? b.icon + " " : "") + b.label)}</span>`).join("")}${t.buttons.length > 8 ? `<span>+${t.buttons.length - 8}</span>` : ""}</span>`}</span></button>`).join("")}</div>
+      <div class="edfoot"><span class="grow"></span><button class="sb" id="wzCancel">Fermer</button></div>`;
+    $("editor").classList.remove("hidden"); box.scrollTop = 0;
+    $("wzX").onclick = $("wzCancel").onclick = closeEditor;
+    box.querySelectorAll("[data-tpl]").forEach((b) => b.onclick = async () => {
+      const t = list[+b.dataset.tpl];
+      b.disabled = true;
+      const names = new Set(config.pages.map((pg) => pg.name.toLowerCase()));
+      let name = t.name;
+      for (let n = 2; names.has(name.toLowerCase()); n++) name = `${t.name} ${n}`;  // jamais deux onglets du même nom
+      const ok = await editOp(t.op ? { op: t.op } : { op: "addMany", newPage: name, buttons: t.buttons }, `Page « ${t.op ? t.name : name} » créée ✓`);
+      if (!ok) { b.disabled = false; return; }
+      closeEditor();
+      // affiche la nouvelle page : téléphone et premier panneau à onglets de l'ordinateur
+      phonePage = config.pages.length - 1; store.set("sd_page", phonePage);
+      const tp = (L.columns || []).flatMap((c) => c.panels || []).find((x) => x.t === "tabs");
+      if (tp) { tp.page = phonePage; saveL(); }
+      render();
+    });
+  }
+
   function openEditor(p, i, pre, guide) {
     if (!editInfo) return;
     const src = i == null ? null : editInfo.pages[p]?.[i];
@@ -3441,6 +3815,12 @@
     if (d.color) b.style.setProperty("--c", d.color);
     b.append(el("span", "ic", d.icon || ({ slider: "🔊", hue: "💡" }[d.kind] || "⬛")), el("span", "lb", d.label || ""));
     pv.innerHTML = ""; pv.appendChild(b);
+    const wh = $("edWHint");
+    if (wh) {
+      const cols = config.columns || 4, w = d.w == null ? (d.kind === "button" ? 1 : 0) : +d.w;
+      wh.innerHTML = `<span class="wbar" style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:3px;margin-top:6px">${w > 0 ? `<i style="grid-column:span ${Math.min(w, cols)};height:10px;border-radius:3px;background:${d.color || "var(--accent)"}"></i>` : `<i style="grid-column:1/-1;height:10px;border-radius:3px;background:${d.color || "var(--accent)"}"></i>`}</span>` +
+        (d.kind !== "button" && w > 0 && w < cols ? `<span class="hint">Astuce : mets un 2e curseur juste après, avec la même largeur, pour les avoir côte à côte.</span>` : "");
+    }
   }
 
   // Liste des pièces et des lampes Hue ; garde la valeur actuelle même si le pont ne répond pas
@@ -3655,25 +4035,26 @@
       ${EV_UNIT[d.event] ? fld("À partir de (" + EV_UNIT[d.event] + ")", `<input data-k="min" type="number" min="1" max="1000000" value="${+d.min || 1}">`) + `<p class="hint">Tu peux créer plusieurs paliers : seul le plus haut atteint se lance.</p>` : ""}
       ${fld("Faire", `<select id="edAct">${acts}</select>`)}${extra}${detHint}
       ${fld("Nom (facultatif)", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="ex. Fête des subs">`)}
-      <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button>`}<span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>` : `
+      <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button>`}<button class="sb" id="edTry" title="Lance l'action tout de suite, sans enregistrer">▶ Essayer</button><span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>` : `
       <div class="edhead"><div class="edprev" id="edPrev"></div><h2>${i == null ? "Ajouter" : "Modifier"}</h2><button class="hbtn" id="edX" aria-label="Fermer">✕</button></div>
       ${i == null && store.get("sd_wz_off") !== "1" ? `<div class="wzguide">✨ ${ed.guide || "Choisis l'action, puis vérifie le nom, l'icône et la couleur."}<br><a href="#" id="edWz">← Choisir un autre type de bouton</a></div>` : ""}
       <div class="seg"><button type="button" data-kind="button" class="${isSl ? "" : "sel"}">Bouton</button><button type="button" data-kind="slider" class="${d.kind === "slider" ? "sel" : ""}">Curseur de volume</button><button type="button" data-kind="hue" class="${isHue ? "sel" : ""}">Curseur de lampe</button></div>
       ${fld("Nom", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="${isHue ? "ex. Bureau" : isSl ? "ex. Micro" : "ex. Jeu"}">`)}
-      ${fld("Icône", `<div class="two"><input data-k="icon" maxlength="16" value="${esc(d.icon || "")}" style="width:72px;flex:none;text-align:center;font-size:20px"><div class="picks">${ICONS.map((x) => `<button type="button" data-icon="${x}">${x}</button>`).join("")}</div></div>`)}
+      ${fld("Icône", `<input class="txt icsearch" id="icQ" placeholder="🔎 Chercher une icône : micro, feu, pause, pizza…" autocomplete="off"><div class="two"><input data-k="icon" maxlength="16" value="${esc(d.icon || "")}" style="width:72px;flex:none;text-align:center;font-size:20px"><div class="picks" id="icPicks">${iconPicks("")}</div></div>`)}
       ${fld("Couleur", `<div class="picks">${COLORS.map((c) => `<button type="button" class="sw${(d.color || "").toLowerCase() === c ? " sel" : ""}" data-color="${c}" style="background:${c}" aria-label="Couleur ${c}"></button>`).join("")}<input type="color" data-k="color" value="${/^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "#3a3f4b"}" aria-label="Autre couleur"></div>`)}
+      ${fld("Largeur sur la grille", `<select data-k="w">${(() => { const w = d.w == null ? (isSl ? 0 : 1) : +d.w, c = config.columns || 4; return [[0, "Toute la ligne"], [1, "1 case"], [2, `2 cases${c === 4 ? " (une demi-ligne)" : ""}`], [3, "3 cases"], [4, "4 cases"]].map(([v, t]) => opt(v, t + (v === (isSl ? 0 : 1) ? " · par défaut" : ""), w === v)).join(""); })()}</select><div id="edWHint"></div>`)}
       ${isHue ? fld("Lampe ou pièce", hueSelect("hue", d.hue || "", true)) + `<p class="hint">Le curseur règle la luminosité. Pour la couleur, touche la petite roue colorée à côté : elle ouvre un cercle chromatique (lampes couleur).</p>` + hueHint() : isSl
         ? fld("Source audio (nom dans OBS)", `<input data-k="source" list="dlAudio" value="${esc(d.source || "")}" placeholder="ex. Mic/Aux">`) + detHint
         : fld("Action", `<select id="edAct">${acts}</select>`) + extra + detHint +
           `<label class="chk"><input type="checkbox" id="edConf"${d.confirm ? " checked" : ""}> Demander un double appui (sécurité)</label>` +
           fld("Bouton allumé selon l'état", `<select id="edState">${opt("auto", st ? "Automatique (" + stText(st) + ")" : "Automatique (rien pour cette action)", d.stateMode === "auto")}${opt("none", "Jamais", d.stateMode === "none")}${d.stateMode === "keep" ? opt("keep", "Actuel : " + stText(d.state), true) : ""}</select>`)}
       ${fld(i == null ? "Ajouter à la page" : "Page", `<select id="edPage">${config.pages.map((pg, k) => opt(k, pg.name, k === d.page)).join("")}</select>`)}
-      <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button><button class="sb" id="edDup" title="Copie le bouton enregistré sur la page choisie ci-dessus">📄 Dupliquer</button>`}<span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>`;
+      <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button><button class="sb" id="edDup" title="Copie le bouton enregistré sur la page choisie ci-dessus">📄 Dupliquer</button>`}${isSl ? "" : `<button class="sb" id="edTry" title="Lance l'action tout de suite, sans enregistrer">▶ Essayer</button>`}<span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>`;
 
     box.querySelectorAll("[data-k]").forEach((inp) => inp.addEventListener("input", () => {
       const k = inp.dataset.k;
       const stepEl = inp.closest("[data-path]");
-      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue"].includes(k) || isEv && ["event", "min", "pause", "ignore", "pseudos", "nouveaux"].includes(k)) || (k === "source" && isSl) ? d : d.action;
+      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue", "w"].includes(k) || isEv && ["event", "min", "pause", "ignore", "pseudos", "nouveaux"].includes(k)) || (k === "source" && isSl) ? d : d.action;
       if (/^seq\d$/.test(k)) target.colors[+k.slice(3)] = inp.value;
       else if (k === "sec") target.ms = Math.round((parseFloat(inp.value.replace(",", ".")) || 0) * 1000);
       else if (k === "tlabel") target.label = inp.value;
@@ -3687,7 +4068,9 @@
       if (so) { const s = autoState(d); so.textContent = s ? "Automatique (" + stText(s) + ")" : "Automatique (rien pour cette action)"; }
       drawPreview();
     }));
-    box.querySelectorAll("[data-icon]").forEach((b) => b.onclick = () => { d.icon = b.dataset.icon; box.querySelector('[data-k="icon"]').value = d.icon; drawPreview(); });
+    const bindIcons = () => box.querySelectorAll("[data-icon]").forEach((b) => b.onclick = () => { d.icon = b.dataset.icon; box.querySelector('[data-k="icon"]').value = d.icon; drawPreview(); });
+    bindIcons();
+    if ($("icQ")) $("icQ").oninput = () => { $("icPicks").innerHTML = iconPicks($("icQ").value); bindIcons(); };
     box.querySelectorAll("[data-color]").forEach((b) => b.onclick = () => {
       d.color = b.dataset.color; box.querySelector('[data-k="color"]').value = d.color;
       box.querySelectorAll(".sw").forEach((s) => s.classList.toggle("sel", s === b)); drawPreview();
@@ -3749,6 +4132,17 @@
     if ($("edState")) $("edState").onchange = (e) => { d.stateMode = e.target.value; };
     if ($("edPage")) $("edPage").onchange = (e) => { d.page = +e.target.value; };
     $("edX").onclick = closeEditor;
+    if ($("edTry")) $("edTry").onclick = async () => {
+      const a = d.action, txt = JSON.stringify(a);
+      if (/"(toggle|start|stop)_stream(ing)?"|"multistream"|"commercial"|"raid"|"clear"|"cmd"|"launch"/.test(txt) &&
+        !confirm("Cette action agit pour de vrai (live, pub, raid, chat, programme…). L'essayer maintenant ?")) return;
+      const b = $("edTry"); b.disabled = true;
+      try {
+        await api("/api/try", { method: "POST", body: JSON.stringify({ action: a, ...(isEv ? (i == null ? { isEvent: true } : { event: i }) : i == null ? {} : { page: ed.p, index: i }) }) });
+        toast("▶ Action lancée ✓", true); setTimeout(pollState, 300);
+      } catch (e) { showErr("Essai", e.message, fixesFor(e.message)); }
+      b.disabled = false;
+    };
     if ($("edWz")) $("edWz").onclick = (e) => { e.preventDefault(); WZS = { p: ed.p }; drawWizard(); };
     $("edCancel").onclick = closeEditor;
     $("edSave").onclick = saveEditor;
@@ -3768,7 +4162,7 @@
       if (await editOp(i == null ? { op: "eventAdd", event } : { op: "eventUpdate", index: i, event }, "Enregistré ✓")) closeEditor(); else $("edSave").disabled = false;
       return;
     }
-    const payload = { kind: d.kind, label: d.label || "", icon: d.icon || "", color: d.color || "" };
+    const payload = { kind: d.kind, label: d.label || "", icon: d.icon || "", color: d.color || "", w: d.w == null ? (d.kind === "button" ? 1 : 0) : +d.w };
     if (d.kind === "slider") payload.source = d.source || "";
     else if (d.kind === "hue") payload.hue = d.hue || "";
     else {
@@ -3825,6 +4219,7 @@
     }
     paintState();
     checkAlerts();
+    try { checkNewScenes(); } catch {}
     pollTimer = setTimeout(pollState, document.hidden ? 5000 : 1500);
   }
 

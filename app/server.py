@@ -481,6 +481,20 @@ def show_source(do, scene, source):
             OBS.request("SetSceneItemEnabled", {"sceneName": where, "sceneItemId": num, "sceneItemEnabled": on})
 
 
+_SCENES = {"t": 0, "list": []}
+
+
+def obs_scene_names():
+    """Scènes d'OBS (cache 10 s) : la page propose un bouton pour une scène ajoutée dans OBS."""
+    if time.time() - _SCENES["t"] > 10:
+        try:
+            _SCENES["list"] = [s["sceneName"] for s in OBS.request("GetSceneList").get("scenes", []) if s.get("sceneName")][::-1]
+        except StreamError:
+            pass
+        _SCENES["t"] = time.time()
+    return _SCENES["list"]
+
+
 def visible_states(cfg, current):
     """État des boutons « visible:SCÈNE<tab>SOURCE » : {"SCÈNE<tab>SOURCE": True, False ou None si introuvable}."""
     wanted = {str(b.get("state"))[8:] for p in cfg.get("pages", []) for b in p.get("buttons", [])
@@ -999,6 +1013,7 @@ def get_state(cfg):
                     state["muted"][name] = None
             state["visible"] = visible_states(cfg, state["scene"])
             state["plugins"] = plugin_states(cfg)
+            state["scenes"] = obs_scene_names()
             state["health"] = HEALTH.update(s, rec_on, obs_stats)
             state["volumes"] = {}
             for name in slider_sources(cfg):
@@ -1021,6 +1036,7 @@ def get_state(cfg):
                 "recording": recording,
                 "recordSecs": _elapsed(m.get("recordingStatusTime")) if recording else None,
                 "scene": _SL_SCENES["map"].get(scene_id),
+                "scenes": [n for n in _SL_SCENES["map"].values() if n],
             })
             wanted = collect_mute_inputs(cfg)
             if wanted:
@@ -1309,6 +1325,16 @@ def build_button(old, data, local):
             b["color"] = data["color"]
         else:
             b.pop("color", None)
+    if "w" in data:  # largeur sur la grille : 0 = toute la ligne, 1-4 cases (curseur : 0 par défaut, bouton : 1)
+        try:
+            w = max(0, min(4, int(data["w"])))
+        except (ValueError, TypeError):
+            w = None
+        slider = data.get("kind") in ("slider", "hue")
+        if w is None or w == (0 if slider else 1):
+            b.pop("w", None)
+        else:
+            b["w"] = w
     if data.get("kind") == "slider":
         b["type"] = "slider"
         b["source"] = _required(data.get("source"), "le nom de la source audio")
@@ -1436,6 +1462,17 @@ def apply_edit(cfg, req, local):
     elif op == "delete":
         lst = buttons(req.get("page"))
         lst.pop(index(lst, req.get("index")))
+    elif op == "resize":  # poignée ⟷ du mode édition : largeur sur la grille seulement
+        lst = buttons(req.get("page"))
+        b = lst[index(lst, req.get("index"))]
+        try:
+            w = max(0, min(4, int(req.get("w"))))
+        except (ValueError, TypeError):
+            raise ValueError("largeur invalide")
+        if w == (0 if b.get("type") == "slider" else 1):
+            b.pop("w", None)
+        else:
+            b["w"] = w
     elif op == "copy":  # copie exacte, y compris les actions avancées ; juste après l'original si c'est la même page
         src = buttons(req.get("page"))
         i = index(src, req.get("index"))
@@ -1449,6 +1486,15 @@ def apply_edit(cfg, req, local):
         dst.insert(len(dst) if to is None else max(0, min(len(dst), int(to))), b)
     elif op == "addPage":
         pages.append({"name": _required(req.get("name"), "le nom de la page", 30), "buttons": []})
+    elif op == "addMany":  # page toute prête (newPage) ou boutons des nouvelles scènes (page) : mêmes règles qu'un ajout
+        data = req.get("buttons")
+        if not isinstance(data, list) or not 1 <= len(data) <= 40:
+            raise ValueError("entre 1 et 40 boutons")
+        btns = [build_button(None, b, local) for b in data]
+        if req.get("newPage") is not None:
+            pages.append({"name": _required(req.get("newPage"), "le nom de la page", 30), "buttons": btns})
+        else:
+            buttons(req.get("page")).extend(btns)
     elif op == "soundPage":  # page avec un bouton par son inclus
         names = [os.path.splitext(n)[0] for n in SOUNDS.included()]
         if not names:
@@ -1473,7 +1519,7 @@ def public_config(cfg):
     """Ce que voit le navigateur : pages et boutons SANS les actions."""
     pages = [{
         "name": p.get("name", f"Page {i + 1}"),
-        "buttons": [{k: b.get(k) for k in ("type", "label", "icon", "color", "state", "confirm", "source", "hue")}
+        "buttons": [{k: b.get(k) for k in ("type", "label", "icon", "color", "state", "confirm", "source", "hue", "w")}
                     for b in p.get("buttons", [])],
     } for i, p in enumerate(cfg.get("pages", []))]
     return {"columns": cfg.get("columns", 4), "title": cfg.get("title", "Stream Deck"),
@@ -1563,7 +1609,7 @@ def apply_setup(cfg, req):
 
 def edit_view(b, local):
     """Détail d'un bouton pour l'éditeur. Programmes et commandes : visibles uniquement depuis le PC."""
-    v = {k: b.get(k) for k in ("label", "icon", "color", "state", "confirm", "source", "hue")}
+    v = {k: b.get(k) for k in ("label", "icon", "color", "state", "confirm", "source", "hue", "w")}
     if b.get("type") == "slider":
         v["kind"] = "hue" if b.get("hue") else "slider"
         return v
@@ -2088,6 +2134,27 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "error": f"impossible d'écrire : {e}"}, 500)
         return self._json({"error": "introuvable"}, 404)
 
+    def _try(self, cfg):
+        """« ▶ Essayer » de l'éditeur : l'action passe par les mêmes contrôles qu'un bouton enregistré (programmes et
+        commandes : seulement depuis le PC du serveur), donc rien de plus que ce que l'éditeur permet déjà."""
+        try:
+            req = self._body(100000)
+            old = None
+            if req.get("event") is not None:
+                old = (cfg.get("evenements") or [])[int(req["event"])].get("action")
+            elif req.get("index") is not None:
+                old = cfg["pages"][int(req["page"])]["buttons"][int(req["index"])].get("action")
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            old = None
+        try:
+            action = clean_action(req.get("action"), self._is_same_pc(), old)
+            if req.get("event") is not None or req.get("isEvent"):
+                action = evenements.fill(action, "Testeur")
+            run_action(action, cfg)
+            return self._json({"ok": True})
+        except Exception as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+
     def _event_test(self, cfg):
         """Bouton « Essayer » : lance une réaction enregistrée dans config.json."""
         try:
@@ -2104,7 +2171,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = CONFIG.get()
         path = urlparse(self.path).path
         if path not in ("/api/press", "/api/volume", "/api/color", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
-                        "/api/shortcut", "/api/events/test", "/api/licence", "/api/youtube") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
+                        "/api/shortcut", "/api/events/test", "/api/try", "/api/licence", "/api/youtube") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
             return self._json({"error": "introuvable"}, 404)
         if not self._authorized(cfg):
             return self._json({"error": "code d'accès invalide"}, 401)
@@ -2121,6 +2188,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "locked": True, "error": LOCKED}, 403)
         if path == "/api/events/test":
             return self._event_test(cfg)
+        if path == "/api/try":
+            return self._try(cfg)
         if path == "/api/youtube":  # chaîne YouTube suivie (chat + réactions)
             try:
                 value = youtube.clean_target(_text(self._body(1000).get("channel"), 300))

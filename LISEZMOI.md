@@ -177,6 +177,23 @@ Bouton **✏️** en haut à droite → mode édition :
   (lancer le live, changer de scène, couper le micro, jouer un son, lampes, Multistream, plusieurs actions…), propose les
   scènes et sources d'OBS à toucher, puis ouvre l'éditeur déjà rempli avec un conseil : il ne reste qu'à vérifier et
   enregistrer. « Éditeur complet » (ou la case « Je connais ») pour passer directement à l'éditeur.
+- **▶ Essayer** (dans l'éditeur) : lance l'action tout de suite, sans enregistrer, pour vérifier que c'est le bon réglage.
+  Pour ce qui agit pour de vrai (live, pub, raid, programme…), une confirmation est demandée avant.
+- **Largeur** : en mode ✏️, tire la **poignée ⟷** sur le bord droit d'un curseur ou d'un bouton (ou choisis « Largeur sur
+  la grille » dans l'éditeur) : toute la ligne, ou 1 à 4 cases. Deux curseurs de 2 cases l'un après
+  l'autre se mettent **côte à côte** ; un bouton de 2 cases fait un gros bouton (pratique pour « Live »).
+- **Fenêtres (ordinateur)** : en mode ✏️, chaque fenêtre a une barre : **⠿** pour la glisser dans une autre colonne,
+  au-dessus ou en dessous d'une autre (lâchée sur le côté d'une colonne = nouvelle colonne), le choix de ce qu'elle
+  affiche (onglets, une page, chat Twitch / YouTube), sa hauteur, les boutons par ligne et ✕ pour la retirer.
+  Tire le **bord entre deux colonnes** pour régler leur largeur ; « ＋ Fenêtre » et « ＋ Colonne » pour en ajouter.
+- **Icônes** : tape un mot (micro, feu, pause, pizza, cœur…) dans la recherche au-dessus des icônes.
+- **📄 Page toute prête** (barre du mode édition, ou ⚙️ › Pages) : crée une page entière remplie avec ce qui est trouvé
+  dans OBS et tes appareils : Débutant (live, enregistrement, clip, micro, son du PC, scènes), Mes scènes, Table de
+  mixage, Modération Twitch, Ambiance lumières, Soundboard, Multistream. Tout reste modifiable ensuite.
+- **Nouvelle scène dans OBS** : le Stream Deck le remarque et propose de créer son bouton (« Créer », « Plus tard » ou
+  « Ne plus proposer »). Rien n'est ajouté sans ton clic.
+- **Quand un bouton échoue**, le message explique quoi faire et propose la réparation : « Modifier ce bouton »,
+  « Connexion OBS », compte Twitch, lampes… selon l'erreur.
 - **Pages** : ajouter / renommer / supprimer dans ⚙️ → Personnalisation.
 
 Actions disponibles dans l'éditeur : live, enregistrement, replay, scène, couper/rétablir une source, **afficher/masquer une source**,
