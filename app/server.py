@@ -62,6 +62,9 @@ import evenements  # noqa: E402
 import eventsub  # noqa: E402
 import objectifs  # noqa: E402
 import voix  # noqa: E402
+import commandes  # noqa: E402
+import resume  # noqa: E402
+import chat_ecran  # noqa: E402
 import alertes  # noqa: E402
 import messages_auto  # noqa: E402
 import youtube  # noqa: E402
@@ -646,6 +649,8 @@ LSC = None
 LICENCE = None  # code d'activation : sans lui, tout est bloqué
 EVENTS = None  # réactions au live (subs, bits, raids)
 ESUB = None  # follows et points de chaîne (EventSub, compte Twitch connecté)
+COMMANDS = None  # commandes du chat (!discord…)
+RESUME = None  # résumé de fin de live
 AUTO = None  # messages automatiques dans le chat Twitch
 YOUTUBE = None  # chat YouTube (lecture, réactions)
 SEQ = sequence.Sequences()
@@ -823,7 +828,7 @@ def multistream_outputs(cfg):
     """Plateformes réglées dans Aitum Multistream / Stream Suite : [{"name", "vertical"}]."""
     kind, out = _ms_raw(cfg)
     if kind == "suite":  # Stream Suite liste aussi les enregistrements : on garde ce qui diffuse
-        out = [o for o in out if "record" not in str(o.get("type") or "").lower() and "backtrack" not in str(o.get("type") or "").lower()]
+        out = [o for o in out if str(o.get("type") or "stream").lower() not in ("record", "backtrack", "virtual_cam")]
     return [{"name": str(o["name"])[:100], "vertical": bool(o.get("vertical"))} for o in out]
 
 
@@ -855,6 +860,70 @@ def multistream_action(a, cfg):
             plugin_call(cfg, "multistream", "start_output" if on else "stop_output", {"name": n})
 
 
+def _suite_outputs(cfg, kind):
+    """Sorties Stream Suite d'un type : record | backtrack | stream."""
+    return [o for o in _ms_raw(cfg)[1] if str(o.get("type") or "").lower() == kind]
+
+
+def _suite_canvas(cfg):
+    """Nom du premier canevas en plus (la verticale) dans Stream Suite, "" s'il n'y en a pas."""
+    for c in plugin_call(cfg, "suite", "get_canvas").get("canvas") or []:
+        if isinstance(c, dict) and c.get("name") and c.get("type") != "clone":
+            return str(c["name"])
+    return ""
+
+
+def vertical_action(a, cfg):
+    do = a["do"]
+    if ms_kind(cfg) != "suite":  # ancien plugin Aitum Vertical
+        if do == "scene":
+            plugin_call(cfg, "vertical", "switch_scene", {"scene": a["scene"]})
+        else:
+            plugin_call(cfg, "vertical", do)
+        return
+    # Aitum Stream Suite : scène du canevas vertical, sorties « enregistrement » et « backtrack »
+    if do == "scene":
+        plugin_call(cfg, "suite", "switch_scene", {"scene": a["scene"], "canvas": _suite_canvas(cfg)})
+        return
+    if do.endswith("_streaming"):
+        raise StreamError("avec Aitum Stream Suite, lance le live vertical avec un bouton Multistream (choisis la plateforme verticale)")
+    kind = "record" if do.endswith("_recording") else "backtrack"
+    outs = _suite_outputs(cfg, kind)
+    if not outs:
+        raise StreamError(f"aucune sortie « {'enregistrement' if kind == 'record' else 'backtrack'} » réglée dans Aitum Stream Suite")
+    if do == "save_backtrack":
+        live = [o for o in outs if o.get("active")]
+        if not live:
+            raise StreamError("le backtrack n'est pas lancé dans Aitum Stream Suite")
+        for o in live:
+            plugin_call(cfg, "suite", "save_backtrack", {"output": o["name"]})
+        return
+    on = do.startswith("start") or do.startswith("toggle") and not any(o.get("active") for o in outs)
+    for o in outs:
+        if bool(o.get("active")) != on:
+            plugin_call(cfg, "suite", "start_output" if on else "stop_output", {"output": o["name"]})
+
+
+def vertical_status(cfg):
+    if ms_kind(cfg) != "suite":
+        st = plugin_call(cfg, "vertical", "status")
+        return {k: bool(st.get(k)) for k in ("streaming", "recording", "backtrack")}
+    raw = _ms_raw(cfg)[1]
+    act = lambda k: any(o.get("active") for o in raw if str(o.get("type") or "").lower() == k)  # noqa: E731
+    return {"streaming": act("stream"), "recording": act("record"), "backtrack": act("backtrack")}
+
+
+def vertical_scenes(cfg):
+    if ms_kind(cfg) != "suite":
+        sc = plugin_call(cfg, "vertical", "get_scenes").get("scenes") or []
+    else:
+        canvas = _suite_canvas(cfg)
+        if not canvas:
+            raise StreamError("aucun canevas vertical dans Aitum Stream Suite")
+        sc = plugin_call(cfg, "suite", "get_scenes", {"canvas": canvas}).get("scenes") or []
+    return [str(x["name"]) for x in sc if isinstance(x, dict) and x.get("name")]
+
+
 def plugin_states(cfg):
     """États des boutons « multistream:… » et « vertical:… » (seulement si un bouton les utilise)."""
     wanted = {str(b.get("state") or "") for p in cfg.get("pages", []) for b in p.get("buttons", [])}
@@ -867,8 +936,7 @@ def plugin_states(cfg):
             pass
     if any(s.startswith("vertical:") for s in wanted):
         try:
-            st = plugin_call(cfg, "vertical", "status")
-            out["vertical"] = {k: bool(st.get(k)) for k in ("streaming", "recording", "backtrack")}
+            out["vertical"] = vertical_status(cfg)
         except StreamError:
             pass
     return out
@@ -882,8 +950,7 @@ def plugins_info(cfg):
     except StreamError:
         info["multistream"] = None
     try:
-        sc = plugin_call(cfg, "vertical", "get_scenes").get("scenes") or []
-        info["vertical"] = [str(s["name"]) for s in sc if isinstance(s, dict) and s.get("name")]
+        info["vertical"] = vertical_scenes(cfg)
     except StreamError:
         info["vertical"] = None
     return info
@@ -912,11 +979,8 @@ def run_action(action, cfg):
         return OBS.request("TriggerHotkeyByName", data)
     elif t == "multistream":  # plugin Aitum Multistream : une plateforme ("*" = toutes)
         multistream_action(action, cfg)
-    elif t == "vertical":  # plugin Aitum Vertical
-        if action["do"] == "scene":
-            plugin_call(cfg, "vertical", "switch_scene", {"scene": action["scene"]})
-        else:
-            plugin_call(cfg, "vertical", action["do"])
+    elif t == "vertical":  # plugin Aitum Vertical (ou Aitum Stream Suite)
+        vertical_action(action, cfg)
     elif t == "obs":  # requête OBS brute (avancé)
         return OBS.request(action["request"], action.get("data"))
     elif t == "streamlabs":  # appel Streamlabs brut (avancé)
@@ -1524,6 +1588,8 @@ def build_event(old, data, local):
         subs = [x for x in evenements.SUBS if x in (data.get("subs") or [])]
         if subs and len(subs) < len(evenements.SUBS):
             r["subs"] = subs
+    if r["event"] == "raid" and data.get("shoutout"):
+        r["shoutout"] = True
     if r["event"] == "points" and _text(data.get("reward"), 60):
         r["reward"] = _text(data.get("reward"), 60)
     chat = str(data.get("chat") or "").strip()[:500]
@@ -1532,7 +1598,7 @@ def build_event(old, data, local):
             raise ValueError("le message ne peut pas commencer par / ou . (ce serait une commande du chat)")
         r["chat"] = chat
     if isinstance(data.get("action"), dict) and data["action"].get("type") == "none":
-        if not r.get("chat"):
+        if not r.get("chat") and not r.get("shoutout"):
             raise ValueError("choisis une action, ou écris un message pour le chat")
     elif data.get("action") is not None:
         r["action"] = clean_action(data["action"], local, (old or {}).get("action"))
@@ -1603,6 +1669,25 @@ def is_live(cfg):
         return (SL.call("StreamingService", "getModel") or {}).get("streamingStatus") not in ("offline", None)
     except StreamError:
         return False
+
+
+def live_state():
+    """Pour le résumé de fin de live : True / False, None si OBS ou Streamlabs ne répond pas (on ne conclut rien)."""
+    cfg = CONFIG.get()
+    try:
+        if current_app(cfg) == "obs":
+            return bool(OBS.request("GetStreamStatus").get("outputActive"))
+        return (SL.call("StreamingService", "getModel") or {}).get("streamingStatus") not in ("offline", None)
+    except StreamError:
+        return None
+
+
+def viewers_now():
+    try:
+        info = TWITCH.live_info(lambda: live_channel(CONFIG.get())) if TWITCH else None
+        return int(info["viewers"]) if info and info.get("viewers") is not None else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def chat_ready():
@@ -1915,7 +2000,7 @@ def event_view(r, local):
     return {"event": r.get("event"), "min": r.get("min") or 1, "label": r.get("label") or "", "on": r.get("on", True) is not False,
             "pause": r.get("pause", evenements.PAUSE), "nouveaux": bool(r.get("nouveaux")), "ignore": r.get("ignore") or "",
             "pseudos": r.get("pseudos") or "", "chat": r.get("chat") or "", "subs": r.get("subs") or list(evenements.SUBS),
-            "reward": r.get("reward") or "",
+            "reward": r.get("reward") or "", "shoutout": bool(r.get("shoutout")),
             "action": action_view(r["action"], local) if isinstance(r.get("action"), dict) else {"type": "none"}}
 
 
@@ -2048,6 +2133,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(body)
         if path == "/alertes" or path.startswith("/alertes/"):  # page d'alertes pour OBS : clé des alertes, pas le code d'accès
             return self._alerts_page(path)
+        if path in ("/chat-ecran", "/chat-ecran/cfg", "/chat-ecran/yt"):  # chat à l'écran pour OBS : même clé que les alertes
+            q = parse_qs(urlparse(self.path).query)
+            if not ALERTS.check(q.get("k", [""])[0]):
+                return self._json({"error": "adresse périmée : recopie-la depuis ⚙️ › Chat à l'écran"}, 403)
+            if path == "/chat-ecran":
+                return self._static("chat-ecran.html")
+            if path == "/chat-ecran/cfg":
+                return self._json({"cfg": chat_ecran.clean(cfg.get("chat_ecran")), "channel": live_channel(cfg) or "",
+                                   "youtube": bool(cfg.get("youtube"))})
+            try:
+                since = int(q.get("since", ["0"])[0])
+            except ValueError:
+                since = 0
+            return self._json(YOUTUBE.messages(since))
         if path in ("/objectif", "/objectif/poll"):  # objectif à l'écran pour OBS : même clé que les alertes
             if not ALERTS.check(parse_qs(urlparse(self.path).query).get("k", [""])[0]):
                 return self._json({"error": "adresse périmée : recopie-la depuis ⚙️ › Objectifs à l'écran"}, 403)
@@ -2128,6 +2227,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({**EVENTS.status(), "eventsub": ESUB.status() if ESUB else None})
             if path == "/api/goals":  # objectifs à l'écran
                 return self._json(self._goals_info(cfg))
+            if path == "/api/commands":  # commandes du chat
+                return self._json({"list": COMMANDS.list(), "ready": chat_ready(), **COMMANDS.status()})
+            if path == "/api/resume":  # résumés de fin de live
+                return self._json(RESUME.view())
+            if path == "/api/chatscreen":  # chat à l'écran
+                return self._json(self._chatscreen_info(cfg))
             if path == "/api/alerts":  # alertes à l'écran : adresse, fichiers, page ouverte dans OBS ?
                 return self._json(self._alerts_info(cfg))
             if path == "/api/automsg":  # messages automatiques : période, prochain envoi
@@ -2226,6 +2331,47 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         return self._send(body)
+
+    def _chatscreen_info(self, cfg):
+        base = lambda b: f"{b}/chat-ecran?k={ALERTS.key()}"  # noqa: E731
+        return {"cfg": chat_ecran.clean(cfg.get("chat_ecran")), "url": base(obs_view_url()),
+                "local": base(f"http://localhost:{cfg.get('port', 8765)}"), "obs": current_app(cfg) == "obs",
+                "channel": live_channel(cfg) or "", "youtube": bool(cfg.get("youtube"))}
+
+    def _live_extras(self, cfg, path):
+        """Commandes du chat, résumé de fin de live, chat à l'écran."""
+        try:
+            req = self._body(40000)
+            if path == "/api/commands":
+                lst = commandes.clean_all(req.get("list"))
+                edit_config(lambda d: d.__setitem__("commandes", lst))
+                return self._json({"ok": True, "list": lst, "ready": chat_ready()})
+            if path == "/api/resume":
+                old = resume.clean(cfg.get("resume"))
+                new = {"on": bool(req.get("on", old["on"])),
+                       "discord": old["discord"] if req.get("discord") is None else str(req.get("discord")).strip()}
+                new = resume.clean(new)
+                edit_config(lambda d: d.__setitem__("resume", new))
+                return self._json({"ok": True})
+            if path == "/api/resume/test":
+                lst = RESUME.data["list"]
+                s = lst[-1] if lst else {**resume.new(time.time() - 7200), "peak": 42, "subs": 3, "gifts": 5, "bits": 500, "follows": 12,
+                                         "raids": 1, "raiders": 25, "raiders_list": ["Exemple"], "chatters": 30}
+                if not RESUME.send(s, test=True):
+                    raise ValueError("colle d'abord l'adresse du webhook Discord")
+                return self._json({"ok": True, "info": "Résumé envoyé sur Discord"})
+            if req.get("op") == "obs":
+                if current_app(cfg) != "obs":
+                    raise ValueError("avec Streamlabs, ajoute une source « Navigateur » avec l'adresse copiée")
+                scene, existed = objectifs.obs_add(lambda t, d=None: OBS.request(t, d), "", f"{obs_view_url()}/chat-ecran?k={ALERTS.key()}",
+                                                   chat_ecran.SOURCE, 500, 700)
+                return self._json({"ok": True, "info": "Chat à l'écran mis à jour dans OBS" if existed else
+                                   f"Chat ajouté dans la scène « {scene} » : place-le où tu veux", **self._chatscreen_info(cfg)})
+            c = chat_ecran.clean(req.get("cfg"))
+            edit_config(lambda d: d.__setitem__("chat_ecran", c))
+            return self._json({"ok": True})
+        except (ValueError, StreamError, OSError) as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
 
     def _goals_info(self, cfg):
         base = lambda b: f"{b}/objectif?k={ALERTS.key()}&id="  # noqa: E731
@@ -2513,7 +2659,8 @@ class Handler(BaseHTTPRequestHandler):
         cfg = CONFIG.get()
         path = urlparse(self.path).path
         if path not in ("/api/press", "/api/volume", "/api/color", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
-                        "/api/shortcut", "/api/events/test", "/api/try", "/api/automsg/test", "/api/licence", "/api/youtube", "/api/goals") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/", "/api/alerts/")):
+                        "/api/shortcut", "/api/events/test", "/api/try", "/api/automsg/test", "/api/licence", "/api/youtube", "/api/goals", "/api/commands",
+                        "/api/resume", "/api/resume/test", "/api/chatscreen") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/", "/api/alerts/")):
             return self._json({"error": "introuvable"}, 404)
         if not self._authorized(cfg):
             return self._json({"error": "code d'accès invalide"}, 401)
@@ -2568,6 +2715,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._sound(path[len("/api/sound/"):])
         if path.startswith("/api/alerts/"):
             return self._alerts(path[len("/api/alerts/"):])
+        if path in ("/api/commands", "/api/resume", "/api/resume/test", "/api/chatscreen"):
+            return self._live_extras(cfg, path)
         if path == "/api/goals":
             return self._goals(cfg)
         if path.startswith("/api/backup/"):
@@ -2786,7 +2935,7 @@ def open_server(port):
 
 
 def main():
-    global CONFIG, TWITCH, HUE, LSC, EVENTS, ESUB, AUTO, YOUTUBE, LICENCE, UPDATER, ONLINE, RESTART
+    global CONFIG, TWITCH, HUE, LSC, EVENTS, ESUB, AUTO, COMMANDS, RESUME, YOUTUBE, LICENCE, UPDATER, ONLINE, RESTART
     if "--verifier" in sys.argv:  # démarrage à blanc demandé par maj.py : les modules se chargent, c'est tout
         if IS_WIN:
             import raccourci  # noqa: F401
@@ -2802,11 +2951,20 @@ def main():
     TWITCH = new_twitch()
     HUE = hue.Hue(HUE_PATH, lan_ip)
     LSC = tuya.Lamps(TUYA_PATH)
-    YOUTUBE = youtube.YouTube(lambda: CONFIG.get().get("youtube"), lambda: evenements.wants_youtube(CONFIG.get()) or GOALS.need()[2],
+    YOUTUBE = youtube.YouTube(lambda: CONFIG.get().get("youtube"), lambda: evenements.wants_youtube(CONFIG.get()) or GOALS.need()[2] or RESUME.on(),
                               lambda ev: EVENTS.handle(ev))
     EVENTS = evenements.Events(CONFIG.get, lambda: live_channel(CONFIG.get()), lambda a: run_action(a, CONFIG.get()), lambda: SEQ.wait(90))
-    EVENTS.on_event = GOALS.count
-    EVENTS.extra = lambda: GOALS.need()[1]
+    COMMANDS = commandes.Commands(CONFIG.get, chat_say, lambda: (TWITCH.data or {}).get("login"), TWITCH.game, TWITCH.display)
+    RESUME = resume.Summary(os.path.join(DATA_DIR, "resumes.json"), CONFIG.get, live_state, viewers_now)
+
+    def on_event(ev):
+        GOALS.count(ev)
+        RESUME.count(ev)
+    EVENTS.on_event = on_event
+    EVENTS.on_chat = COMMANDS.line
+    EVENTS.game = TWITCH.game
+    EVENTS.shout = lambda login: TWITCH.do({"action": "shoutout", "channel": live_channel(CONFIG.get()), "user": login})
+    EVENTS.extra = lambda: GOALS.need()[1] or COMMANDS.wanted() or RESUME.on()
     ESUB = eventsub.EventSub(TWITCH, lambda: (live_channel(CONFIG.get()), esub_wanted(CONFIG.get())), lambda ev: EVENTS.handle(ev))
     AUTO = messages_auto.AutoMessages(CONFIG.get, lambda: is_live(CONFIG.get()), chat_say, chat_ready)
     UPDATER = maj.Updater(DATA_DIR)
@@ -2832,6 +2990,7 @@ def main():
 
     YOUTUBE.start()
     ESUB.start()
+    RESUME.start()
     EVENTS.start()  # après l'ouverture du port : un 2e lancement ne doit pas réagir aussi
     AUTO.start()
     if not use_tray:

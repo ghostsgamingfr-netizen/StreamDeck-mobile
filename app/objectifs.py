@@ -149,11 +149,11 @@ def clean_action(a):
     return out
 
 
-def obs_add(request, name, url):
-    """Ajoute (ou met à jour) la source navigateur de l'objectif dans la scène affichée. Renvoie la scène."""
-    src = SOURCE.format(name)[:100]
+def obs_add(request, name, url, source=None, width=900, height=170):
+    """Ajoute (ou met à jour) une source navigateur (objectif, chat à l'écran…) dans la scène affichée. Renvoie la scène."""
+    src = (source or SOURCE.format(name))[:100]
     exists = any(i.get("inputName") == src for i in request("GetInputList").get("inputs", []))
-    settings = {"url": url, "width": 900, "height": 170, "shutdown": False, "restart_when_active": False, "css": ""}
+    settings = {"url": url, "width": width, "height": height, "shutdown": False, "restart_when_active": False, "css": ""}
     scene = request("GetCurrentProgramScene").get("currentProgramSceneName") or ""
     if exists:
         request("SetInputSettings", {"inputName": src, "inputSettings": settings, "overlay": True})

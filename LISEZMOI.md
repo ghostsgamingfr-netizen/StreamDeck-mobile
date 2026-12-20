@@ -428,6 +428,8 @@ YouTube : le Stream Deck lit le chat mais ne peut pas y écrire.
 - Le PC lit ton chat Twitch : aucune connexion de compte, et la page peut être fermée. Le Stream Deck doit être lancé sur le PC.
 - La chaîne écoutée est celle du chat (⚙️ › Personnalisation › Chat).
 - **Séquence de couleurs** : 1 à 8 couleurs, puis la lampe revient comme avant. Elle existe aussi pour les boutons normaux.
+- **🚀 Raid** : `{jeu}` dans le message = la catégorie de la personne qui te raid (ex. « Il/elle était sur {jeu} »).
+  Coche « 📣 Shoutout automatique » pour faire un /shoutout Twitch vers la chaîne qui te raid (après le merci).
 - Plusieurs paliers (100 bits, 1000 bits…) : seul le plus haut atteint se lance. 10 subs offerts d'un coup = une seule réaction.
 - **💜 Follows et 🎁 points de chaîne** : demandent ton compte Twitch connecté (⚙️ › Compte Twitch). Les points de chaîne
   demandent le compte **du streameur** (pas un compte modo) et une chaîne Affiliée ou Partenaire. Tu peux réagir à une seule
@@ -468,6 +470,30 @@ Avec ton compte Twitch connecté (compte **du streameur**, chaîne Affiliée ou 
 - **🎬 Créer un clip** (menu du chat ou bouton) : clip des 30 dernières secondes du live ; le bouton peut aussi en
   envoyer le lien dans le chat.
 - Boutons : action **Twitch › Créer un clip / Lancer un sondage / Lancer une prédiction** (question et réponses enregistrées).
+
+## 🤖 Commandes du chat (!discord, !reseaux…)
+
+⚙️ › 🔴 Live › **Commandes du chat** › **＋ Nouvelle commande** : quand quelqu'un écrit la commande dans ton chat Twitch,
+le Stream Deck répond tout seul avec ton compte Twitch connecté (le PC lit le chat, même page fermée).
+- Idées toutes prêtes : !discord, !reseaux, !planning, !so, !lurk. Autres noms possibles (ex. !disco).
+- Réponse : `{pseudo}` = qui a écrit la commande, `{cible}` = le mot qui suit (« !so unami » → unami),
+  `{jeu}` = la catégorie Twitch de {cible} (jeu de son live en cours ou de son dernier live).
+- **Qui peut l'utiliser** : tout le monde, abonnés, VIP ou modérateurs. **Pause anti-spam** : aucune à 15 min.
+
+## 💬 Chat à l'écran (OBS)
+
+⚙️ › 🔴 Live › **Chat à l'écran** : ton chat sur le stream, sur fond transparent. Choisis **Twitch, YouTube ou les deux**
+(petit carré violet ou rouge devant chaque message), la taille du texte, le nombre de messages, s'ils disparaissent,
+le fond (bulle sombre ou texte avec ombre), la couleur des pseudos, les badges, et les pseudos à cacher (bots).
+Les commandes (!…) sont cachées si tu veux. **🎬 Ajouter dans OBS** la met dans la scène affichée (500 × 700) ;
+les changements de réglages s'appliquent tout seuls dans OBS.
+
+## 📊 Résumé de fin de live
+
+⚙️ › 🔴 Live › **Résumé de fin de live** : coche « Faire un résumé de chaque live ». À la fin du live : durée, pic de
+spectateurs, subs, bits, follows, raids, récompenses, Super Chat et nombre de personnes qui ont parlé.
+**Discord (facultatif)** : colle l'adresse d'un webhook de ton serveur (Paramètres du salon › Intégrations › Webhooks) ;
+le résumé y est posté tout seul, **🧪 Envoyer un test** pour vérifier. Les 5 derniers résumés restent visibles dans ⚙️.
 
 ## 🎞️ Alertes à l'écran (GIF dans OBS)
 
@@ -546,6 +572,8 @@ Le Stream Deck sait piloter ces deux plugins (éditeur d'un bouton › groupe **
   **toutes les plateformes du plugin** d'un coup. La liste vient du plugin. Le bouton s'allume quand la plateforme est en live.
   Le live principal d'OBS reste sur « Live : démarrer / arrêter » : pour tout lancer d'un appui, combine les deux (🧩).
 - **Aitum Vertical** : live vertical, enregistrement vertical, clip vertical (backtrack), scène verticale.
+- **Aitum Stream Suite** (remplaçant des deux) : les boutons « Vertical » marchent aussi (scène verticale, enregistrement,
+  backtrack). Le live vertical se lance avec un bouton Multistream (choisis la plateforme verticale).
 
 Les autres plugins se pilotent par leurs raccourcis (ci-dessus) quand ils en déclarent. obs-websocket ne permet pas de
 découvrir tout seul les commandes des plugins : chaque plugin est ajouté à la main. Dis-moi lesquels tu utilises.

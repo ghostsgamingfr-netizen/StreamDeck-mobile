@@ -85,7 +85,8 @@ class Reader:
         if kind in ("subgift", "anonsubgift"):
             return None if lot and lot in self.lots else {"event": "gift", "n": 1, "who": who}
         if kind == "raid":
-            return {"event": "raid", "n": _int(tags.get("msg-param-viewerCount")), "who": who}
+            login = (tags.get("msg-param-login") or tags.get("login") or "").lower()
+            return {"event": "raid", "n": _int(tags.get("msg-param-viewerCount")), "who": who, "login": login if CHANNEL_RE.match(login) else ""}
         return None
 
 
@@ -97,7 +98,7 @@ def rules(cfg):
 def active(cfg):
     """Réactions activées : une action, et/ou un message dans le chat (Twitch seulement)."""
     return [r for r in rules(cfg) if r.get("on", True) and r.get("event") in TYPES
-            and (isinstance(r.get("action"), dict) or r.get("chat") and r["event"] in TW_ALL)]
+            and (isinstance(r.get("action"), dict) or r.get("chat") and r["event"] in TW_ALL or r.get("shoutout") and r["event"] == "raid")]
 
 
 def wants_eventsub(cfg):
@@ -166,6 +167,17 @@ def words(message, who, n=None, months=None, text=None):
     return out.lstrip("/.")[:500]  # jamais une commande du chat (/ban…) fabriquée avec un pseudo
 
 
+def game_in(v, game):
+    """Remplace {jeu} partout (messages, voix, texte d'alerte)."""
+    if isinstance(v, str):
+        return v.replace("{jeu}", game)
+    if isinstance(v, dict):
+        return {k: game_in(x, game) for k, x in v.items()}
+    if isinstance(v, list):
+        return [game_in(x, game) for x in v]
+    return v
+
+
 def fill(action, who, n=None, months=None, text=None):
     """« {pseudo} », « {n} », « {mois} », « {message} » dans un message Twitch (say, announce) et la voix (tts)."""
     if isinstance(action, dict):
@@ -192,6 +204,9 @@ class Events:
         self.host = os.environ.get("STREAMDECK_TWITCH_IRC")  # tests : "127.0.0.1:PORT", sans chiffrement
         self.on_event = None  # appelé pour chaque événement (objectifs à l'écran)
         self.extra = lambda: False  # True = lire le chat même sans réaction (ex. un objectif de subs ou de bits)
+        self.on_chat = None  # appelé pour chaque ligne du chat (commandes !discord…)
+        self.shout = None  # shout(login) : shoutout Twitch (réaction à un raid)
+        self.game = None  # game(login) → catégorie Twitch de la personne, pour {jeu}
 
     def start(self):
         for fn in (self._listen, self._work):
@@ -273,6 +288,11 @@ class Events:
                     elif " RECONNECT" in line[:40] and not line.startswith("@"):
                         return True
                     else:
+                        if self.on_chat and " PRIVMSG #" in line:
+                            try:
+                                self.on_chat(line)
+                            except Exception as e:  # noqa: BLE001
+                                print(f"[commandes] erreur : {e}")
                         for ev in (reader.event(line), reader.event(line, True)):
                             if ev:
                                 self.handle(ev)
@@ -339,6 +359,10 @@ class Events:
             rule = {**rule, "action": fill(rule.get("action"), ev["who"], n, months, said)}
             if rule.get("chat"):
                 rule["chat"] = words(rule["chat"], ev["who"], n, months, said)
+            if rule.get("shoutout"):
+                rule["_login"] = ev.get("login") or ""
+            if "{jeu}" in repr((rule.get("chat"), rule.get("action"))):
+                rule["_game"] = ev.get("login") or str(ev["who"]).strip().lower()
         try:
             self.todo.put_nowait(rule)
         except queue.Full:
@@ -352,10 +376,15 @@ class Events:
             rule = self.todo.get()
             name = rule.get("label") or rule.get("event")
             try:
+                if "_game" in rule:  # {jeu} : catégorie Twitch de la personne (cherchée ici, hors du fil du chat)
+                    g = (self.game(rule["_game"]) if self.game and rule["_game"] else "") or "?"
+                    rule = {**rule, "chat": game_in(rule.get("chat"), g), "action": game_in(rule.get("action"), g)}
                 if rule.get("chat") and rule.get("event") in TW_ALL:  # remerciement dans le chat, avant les lampes / sons
                     self.run({"type": "twitch", "do": "say", "message": rule["chat"], "channel": self.channel or self.channel_fn()})
                 if isinstance(rule.get("action"), dict):
                     self.run(rule["action"])
+                if rule.get("shoutout") and rule.get("_login") and self.shout:  # après le merci : Twitch limite à 1 shoutout / 2 min
+                    self.shout(rule["_login"])
                 print(f"[réactions] « {name} » OK")
             except Exception as e:
                 self.last = (self.last + [{"text": f"« {name} » : {e}", "t": int(time.time()), "bad": True}])[-5:]

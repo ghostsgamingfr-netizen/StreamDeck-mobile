@@ -116,6 +116,8 @@ class Twitch:
         self.lock = threading.Lock()
         self.pending = None   # connexion en cours : {user_code, uri, expires, error}
         self.ids = {}         # pseudo -> id Twitch
+        self.games = {}       # pseudo -> (catégorie, heure) pour {jeu}
+        self.names = {}       # pseudo -> nom affiché (majuscules) pour {cible}
         self.emote_cache = {}  # liste d'émotes Twitch (sélecteur du chat)
         self.data = self._load()
         self.live = {"t": 0, "busy": False, "info": None}  # cache du nombre de viewers
@@ -344,7 +346,36 @@ class Twitch:
         if not data:
             raise TwitchError(f"{what} Twitch « {login} » introuvable")
         self.ids[login] = data[0]["id"]
+        self.names[login] = str(data[0].get("display_name") or login)[:40]
         return data[0]["id"]
+
+    def display(self, login):
+        """Nom officiel de la chaîne (avec ses majuscules), ou le pseudo tel quel si Twitch ne répond pas."""
+        try:
+            low = _login(login)
+            self.user_id(low)
+            name = self.names.get(low) or ""
+            return name if name.lower() == low else login  # nom en caractères non latins : on garde le pseudo (liens)
+        except Exception:  # noqa: BLE001
+            return login
+
+    def game(self, login):
+        """Catégorie de la chaîne (celle du live en cours ou du dernier live), "" si inconnue. Cache 10 min."""
+        try:
+            login = _login(login)
+        except TwitchError:
+            return ""
+        hit = self.games.get(login)
+        if hit and time.monotonic() - hit[1] < 600:
+            return hit[0]
+        try:
+            data = self._helix("GET", "/channels", {"broadcaster_id": self.user_id(login)}).get("data") or []
+            name = str((data[0] if data else {}).get("game_name") or "")[:80]
+        except Exception as e:  # noqa: BLE001 : le message part quand même, sans le jeu
+            print(f"[twitch] catégorie de {login} : {e}")
+            return ""
+        self.games[login] = (name, time.monotonic())
+        return name
 
     def _target(self, req):
         uid = str(req.get("user_id") or "")

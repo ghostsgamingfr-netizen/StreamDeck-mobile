@@ -2246,6 +2246,9 @@
         ${sec("auto", "📅 Messages automatiques", wait("amBox"), "stAm")}
         ${sec("ov", "🎞️ Alertes à l'écran (OBS)", wait("ovBox"), "stOv")}
         ${sec("goal", "🎯 Objectifs à l'écran (OBS)", wait("goalBox"), "stGoal")}
+        ${sec("cmd", "🤖 Commandes du chat (!discord…)", wait("cmdBox"), "stCmd")}
+        ${sec("cse", "💬 Chat à l'écran (OBS)", wait("cseBox"), "stCse")}
+        ${sec("res", "📊 Résumé de fin de live", wait("resBox"), "stRes")}
       </div>
 
       <div data-pane="conf">
@@ -2364,6 +2367,9 @@
     buildAutos();
     buildOverlay();
     buildGoals();
+    buildCmds();
+    buildChatScreen();
+    buildResume();
     buildBackup();
     buildSounds();
     paintStats();
@@ -2463,7 +2469,7 @@
   // Messages proposés dans le chat ({pseudo}, {n} = quantité, {mois} = mois d'abonnement)
   const EV_MSG = { allsub: ["Merci {pseudo} pour le sub ! 💜", "Bienvenue dans la team {pseudo} ! 💜"], sub: ["Merci {pseudo} pour le sub ! 💜", "Merci {pseudo} pour tes {mois} mois d'abonnement ! 💜"],
     gift: ["Merci {pseudo} pour les {n} subs offerts ! 🎁", "{pseudo} régale : {n} subs offerts, merci ! 🎁"], bits: ["Merci {pseudo} pour les {n} bits ! 💎", "{n} bits de la part de {pseudo}, merci ! 💎"],
-    raid: ["Merci {pseudo} pour le raid ! Bienvenue aux {n} raiders 🚀", "Bienvenue à toute la team de {pseudo} ! 🚀"], hello: ["Salut {pseudo}, bienvenue ! 👋", "Hey {pseudo} ! Installe-toi 😄"],
+    raid: ["Merci {pseudo} pour le raid ! Bienvenue aux {n} raiders 🚀 Allez voir sa chaîne, il/elle était sur {jeu} : https://twitch.tv/{pseudo}", "Bienvenue à toute la team de {pseudo} ! 🚀"], hello: ["Salut {pseudo}, bienvenue ! 👋", "Hey {pseudo} ! Installe-toi 😄"],
     follow: ["Merci pour le follow {pseudo} ! 💜", "Bienvenue {pseudo}, merci du follow ! 💜"], points: ["{pseudo} a utilisé ses points ! 🪙", "C'est parti {pseudo} ! 🪙"] };
   const SUBKIND = [["new", "⭐ Nouvel abonnement"], ["resub", "🔁 Réabonnement"], ["prime", "👑 Sub Prime"]];
   const EV_UNIT = { gift: "subs offerts d'un coup", bits: "bits", raid: "personnes", yt_super: "montant, dans la monnaie du don", yt_gift: "abonnements offerts d'un coup" };
@@ -2564,13 +2570,14 @@
         ${EW.k === "hello" && EW.on.has("who") ? fld("Pseudos (séparés par des virgules)", `<input class="txt" id="ewWho" value="${esc(EW.who)}" placeholder="ex. tonmodo, unami">`) + `<p class="hint">Une fois par live pour chacun d'eux.</p>` : ""}
         ${fld("Que faire ?", `<div class="ckl">
           ${tw ? `<label><input type="checkbox" id="ewChat"${EW.chat ? " checked" : ""}> 💬 Remercier dans le chat</label>` : ""}
+          ${EW.k === "raid" ? `<label><input type="checkbox" id="ewShout"${EW.shout ? " checked" : ""}> 📣 Shoutout automatique (/shoutout)</label>` : ""}
           <label><input type="checkbox" id="ewAlert"${EW.alert ? " checked" : ""}> 🎞️ Alerte à l'écran (OBS)</label>
           ${lamp ? `<label><input type="checkbox" id="ewLamp"${EW.lamp ? " checked" : ""}> 💡 Faire clignoter les lampes</label>` : ""}
           <label><input type="checkbox" id="ewSnd"${EW.sound ? " checked" : ""}> 🔊 Jouer un son</label></div>`)}
         ${EW.sound ? `<select id="ewFile" class="txt">${snd.map((f) => opt(f, f.replace(/\.\w+$/, ""), f === EW.file)).join("")}</select>` : ""}
         ${!tw ? `<p class="hint">YouTube : le Stream Deck lit le chat mais ne peut pas y écrire. Le chat YouTube doit être indiqué dans ⚙️ › Personnalisation › Chat.</p>` : ""}
         ${picked.length ? fld(`Ce qui va être créé (${picked.length})`, `<div class="ewlist">${picked.map(([id, lb, ev]) => `<div class="it"><b>${esc(lb)}</b>${tw && EW.chat ? `<input class="txt" data-ewm="${id}" maxlength="500" value="${esc(EW.msg[id] ?? ewMsg(ev))}">` : `<span class="hint">${[EW.alert ? "🎞️ alerte" : "", EW.lamp && lamp ? "💡 lampes" : "", EW.sound ? "🔊 son" : ""].filter(Boolean).join(" + ") || "⚠️ choisis quoi faire"}</span>`}</div>`).join("")}</div>`) +
-          (tw && EW.chat ? `<p class="hint">Remplacé tout seul : <b>{pseudo}</b>, <b>{n}</b> (la quantité), <b>{mois}</b> (mois d'abonnement). Envoyé avec ton compte Twitch connecté (⚙️ › Compte Twitch).</p>` : "") : `<p class="hint">Coche au moins une case.</p>`}
+          (tw && EW.chat ? `<p class="hint">Remplacé tout seul : <b>{pseudo}</b>, <b>{n}</b> (la quantité), <b>{mois}</b> (mois d'abonnement)${EW.k === "raid" ? ", <b>{jeu}</b> (sa catégorie Twitch : jeu du live en cours ou du dernier live)" : ""}. Envoyé avec ton compte Twitch connecté (⚙️ › Compte Twitch).</p>` : "") : `<p class="hint">Coche au moins une case.</p>`}
         ${EW.alert ? `<p class="hint">🎞️ L'alerte (texte + animation${EW.sound ? " + son" : ""}) s'affiche dans OBS grâce à ⚙️ › <b>Alertes à l'écran</b>. Ajoute ton GIF ensuite avec ✏️.</p>` : ""}
         <p class="hint">Tu pourras ensuite modifier chaque réaction (✏️) : GIF de l'alerte, couleurs des lampes, autre son, scène…</p>
         <div class="edfoot"><span class="grow"></span><button class="sb" id="wzCancel">Annuler</button><button class="sb primary" id="ewGo"${picked.length ? "" : " disabled"}>✨ Créer ${picked.length > 1 ? `les ${picked.length} réactions` : "la réaction"}</button></div>`;
@@ -2578,7 +2585,7 @@
       const redraw = () => { keep(); if ($("ewWho")) EW.who = $("ewWho").value; const y = box.scrollTop; drawEvWizard(); box.scrollTop = y; };
       $("ewBack").onclick = (e) => { e.preventDefault(); EW.k = null; drawEvWizard(); };
       box.querySelectorAll("[data-ewi]").forEach((c) => { c.onchange = () => { c.checked ? EW.on.add(c.dataset.ewi) : EW.on.delete(c.dataset.ewi); redraw(); }; });
-      for (const [id, k] of [["ewChat", "chat"], ["ewAlert", "alert"], ["ewLamp", "lamp"], ["ewSnd", "sound"]]) if ($(id)) $(id).onchange = (e) => { EW[k] = e.target.checked; redraw(); };
+      for (const [id, k] of [["ewChat", "chat"], ["ewShout", "shout"], ["ewAlert", "alert"], ["ewLamp", "lamp"], ["ewSnd", "sound"]]) if ($(id)) $(id).onchange = (e) => { EW[k] = e.target.checked; redraw(); };
       if ($("ewFile")) $("ewFile").onchange = (e) => { EW.file = e.target.value; };
       $("ewGo").onclick = async () => {
         keep(); if ($("ewWho")) EW.who = $("ewWho").value;
@@ -2588,9 +2595,10 @@
             ...(EW.lamp && lamp ? [{ type: "hue", do: "blink", target: lamp }] : []), ...(snd && !EW.alert ? [{ type: "sound", do: "play", file: EW.file, volume: 100 }] : [])];
           return steps.length > 1 ? { type: "multi", parallel: true, steps } : steps[0] || { type: "none" };
         };
-        if (!EW.alert && !(EW.lamp && lamp) && !snd && !(tw && EW.chat)) return toast("Choisis quoi faire : message, alerte, lampes ou son");
+        const shout = EW.k === "raid" && EW.shout;
+        if (!EW.alert && !(EW.lamp && lamp) && !snd && !(tw && EW.chat) && !shout) return toast("Choisis quoi faire : message, alerte, lampes ou son");
         if (EW.k === "hello" && EW.on.has("who") && !EW.who.trim()) return toast("Indique au moins un pseudo");
-        const events = picked.map(([id, lb, ev]) => ({ ...ev, ...(id === "who" ? { pseudos: EW.who } : {}), chat: tw && EW.chat ? (EW.msg[id] ?? ewMsg(ev)) : "", action: actionFor(ev) }));
+        const events = picked.map(([id, lb, ev]) => ({ ...ev, ...(id === "who" ? { pseudos: EW.who } : {}), chat: tw && EW.chat ? (EW.msg[id] ?? ewMsg(ev)) : "", ...(shout ? { shoutout: true } : {}), action: actionFor(ev) }));
         $("ewGo").disabled = true;
         if (await editOp({ op: "eventAddMany", events }, events.length > 1 ? `${events.length} réactions créées ✓` : "Réaction créée ✓")) { closeEditor(); openSettings("evBox"); }
         else $("ewGo").disabled = false;
@@ -2622,6 +2630,126 @@
     ed = { p: 0, i, d, orig: d.action, armed: false, clean: () => "", was: "" };
     drawEditor();
     $("editor").classList.remove("hidden");
+  }
+
+  // ---- Commandes du chat : le Stream Deck répond tout seul (!discord, !reseaux…) ----
+  const CMD_LEVEL = { all: "Tout le monde", sub: "Abonnés et plus", vip: "VIP et plus", mod: "Modérateurs" };
+  const CMD_IDEAS = [["discord", "Rejoins le Discord : https://discord.gg/…"], ["reseaux", "Mes réseaux : Instagram … · TikTok … · YouTube …"],
+    ["planning", "Live du lundi au vendredi à 20 h 😉"], ["so", "Allez voir {cible}, dernièrement sur {jeu} : https://twitch.tv/{cible} 💜", "mod"], ["lurk", "Merci {pseudo} pour le lurk, profite bien ! 💤"]];
+  async function buildCmds() {
+    const box = $("cmdBox");
+    if (!box) return;
+    let C;
+    try { C = await api("/api/commands"); } catch (e) { box.innerHTML = `<p class="hint">⚠️ ${esc(e.message)}</p>`; return; }
+    if (!$("cmdBox")) return;
+    let list = C.list;
+    const on = list.filter((c) => c.on).length;
+    setStat("stCmd", on ? (C.ready ? "warn" : "on") : "", on ? `${on} active${on > 1 ? "s" : ""}` : "Aucune");
+    const save = async (lst, ok) => {
+      try { const r = await api("/api/commands", { method: "POST", body: JSON.stringify({ list: lst }) }); toast(ok, true); list = r.list; buildCmds(); return true; }
+      catch (e) { toast(e.message); return false; }
+    };
+    box.innerHTML = `<p class="hint">Quand quelqu'un écrit une commande dans ton chat Twitch (ex. <b>!discord</b>), le Stream Deck répond tout seul avec ton compte Twitch connecté. Le PC lit le chat, même page fermée.</p>
+      ${C.ready ? `<p class="hint">⚠️ ${esc(C.ready)}</p>` : ""}
+      ${list.map((c, i) => `<div class="step ev"><label class="chk"><input type="checkbox" data-con="${i}"${c.on ? " checked" : ""}> <span><b>!${esc(c.cmd)}</b>${c.aliases.length ? ` <small>(${c.aliases.map((a) => "!" + esc(a)).join(", ")})</small>` : ""}<br><small>${esc(c.reply)}</small><br><small>👥 ${CMD_LEVEL[c.level]} · ⏱️ ${c.pause ? c.pause + " s entre deux" : "sans pause"}</small></span></label>
+        <button type="button" class="sb" data-ced="${i}" aria-label="Modifier">✏️</button></div>`).join("")}
+      <div class="srow"><button type="button" class="sb primary" id="cmdAdd">＋ Nouvelle commande</button></div>
+      ${(C.last || []).length ? `<p class="hint">Dernières réponses : ${C.last.map((x) => (x.bad ? "⚠️ " : "") + esc(x.text)).join(" · ")}</p>` : ""}
+      <p class="hint">Dans la réponse : <b>{pseudo}</b> = qui a écrit la commande, <b>{cible}</b> = le mot après la commande (ex. <b>!so pseudo</b>), <b>{jeu}</b> = sa catégorie Twitch.</p>`;
+    box.querySelectorAll("[data-con]").forEach((c) => c.onchange = () => { const l = list.map((x, i) => i === +c.dataset.con ? { ...x, on: c.checked } : x); save(l, c.checked ? "Commande activée" : "Commande désactivée"); });
+    box.querySelectorAll("[data-ced]").forEach((b) => b.onclick = () => openCmd(list, +b.dataset.ced, save));
+    $("cmdAdd").onclick = () => openCmd(list, -1, save);
+  }
+  function openCmd(list, i, save) {
+    closeSettings();
+    const box = $("editor").firstElementChild, d = i >= 0 ? { ...list[i], aliases: list[i].aliases.join(", ") } : { cmd: "", aliases: "", reply: "", on: true, pause: 30, level: "all" };
+    ed = null;
+    box.innerHTML = `<div class="edhead"><h2>🤖 ${i >= 0 ? "Modifier la commande" : "Nouvelle commande"}</h2><button class="hbtn" id="cmX" aria-label="Fermer">✕</button></div>
+      ${i < 0 ? fld("Idées", `<div class="srow">${CMD_IDEAS.map(([c], j) => `<button type="button" class="sb" data-idea="${j}">!${c}</button>`).join("")}</div>`) : ""}
+      ${fld("Commande", `<input id="cmC" maxlength="25" value="${esc(d.cmd)}" placeholder="ex. discord (sans le !)">`)}
+      ${fld("Autres noms (facultatif, séparés par des virgules)", `<input id="cmA" maxlength="140" value="${esc(d.aliases)}" placeholder="ex. disco, serveur">`)}
+      ${fld("Réponse du Stream Deck", `<textarea id="cmR" rows="3" maxlength="450" placeholder="ex. Rejoins le Discord : https://discord.gg/…">${esc(d.reply)}</textarea>`)}
+      <div class="two">${fld("Qui peut l'utiliser ?", `<select id="cmL">${Object.entries(CMD_LEVEL).map(([k, t]) => opt(k, t, d.level === k)).join("")}</select>`)}
+      ${fld("Pause anti-spam", `<select id="cmP">${[[0, "Aucune"], [10, "10 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"]].concat([0, 10, 30, 60, 300, 900].includes(d.pause) ? [] : [[d.pause, d.pause + " s"]]).map(([v, t]) => opt(v, t, d.pause === v)).join("")}</select>`)}</div>
+      <p class="hint"><b>{pseudo}</b> = qui a écrit la commande · <b>{cible}</b> = le mot qui suit (ex. « !so unami » → unami) · <b>{jeu}</b> = catégorie Twitch de {cible} (live en cours ou dernier live).</p>
+      <div class="edfoot">${i >= 0 ? `<button class="sb danger" id="cmDel">Supprimer</button>` : ""}<span class="grow"></span><button class="sb" id="cmCancel">Annuler</button><button class="sb primary" id="cmSave">Enregistrer</button></div>`;
+    box.querySelectorAll("[data-idea]").forEach((b) => b.onclick = () => { const [c, r, l] = CMD_IDEAS[+b.dataset.idea]; $("cmC").value = c; $("cmR").value = r; $("cmL").value = l || "all"; });
+    $("cmX").onclick = $("cmCancel").onclick = closeEditor;
+    const done = async (l, msg) => { if (await save(l, msg)) { closeEditor(); openSettings("cmdBox"); } };
+    if ($("cmDel")) $("cmDel").onclick = () => { if (confirm(`Supprimer !${d.cmd} ?`)) done(list.filter((_, j) => j !== i), "Commande supprimée"); };
+    $("cmSave").onclick = () => {
+      const c = { cmd: $("cmC").value, aliases: $("cmA").value, reply: $("cmR").value, level: $("cmL").value, pause: +$("cmP").value, on: d.on };
+      done(i >= 0 ? list.map((x, j) => j === i ? c : x) : [...list, c], "Commande enregistrée ✓");
+    };
+    $("editor").classList.remove("hidden"); box.scrollTop = 0;
+  }
+
+  // ---- Chat à l'écran : source navigateur pour OBS (Twitch, YouTube ou les deux) ----
+  async function buildChatScreen() {
+    const box = $("cseBox");
+    if (!box) return;
+    let S;
+    try { S = await api("/api/chatscreen"); } catch (e) { box.innerHTML = `<p class="hint">⚠️ ${esc(e.message)}</p>`; return; }
+    if (!$("cseBox")) return;
+    const c = S.cfg;
+    setStat("stCse", "", { twitch: "Twitch", youtube: "YouTube", both: "Twitch + YouTube" }[c.src]);
+    const url = onServerPc() ? S.local : S.url;
+    box.innerHTML = `<p class="hint">Ton chat affiché sur le stream, sur fond transparent. Réglages enregistrés tout de suite : la source dans OBS se met à jour toute seule.</p>
+      ${fld("Quel chat ?", `<div class="seg" id="cseSrc">${[["twitch", "💜 Twitch"], ["youtube", "▶️ YouTube"], ["both", "Les deux"]].map(([k, t]) => `<button type="button" data-v="${k}"${c.src === k ? ' class="sel"' : ""}>${t}</button>`).join("")}</div>`)}
+      ${c.src !== "twitch" && !S.youtube ? `<p class="hint">⚠️ Indique ta chaîne YouTube dans ⚙️ › Personnalisation › Chat.</p>` : ""}
+      ${c.src !== "youtube" && !S.channel ? `<p class="hint">⚠️ Indique ta chaîne Twitch dans ⚙️ › Personnalisation › Chat.</p>` : ""}
+      <div class="two">${fld("Taille du texte", `<input type="range" data-c="size" min="12" max="60" value="${c.size}">`)}${fld("Messages affichés", `<input type="number" data-c="max" min="3" max="50" value="${c.max}">`)}</div>
+      <div class="two">${fld("Disparaissent après", `<select data-c="fade">${[[0, "Jamais"], [15, "15 s"], [30, "30 s"], [60, "1 min"], [120, "2 min"], [300, "5 min"]].map(([v, t]) => opt(v, t, c.fade === v)).join("")}</select>`)}
+      ${fld("Fond des messages", `<select data-c="bg">${opt("dark", "Bulle sombre", c.bg === "dark")}${opt("none", "Aucun (texte avec ombre)", c.bg === "none")}</select>`)}</div>
+      <div class="two">${fld("Couleur des pseudos", `<select data-c="colmode">${opt("twitch", "Celle de chaque viewer", c.color === "twitch")}${opt("one", "Une seule couleur", c.color !== "twitch")}</select>`)}
+      ${c.color !== "twitch" ? fld("Couleur", `<input type="color" data-c="color" value="${esc(c.color)}">`) : "<span></span>"}</div>
+      <label class="chk"><input type="checkbox" data-c="badges"${c.badges ? " checked" : ""}> Badges (🎥 streamer, 🗡️ modo, 💎 VIP, ⭐ abonné)</label>
+      <label class="chk"><input type="checkbox" data-c="anim"${c.anim ? " checked" : ""}> Animation d'arrivée</label>
+      <label class="chk"><input type="checkbox" data-c="cmds"${c.cmds ? " checked" : ""}> Cacher les commandes (messages qui commencent par !)</label>
+      ${fld("Pseudos à cacher (bots…), séparés par des virgules", `<input data-c="hide" value="${esc(c.hide)}">`)}
+      <div class="srow">${S.obs ? `<button type="button" class="sb primary" id="cseObs">🎬 Ajouter dans OBS</button>` : ""}<button type="button" class="sb" id="cseCopy">📋 Copier l'adresse</button></div>
+      <p class="hint">Streamlabs ou à la main : source <b>Navigateur</b>, 500 × 700, avec l'adresse copiée.</p>
+      <div style="width:200px;height:280px;overflow:hidden;border:1px dashed var(--line, #444);border-radius:10px;background:#2a3a2a;margin:auto">
+        <iframe id="csePrev" title="Aperçu du chat à l'écran" src="${esc(url)}&p=1" style="width:500px;height:700px;border:0;transform:scale(.4);transform-origin:0 0;color-scheme:normal"></iframe></div>
+      <p class="hint" style="text-align:center">Aperçu de la source (500 × 700)</p>`;
+    const save = async (patch) => {
+      Object.assign(c, patch);
+      try { await api("/api/chatscreen", { method: "POST", body: JSON.stringify({ cfg: c }) }); toast("Enregistré ✓", true); } catch (e) { toast(e.message); }
+    };
+    box.querySelectorAll("#cseSrc [data-v]").forEach((b) => b.onclick = async () => { await save({ src: b.dataset.v }); buildChatScreen(); });
+    box.querySelectorAll("[data-c]").forEach((inp) => inp.onchange = async () => {
+      const k = inp.dataset.c;
+      if (k === "colmode") { await save({ color: inp.value === "twitch" ? "twitch" : "#ffffff" }); return buildChatScreen(); }
+      save({ [k]: inp.type === "checkbox" ? inp.checked : ["size", "max", "fade"].includes(k) ? +inp.value : inp.value });
+    });
+    if ($("cseObs")) $("cseObs").onclick = async () => {
+      try { const r = await api("/api/chatscreen", { method: "POST", body: JSON.stringify({ op: "obs" }) }); toast(r.info, true); } catch (e) { toast(e.message); }
+    };
+    $("cseCopy").onclick = async () => { try { await navigator.clipboard.writeText(url); toast("Adresse copiée ✓", true); } catch { prompt("Adresse du chat à l'écran :", url); } };
+  }
+
+  // ---- Résumé de fin de live ----
+  async function buildResume() {
+    const box = $("resBox");
+    if (!box) return;
+    let R;
+    try { R = await api("/api/resume"); } catch (e) { box.innerHTML = `<p class="hint">⚠️ ${esc(e.message)}</p>`; return; }
+    if (!$("resBox")) return;
+    setStat("stRes", R.on ? "on" : "", R.on ? (R.current ? "Live en cours" : "Activé") : "Désactivé");
+    const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
+    box.innerHTML = `<p class="hint">À la fin de chaque live : durée, pic de spectateurs, subs, bits, follows, raids, Super Chat et nombre de personnes qui ont parlé. Le PC compte tout seul, même page fermée (OBS doit être joignable).</p>
+      <label class="chk"><input type="checkbox" id="resOn"${R.on ? " checked" : ""}> Faire un résumé de chaque live</label>
+      ${R.on ? `${fld("Envoyer aussi sur Discord (facultatif)", `<input id="resHook" type="password" autocomplete="off" placeholder="${R.discord ? "•••••• (adresse enregistrée)" : "adresse du webhook : https://discord.com/api/webhooks/…"}">`)}
+        <p class="hint">Sur Discord : Paramètres du salon › Intégrations › Webhooks › Nouveau webhook › Copier l'URL. L'adresse reste sur le PC.</p>
+        <div class="srow"><button type="button" class="sb" id="resSave">💾 Enregistrer l'adresse</button>${R.discord ? `<button type="button" class="sb" id="resTest">🧪 Envoyer un test</button><button type="button" class="sb danger" id="resDel">Retirer</button>` : ""}</div>` : ""}
+      ${R.error ? `<p class="hint">⚠️ ${esc(R.error)}</p>` : ""}
+      ${R.current ? `<div class="step ev"><span><b>🔴 Live en cours</b><br><small>${md(R.current.text)}</small></span></div>` : ""}
+      ${R.list.length ? R.list.slice(0, 5).map((x) => `<div class="step ev"><span><small>${md(x.text)}</small></span></div>`).join("") : R.on ? `<p class="hint">Aucun résumé pour l'instant : le premier arrivera à la fin de ton prochain live.</p>` : ""}`;
+    const post = async (body, ok) => { try { const r = await api(body.test ? "/api/resume/test" : "/api/resume", { method: "POST", body: JSON.stringify(body) }); toast(r.info || ok, true); buildResume(); } catch (e) { toast(e.message); } };
+    $("resOn").onchange = (e) => post({ on: e.target.checked }, e.target.checked ? "Résumé activé" : "Résumé désactivé");
+    if ($("resSave")) $("resSave").onclick = () => { const v = $("resHook").value.trim(); if (!v) return toast("Colle l'adresse du webhook"); post({ discord: v }, "Adresse enregistrée ✓"); };
+    if ($("resTest")) $("resTest").onclick = () => post({ test: true });
+    if ($("resDel")) $("resDel").onclick = () => post({ discord: "" }, "Adresse retirée");
   }
 
   // ---- Objectifs à l'écran : barre « 12 / 20 subs » pour OBS (source navigateur, une par objectif) ----
@@ -4606,6 +4734,8 @@
         <p class="hint">Rempli : la réaction ne se lance que pour eux, une fois par live (ex. faire clignoter les lampes quand ton modo arrive). Vide : pour tout le monde.</p>
         ${fld("Pseudos à ignorer (facultatif)", `<input data-k="ignore" maxlength="1500" value="${esc(d.ignore || "")}" placeholder="ex. monbot, unmodo">`)}
         <p class="hint">💬 Avec l'action « Twitch › Écrire dans le chat », <b>{pseudo}</b> est remplacé par son nom : « Bienvenue {pseudo} ! ».</p>` : ""}
+      ${d.event === "raid" ? `<label class="chk"><input type="checkbox" data-k="shoutout"${d.shoutout ? " checked" : ""}> 📣 Shoutout automatique (/shoutout Twitch vers sa chaîne)</label>
+        <p class="hint">Dans le message du chat, <b>{jeu}</b> = sa catégorie Twitch (jeu de son live en cours ou du dernier). Le shoutout part après le merci. Il faut ton compte Twitch connecté (streameur ou modérateur). Twitch limite à un shoutout toutes les 2 minutes.</p>` : ""}
       ${d.event === "follow" ? `<p class="hint">Une seule fois par personne et par live (même si elle se désabonne puis se réabonne). Il faut ton compte Twitch connecté (⚙️ › Compte Twitch) : celui du streameur ou d'un modérateur de la chaîne.</p>` : ""}
       ${d.event === "points" ? fld("Récompense (facultatif)", `<input data-k="reward" maxlength="60" list="dlRewards" value="${esc(d.reward || "")}" placeholder="nom exact, ex. Hydrate-toi !"><datalist id="dlRewards">${(REWARDS || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist>`) +
         `<p class="hint">Vide = toutes les récompenses. Il faut connecter le compte Twitch <b>du streameur</b> (⚙️ › Compte Twitch). Le texte écrit par la personne est dans <b>{message}</b> (ex. avec « Lire à voix haute »).</p>` : ""}
@@ -4635,7 +4765,7 @@
     box.querySelectorAll("[data-k]").forEach((inp) => inp.addEventListener("input", () => {
       const k = inp.dataset.k;
       const stepEl = inp.closest("[data-path]");
-      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue", "w"].includes(k) || isEv && ["event", "min", "pause", "ignore", "pseudos", "nouveaux", "chat", "reward"].includes(k)) || (k === "source" && isSl) ? d : d.action;
+      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue", "w"].includes(k) || isEv && ["event", "min", "pause", "ignore", "pseudos", "nouveaux", "chat", "reward", "shoutout"].includes(k)) || (k === "source" && isSl) ? d : d.action;
       if (/^seq\d$/.test(k)) target.colors[+k.slice(3)] = inp.value;
       else if (inp.dataset.lines) target[k] = inp.value.split("\n").map((x) => x.trim()).filter(Boolean);
       else if (k === "sec") target.ms = Math.round((parseFloat(inp.value.replace(",", ".")) || 0) * 1000);

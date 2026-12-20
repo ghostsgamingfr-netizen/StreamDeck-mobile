@@ -1,4 +1,5 @@
-⚙️ Réglages rangés en 3 onglets : 🔴 Live (réactions, alertes, objectifs, messages auto) · 🔌 Connexions (OBS, Twitch, lampes, mise à jour) · 🎨 Personnalisation
-📡 Aitum Stream Suite reconnu pour démarrer / arrêter tes plateformes (en plus de l'ancien Aitum Multistream)
-💬 Chat : les messages mis en avant et les premiers messages sont maintenant entourés d'un cadre violet
-🧹 Journal plus lisible : plus d'erreurs inutiles quand le téléphone se met en veille
+🤖 Commandes du chat (!discord, !reseaux, !so…) : le Stream Deck répond tout seul, avec {cible} et {jeu} (catégorie Twitch)
+💬 Chat à l'écran pour OBS : Twitch, YouTube ou les deux, entièrement réglable
+📊 Résumé de fin de live (durée, pic de viewers, subs, bits, raids…), envoyé sur Discord si tu veux
+🚀 Raid : shoutout automatique et {jeu} = la catégorie de la personne qui te raid
+📱 Aitum Stream Suite : les boutons Vertical marchent (scène verticale, enregistrement, backtrack)
