@@ -27,7 +27,7 @@ Ton téléphone devient une télécommande pour ton PC : lancer des logiciels, p
    Tu peux le relancer à tout moment : **⚙️ → 🧭 Assistant de configuration**, ou clic droit sur l'icône.
 4. Sur le téléphone, choisis *Ajouter à l'écran d'accueil* : la page s'ouvre alors en plein écran, comme une appli.
 
-Sans l'assistant : **⚙️ → 🔌 Configuration → OBS / Streamlabs** pour l'adresse / le mot de passe, et **📱** pour le QR code.
+Sans l'assistant : **⚙️ → 🔌 Connexions → OBS / Streamlabs** pour l'adresse / le mot de passe, et **📱** pour le QR code.
 
 ### 🔽 L'icône en bas à droite
 
@@ -55,7 +55,8 @@ Depuis un autre appareil que le PC du serveur, il faut retaper le mot de passe p
 
 ### ⚙️ Le menu Réglages
 
-- **🔌 Configuration** : OBS / Streamlabs, compte Twitch, lampes Hue, alertes, sauvegarde, mise à jour. Un voyant montre
+- **🔴 Live** : réactions au live, alertes pendant le live, messages automatiques, alertes et objectifs à l'écran.
+- **🔌 Connexions** : OBS / Streamlabs, compte Twitch, lampes, sauvegarde, mise à jour, code d'activation. Un voyant montre
   l'état de chaque connexion (vert = connecté, rouge = problème, gris = pas utilisé).
 - **🎨 Personnalisation** : apparence, zoom, chat, pages de boutons, colonnes, sons.
 
@@ -63,7 +64,7 @@ Touche une section pour l'ouvrir.
 
 ### 💾 Sauvegarder / restaurer ses réglages
 
-Sur le PC : **⚙️ → Configuration → Sauvegarder / restaurer**. Le bouton **Sauvegarder** crée un fichier `mes-reglages-….zip`
+Sur le PC : **⚙️ → Connexions → Sauvegarder / restaurer**. Le bouton **Sauvegarder** crée un fichier `mes-reglages-….zip`
 (boutons, pages, apparence, sons) dans `data/sauvegardes/` et ouvre le dossier. **Restaurer un fichier** le remet en place,
 sur ce PC ou sur un autre ; tes réglages actuels sont d'abord sauvegardés.
 
@@ -299,7 +300,7 @@ le voient). Les mesures s'affichent pendant un live ou un enregistrement, avec O
 
 Un bandeau rouge s'affiche et le téléphone vibre (Android) si OBS ou le PC ne répond plus pendant un live ou un
 enregistrement, ou si ton micro est coupé depuis plus de 10 secondes en live, ou si le live lague (OBS Studio). Bip en option. Réglages et test :
-⚙️ → Configuration → Alertes pendant le live. La page doit rester ouverte, et le micro doit être utilisé par un bouton ou
+⚙️ → 🔴 Live → Alertes pendant le live. La page doit rester ouverte, et le micro doit être utilisé par un bouton ou
 un curseur.
 
 ### 💬 Chat Twitch
@@ -410,7 +411,7 @@ Si tu es en live sur YouTube en même temps que sur Twitch :
 
 Un sub, des subs offerts, des bits, un raid, un **follow**, des **points de chaîne**, un Super Chat YouTube ou l'arrivée de quelqu'un dans le chat lancent une action tout seuls : séquence de couleurs sur tes lampes, son, scène…
 
-1. ⚙️ › **Réactions au live** › **＋ Ajouter une réaction**.
+1. ⚙️ › 🔴 Live › **Réactions au live** › **＋ Ajouter une réaction**.
 2. Choisis à quoi réagir (bits, subs, raid, arrivée, YouTube), puis **coche** ce qui t'intéresse : paliers de 100, 500, 1 000,
    5 000, 10 000 bits ; nouvel abonnement, réabonnement, sub Prime, 1 / 5 / 10 / 20 / 50 subs offerts ; raids de 1, 10, 50, 100 personnes…
 3. Choisis quoi faire : **💬 remercier dans le chat** (un message tout prêt pour chaque palier, que tu peux changer),
@@ -536,6 +537,8 @@ plugins compris. Ça marche même si OBS est sur un autre PC, et même si aucune
 
 ## 📡 Plugins Aitum (Multistream, Vertical)
 
+**Aitum Stream Suite** (le nouveau plugin qui remplace Multistream) est aussi reconnu pour démarrer / arrêter tes plateformes : le Stream Deck essaie d'abord Stream Suite, puis l'ancien Multistream.
+
 Certains plugins ont leurs propres boutons dans OBS, et le bouton « Démarrer le streaming » ne les lance pas.
 Le Stream Deck sait piloter ces deux plugins (éditeur d'un bouton › groupe **Plugins OBS : Aitum**) :
 
@@ -550,7 +553,7 @@ découvrir tout seul les commandes des plugins : chaque plugin est ajouté à la
 ## 🎓 Visite guidée
 
 Au premier lancement, après l'assistant de configuration, une visite guidée montre chaque partie de l'écran (boutons,
-pages, chat, voyant OBS, ✏️, 📱, plein écran) puis les menus des réglages (Configuration et Personnalisation).
+pages, chat, voyant OBS, ✏️, 📱, plein écran) puis les menus des réglages (Live, Connexions et Personnalisation).
 Elle se relance depuis ⚙️ › **🎓 Visite guidée** (aussi proposée dans la fenêtre d'accueil d'un nouvel appareil).
 Flèches ← → du clavier pour avancer, Échap pour quitter.
 

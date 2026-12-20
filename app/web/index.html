@@ -346,7 +346,7 @@
   .emopick .eg img { max-width: 100%; max-height: 30px; }
   .emopick .eh { grid-column: 1 / -1; font-size: 11px; color: var(--muted); padding: 6px 2px 2px; text-transform: uppercase; letter-spacing: .04em; }
   .emopick .ee { grid-column: 1 / -1; color: var(--muted); font-size: 12px; padding: 10px; text-align: center; }
-  .msg.hl { background: rgba(145,71,255,.16); border-radius: 6px; padding: 3px 6px; margin: 2px -6px; }
+  .msg.hl { background: rgba(145,71,255,.16); border: 2px solid #9146ff; border-radius: 8px; padding: 3px 6px; margin: 3px -6px; box-shadow: 0 0 8px rgba(145,71,255,.35); }
   .msg.sys { color: var(--muted); font-style: italic; font-size: .88em; }
   .msg.notice { background: rgba(145,71,255,.16); border-left: 3px solid var(--twitch); padding: 6px 9px; margin: 5px 0; border-radius: 6px; }
   .msg.notice .sm { font-weight: 650; display: block; }
@@ -2189,7 +2189,7 @@
   const apply = () => { saveL(); applyLook(); render(); };
   const opt = (v, t, sel) => `<option value="${esc(v)}"${sel ? " selected" : ""}>${esc(t)}</option>`;
 
-  // Deux onglets (configuration / personnalisation), sections repliables. Les sections ouvertes sont mémorisées.
+  // Trois onglets (live / connexions / personnalisation), sections repliables. Les sections ouvertes sont mémorisées.
   let setTab = "conf";
   const secOpen = new Set();
   function showTab(t) {
@@ -2237,18 +2237,22 @@
   function buildSettings() {
     const z = Math.round(curZoom() * 100);
     $("setBody").innerHTML = `
-      <div class="seg mtabs"><button type="button" data-mt="conf">🔌 Configuration</button><button type="button" data-mt="look">🎨 Personnalisation</button></div>
+      <div class="seg mtabs"><button type="button" data-mt="live">🔴 Live</button><button type="button" data-mt="conf">🔌 Connexions</button><button type="button" data-mt="look">🎨 Personnalisation</button></div>
+
+      <div data-pane="live">
+        <p class="hint">Tout ce qui anime ton live : réactions aux subs et aux raids, alertes et objectifs à l'écran, messages automatiques.</p>
+        ${sec("al", "🔔 Alertes pendant le live", `<div id="alBox"></div>`, "stAl")}
+        ${sec("ev", "⚡ Réactions au live", wait("evBox"), "stEv")}
+        ${sec("auto", "📅 Messages automatiques", wait("amBox"), "stAm")}
+        ${sec("ov", "🎞️ Alertes à l'écran (OBS)", wait("ovBox"), "stOv")}
+        ${sec("goal", "🎯 Objectifs à l'écran (OBS)", wait("goalBox"), "stGoal")}
+      </div>
 
       <div data-pane="conf">
         ${sec("conn", "🎬 OBS / Streamlabs", wait("connBox"), "stObs")}
         ${sec("tw", "💜 Compte Twitch", wait("twBox"), "stTw")}
         ${sec("hue", "💡 Lampes Philips Hue", wait("hueBox"), "stHue")}
         ${sec("lsc", "💡 Lampes LSC / Smart Life <small class=\"beta\">alpha expérimental</small>", wait("lscBox"), "stLsc")}
-        ${sec("al", "🔔 Alertes pendant le live", `<div id="alBox"></div>`, "stAl")}
-        ${sec("ev", "⚡ Réactions au live", wait("evBox"), "stEv")}
-        ${sec("auto", "📅 Messages automatiques", wait("amBox"), "stAm")}
-        ${sec("ov", "🎞️ Alertes à l'écran (OBS)", wait("ovBox"), "stOv")}
-        ${sec("goal", "🎯 Objectifs à l'écran (OBS)", wait("goalBox"), "stGoal")}
         ${sec("bk", "💾 Sauvegarder / restaurer", wait("bkBox"))}
         ${sec("maj", "🔄 Mise à jour du Stream Deck", `<div id="majBox"></div>`, "stMaj")}
         ${sec("lic", "🔑 Code d'activation", `<div id="licBox"></div>`, "stLic")}
@@ -2282,7 +2286,7 @@
           <div class="srow"><label for="sPos">Place du chat</label><select id="sPos">${opt("bottom", "En bas (à droite en paysage)", L.chatPos !== "top")}${opt("top", "En haut (à gauche en paysage)", L.chatPos === "top")}</select></div>
           <p class="hint">Glisse la petite barre entre les deux pour régler la taille du chat.</p>
           <label class="chk"><input type="checkbox" id="sTab"${L.chatTab ? " checked" : ""}> Onglet « Chat » en plein écran</label>
-          <p class="hint">Le bouton ↗ ouvre le chat dans un onglet Twitch. Pour écrire et modérer ici, connecte ton compte dans 🔌 Configuration.</p>
+          <p class="hint">Le bouton ↗ ouvre le chat dans un onglet Twitch. Pour écrire et modérer ici, connecte ton compte dans ⚙️ › 🔌 Connexions.</p>
           <p class="hint"><b>▶ YouTube</b> (si tu es en live sur YouTube en même temps)</p>
           <div class="srow"><label for="sYt">Chaîne YouTube</label><input id="sYt" class="txt" spellcheck="false" autocomplete="off" placeholder="@pseudo ou lien"></div>
           <p class="hint" id="ytSt">…</p>
@@ -3435,9 +3439,10 @@
       { s: "#qrBtn", t: "📱 Sur ton téléphone", x: "Un QR code à scanner avec ton téléphone (même Wi-Fi que le PC) : le Stream Deck s'ouvre dessus, sans rien installer." },
       { s: "#fsBtn", t: "⛶ Plein écran", x: "Cache la barre du navigateur pour profiter de tout l'écran (touche F sur ordinateur)." },
       { s: "#setBtn", t: "⚙️ Les réglages", x: "Tout le reste est ici. Jetons un œil dedans !" },
-      { s: '[data-mt="conf"]', pane: "conf", t: "🔌 Configuration", x: "Ce qui se connecte : OBS ou Streamlabs, ton compte Twitch, les lampes, les alertes, la sauvegarde et les mises à jour." },
+      { s: '[data-mt="live"]', pane: "live", t: "🔴 Live", x: "Tout ce qui anime ton live : réactions, alertes et objectifs à l'écran, messages automatiques." },
+      { s: '[data-sec="ev"] summary', pane: "live", t: "⚡ Réactions au live", x: "Un sub, un raid, des bits, un Super Chat ou quelqu'un qui arrive dans le chat ? Les lampes clignotent, un son part… tout seul." },
+      { s: '[data-mt="conf"]', pane: "conf", t: "🔌 Connexions", x: "Ce qui se connecte : OBS ou Streamlabs, ton compte Twitch, les lampes, la sauvegarde, les mises à jour et le code d'activation." },
       { s: '[data-sec="conn"] summary', pane: "conf", t: "🎬 OBS / Streamlabs", x: "L'adresse et le mot de passe pour piloter OBS (même sur un autre PC). Le voyant dit si c'est connecté." },
-      { s: '[data-sec="ev"] summary', pane: "conf", t: "⚡ Réactions au live", x: "Un sub, un raid, des bits, un Super Chat ou quelqu'un qui arrive dans le chat ? Les lampes clignotent, un son part… tout seul." },
       { s: '[data-mt="look"]', pane: "look", t: "🎨 Personnalisation", x: "Ici, tu changes le look du Stream Deck." },
       { s: '[data-sec="look"] summary', pane: "look", t: "🎨 Apparence", x: "Thèmes tout prêts (Twitch, Néon, Océan…) ou tes propres couleurs, police, style des boutons, fond d'écran." },
       { s: '[data-sec="disp"] summary', pane: "look", t: "🔍 Affichage et zoom", x: "La taille des boutons et le mode téléphone / ordinateur." },
@@ -4319,7 +4324,7 @@
   }
   const hueHint = (onlyHue) => {
     const h = editInfo.hue || {};
-    if (!onlyHue && !h.paired) return editInfo.lsc?.paired ? "" : `<p class="hint">⚠️ Associe d'abord tes lampes dans ⚙️ › Configuration.</p>`;
+    if (!onlyHue && !h.paired) return editInfo.lsc?.paired ? "" : `<p class="hint">⚠️ Associe d'abord tes lampes dans ⚙️ › 🔌 Connexions.</p>`;
     return !h.paired ? `<p class="hint">⚠️ Associe d'abord ton pont dans ⚙️ › Lampes Philips Hue.</p>` : h.error ? `<p class="hint">⚠️ ${esc(h.error)}</p>` : "";
   };
   const SEQS = [["💜 Twitch", ["#9146ff", "#ff00aa", "#0022ff"]], ["🌈 Arc-en-ciel", ["#ff0000", "#ff8800", "#ffee00", "#00ff3c", "#00c8ff", "#0022ff", "#aa00ff"]],

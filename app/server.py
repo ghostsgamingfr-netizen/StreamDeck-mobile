@@ -770,7 +770,8 @@ def obs_hotkeys(cfg):
 
 # Plugins OBS qui acceptent des ordres par obs-websocket (CallVendorRequest). obs-websocket ne sait pas lister
 # les plugins de ce genre : chacun est ajouté à la main, d'après son code source.
-PLUGINS = {"multistream": ("aitum-multistream", "Aitum Multistream"), "vertical": ("aitum-vertical-canvas", "Aitum Vertical")}
+PLUGINS = {"multistream": ("aitum-multistream", "Aitum Multistream (ou Aitum Stream Suite)"), "vertical": ("aitum-vertical-canvas", "Aitum Vertical"),
+           "suite": ("aitum-stream-suite", "Aitum Stream Suite")}  # Stream Suite remplace Multistream + Vertical depuis fin 2026
 MULTI_DO = ("toggle", "start", "stop")
 MULTI_PREFIX = "aitum_multi_output_"  # nom des sorties créées par Aitum Multistream dans OBS
 VERTICAL_DO = ("toggle_streaming", "start_streaming", "stop_streaming", "toggle_recording", "start_recording", "stop_recording",
@@ -793,29 +794,65 @@ def plugin_call(cfg, plugin, request, data=None):
     return resp
 
 
+_MS_KIND = {"t": 0.0, "v": None}
+
+
+def ms_kind(cfg):
+    """"suite" si Aitum Stream Suite répond, sinon "old" (ancien Aitum Multistream). Gardé 30 s."""
+    if _MS_KIND["v"] and time.time() - _MS_KIND["t"] < 30:
+        return _MS_KIND["v"]
+    try:
+        plugin_call(cfg, "suite", "version")
+        v = "suite"
+    except StreamError as e:
+        if "introuvable" not in str(e):
+            raise
+        v = "old"
+    _MS_KIND.update(t=time.time(), v=v)
+    return v
+
+
+def _ms_raw(cfg):
+    """(type de plugin, sorties brutes du plugin)."""
+    kind = ms_kind(cfg)
+    out = plugin_call(cfg, "suite" if kind == "suite" else "multistream", "get_outputs").get("outputs") or []
+    return kind, [o for o in out if isinstance(o, dict) and o.get("name")]
+
+
 def multistream_outputs(cfg):
-    """Plateformes réglées dans Aitum Multistream : [{"name", "vertical"}]."""
-    out = plugin_call(cfg, "multistream", "get_outputs").get("outputs") or []
-    return [{"name": str(o["name"])[:100], "vertical": bool(o.get("vertical"))} for o in out if isinstance(o, dict) and o.get("name")]
+    """Plateformes réglées dans Aitum Multistream / Stream Suite : [{"name", "vertical"}]."""
+    kind, out = _ms_raw(cfg)
+    if kind == "suite":  # Stream Suite liste aussi les enregistrements : on garde ce qui diffuse
+        out = [o for o in out if "record" not in str(o.get("type") or "").lower() and "backtrack" not in str(o.get("type") or "").lower()]
+    return [{"name": str(o["name"])[:100], "vertical": bool(o.get("vertical"))} for o in out]
 
 
-def multistream_active():
-    """{plateforme: en live ?} d'après les sorties d'OBS (le plugin ne donne pas leur état)."""
+def multistream_active(cfg):
+    """{plateforme: en live ?}. Stream Suite donne l'état ; l'ancien plugin non : on lit les sorties d'OBS."""
+    if ms_kind(cfg) == "suite":
+        return {str(o["name"]): bool(o.get("active")) for o in _ms_raw(cfg)[1]}
     outs = OBS.request("GetOutputList").get("outputs") or []
     return {o["outputName"][len(MULTI_PREFIX):]: bool(o.get("outputActive")) for o in outs
             if isinstance(o, dict) and str(o.get("outputName") or "").startswith(MULTI_PREFIX)}
 
 
 def multistream_action(a, cfg):
+    suite = ms_kind(cfg) == "suite"
     names = [o["name"] for o in multistream_outputs(cfg)] if a["name"] == "*" else [a["name"]]
     if not names:
-        raise StreamError("aucune plateforme réglée dans Aitum Multistream")
+        raise StreamError("aucune plateforme réglée dans Aitum Multistream / Stream Suite")
     on = a["do"] == "start"
     if a["do"] == "toggle":
-        live = multistream_active()
+        live = multistream_active(cfg)
         on = not any(live.get(n) for n in names)
+    if suite and a["name"] == "*":
+        plugin_call(cfg, "suite", "start_all_streams" if on else "stop_all_streams")
+        return
     for n in names:
-        plugin_call(cfg, "multistream", "start_output" if on else "stop_output", {"name": n})
+        if suite:
+            plugin_call(cfg, "suite", "start_output" if on else "stop_output", {"output": n})
+        else:
+            plugin_call(cfg, "multistream", "start_output" if on else "stop_output", {"name": n})
 
 
 def plugin_states(cfg):
@@ -824,7 +861,7 @@ def plugin_states(cfg):
     out = {}
     if any(s.startswith("multistream:") for s in wanted):
         try:
-            live = multistream_active()
+            live = multistream_active(cfg)
             out["multistream"] = {**live, "*": any(live.values())}
         except StreamError:
             pass
@@ -2712,6 +2749,13 @@ class Server(ThreadingHTTPServer):
         if IS_WIN and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+    def handle_error(self, request, client_address):
+        # Téléphone en veille, onglet fermé, Wi-Fi qui décroche : la connexion se ferme pendant la réponse.
+        # C'est normal et sans conséquence : on ne remplit pas le journal avec (erreurs 10053 / 10054).
+        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
 
 
 def new_twitch():
