@@ -450,6 +450,17 @@
   .step .sthead .sb { padding: 6px 8px; }
   .step .fld { margin: 8px 0 2px; }
   .ev { display: flex; align-items: center; gap: 6px; } .ev .chk { flex: 1; min-width: 0; margin: 0; } .ev small { color: var(--muted); }
+  .gbar { display: block; height: 8px; border-radius: 4px; background: var(--bg); margin-top: 6px; overflow: hidden; } .gbar span { display: block; height: 100%; border-radius: 4px; }
+  .goalrow + .gacts { margin: -4px 0 12px; }
+  .gprev { --c: #9146ff; background: #14151d; border-radius: 12px; padding: 12px 14px; } .gprev div { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; color: #fff; }
+  .gprev i { display: block; height: 22px; border-radius: 11px; background: #0006; border: 2px solid #ffffff2e; overflow: hidden; } .gprev em { display: block; height: 100%; background: var(--c); border-radius: 9px; transition: width .4s; }
+  .gprev.fine i { height: 8px; } .gprev.neon i { border-color: var(--c); box-shadow: 0 0 10px var(--c); } .gprev.neon em { box-shadow: 0 0 14px var(--c); }
+  .pollcur { background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; }
+  .pollcur small { color: var(--muted); }
+  .pbar { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; border-radius: 10px; background: var(--bg); overflow: hidden; }
+  .pbar > span { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--accent) 45%, transparent); transition: width .5s; }
+  .pbar em, .pbar i, .pbar button { position: relative; } .pbar em { font-style: normal; font-weight: 600; flex: 1; } .pbar i { font-style: normal; font-size: 13px; color: var(--muted); }
+  .pbar.win { outline: 2px solid #f5c542; }
   .sqc { position: relative; display: inline-flex; margin: 0 6px 6px 0; } .sqc input { width: 44px; height: 38px; }
   .picks .sqc button { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; min-width: 0; padding: 0; border-radius: 50%; font-size: 11px; line-height: 1; background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
   .edfoot { flex-wrap: wrap; }
@@ -1761,6 +1772,7 @@
         null,
         { label: "📢 Annonce…", fn: () => { const m = askText("Texte de l'annonce :"); if (m) twDo({ action: "announce", channel: ch, message: m }, "Annonce envoyée"); } },
         { label: "🧹 Vider le chat", danger: true, fn: () => { if (confirm(`Vider tout le chat de ${ch} ?`)) twDo({ action: "clear", channel: ch }); } },
+        { label: "🎬 Créer un clip", fn: () => twDo({ action: "clip", channel: ch }).then((r) => r && r.url && prompt("Clip créé ! Le lien (visible dans quelques secondes) :", r.url)) },
       ];
       if (own) items.push(null, { head: "Ma chaîne" },
         { label: "🚀 Raid…", fn: () => {
@@ -1769,6 +1781,8 @@
         } },
         { label: "↩️ Annuler le raid", fn: () => twDo({ action: "unraid" }) },
         { label: "📍 Marqueur", fn: () => twDo({ action: "marker", description: "" }) },
+        { label: "📊 Sondage…", fn: () => openPolls("poll") },
+        { label: "🔮 Prédiction…", fn: () => openPolls("prediction") },
         { label: "📺 Pub 30 s", fn: () => twDo({ action: "commercial", length: 30 }) },
         { label: "📺 Pub 60 s", fn: () => twDo({ action: "commercial", length: 60 }) },
         { label: "📺 Pub 90 s", fn: () => twDo({ action: "commercial", length: 90 }) });
@@ -2234,6 +2248,7 @@
         ${sec("ev", "⚡ Réactions au live", wait("evBox"), "stEv")}
         ${sec("auto", "📅 Messages automatiques", wait("amBox"), "stAm")}
         ${sec("ov", "🎞️ Alertes à l'écran (OBS)", wait("ovBox"), "stOv")}
+        ${sec("goal", "🎯 Objectifs à l'écran (OBS)", wait("goalBox"), "stGoal")}
         ${sec("bk", "💾 Sauvegarder / restaurer", wait("bkBox"))}
         ${sec("maj", "🔄 Mise à jour du Stream Deck", `<div id="majBox"></div>`, "stMaj")}
         ${sec("lic", "🔑 Code d'activation", `<div id="licBox"></div>`, "stLic")}
@@ -2344,6 +2359,7 @@
     buildEvents();
     buildAutos();
     buildOverlay();
+    buildGoals();
     buildBackup();
     buildSounds();
     paintStats();
@@ -2437,12 +2453,14 @@
 
   // ---- Réactions au live : sub, subs offerts, bits, raid → une action (lampes, son, scène…) ----
   const EV = { allsub: ["⭐ Un sub, réabo ou sub offert", "Sub"], sub: ["⭐ Un sub ou réabo (pas offert)", "Sub"], gift: ["🎁 Des subs offerts", "Subs offerts"], bits: ["💎 Des bits", "Bits"], raid: ["🚀 Un raid", "Raid"],
+    follow: ["💜 Un nouveau follow", "Follow"], points: ["🪙 Une récompense de points de chaîne", "Points de chaîne"],
     yt_super: ["▶️ 💰 Un Super Chat YouTube", "Super Chat"], yt_member: ["▶️ ⭐ Un nouveau membre YouTube", "Membre YouTube"], yt_gift: ["▶️ 🎁 Des abonnements offerts sur YouTube", "Abos offerts YouTube"],
     hello: ["👋 Quelqu'un arrive dans le chat Twitch", "Arrivée Twitch"], yt_hello: ["▶️ 👋 Quelqu'un arrive dans le chat YouTube", "Arrivée YouTube"] };
   // Messages proposés dans le chat ({pseudo}, {n} = quantité, {mois} = mois d'abonnement)
   const EV_MSG = { allsub: ["Merci {pseudo} pour le sub ! 💜", "Bienvenue dans la team {pseudo} ! 💜"], sub: ["Merci {pseudo} pour le sub ! 💜", "Merci {pseudo} pour tes {mois} mois d'abonnement ! 💜"],
     gift: ["Merci {pseudo} pour les {n} subs offerts ! 🎁", "{pseudo} régale : {n} subs offerts, merci ! 🎁"], bits: ["Merci {pseudo} pour les {n} bits ! 💎", "{n} bits de la part de {pseudo}, merci ! 💎"],
-    raid: ["Merci {pseudo} pour le raid ! Bienvenue aux {n} raiders 🚀", "Bienvenue à toute la team de {pseudo} ! 🚀"], hello: ["Salut {pseudo}, bienvenue ! 👋", "Hey {pseudo} ! Installe-toi 😄"] };
+    raid: ["Merci {pseudo} pour le raid ! Bienvenue aux {n} raiders 🚀", "Bienvenue à toute la team de {pseudo} ! 🚀"], hello: ["Salut {pseudo}, bienvenue ! 👋", "Hey {pseudo} ! Installe-toi 😄"],
+    follow: ["Merci pour le follow {pseudo} ! 💜", "Bienvenue {pseudo}, merci du follow ! 💜"], points: ["{pseudo} a utilisé ses points ! 🪙", "C'est parti {pseudo} ! 🪙"] };
   const SUBKIND = [["new", "⭐ Nouvel abonnement"], ["resub", "🔁 Réabonnement"], ["prime", "👑 Sub Prime"]];
   const EV_UNIT = { gift: "subs offerts d'un coup", bits: "bits", raid: "personnes", yt_super: "montant, dans la monnaie du don", yt_gift: "abonnements offerts d'un coup" };
   let evPoll = null;
@@ -2460,6 +2478,8 @@
         : !on ? `Chaîne : <b>${esc(st.channel)}</b>` : st.connected ? `<i class="dot on"></i> À l'écoute de <b>${esc(st.channel)}</b>`
         : st.error ? `<i class="dot off"></i> ${esc(st.error)}, nouvel essai bientôt` : `<i class="dot warn"></i> Connexion au chat de <b>${esc(st.channel)}</b>…`) +
         (editInfo.events.some((e) => e.on && e.event.startsWith("yt_")) ? "<br>" + ytText(await api("/api/youtube")) : "") +
+        (st.eventsub && st.eventsub.kinds.length + Object.keys(st.eventsub.problems || {}).length ? "<br>" + (st.eventsub.connected ? `<i class="dot on"></i> Twitch : ${st.eventsub.kinds.map((k) => k === "follow" ? "follows" : "points de chaîne").join(" et ")} reçus en direct` : st.eventsub.error ? `<i class="dot off"></i> ${esc(st.eventsub.error)}` : `<i class="dot warn"></i> Connexion à Twitch (follows, points)…`) +
+          Object.values(st.eventsub.problems || {}).map((x) => `<br>⚠️ ${esc(x)}`).join("") : "") +
         (st.last.length ? `<br>` + st.last.map((x) => `${x.bad ? "⚠️ " : ""}${new Date(x.t * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${esc(x.text)}${x.bad || x.n ? "" : " (pas de réaction)"}`).join("<br>") : "");
     } catch {}
     evPoll = setTimeout(pollEvents, 3000);
@@ -2490,6 +2510,8 @@
     { k: "subs", e: "⭐", t: "Des subs", s: "Nouvel abonnement, réabonnement, Prime, subs offerts" },
     { k: "raid", e: "🚀", t: "Un raid", s: "Quelqu'un te raid, selon le nombre de personnes" },
     { k: "hello", e: "👋", t: "Une arrivée dans le chat", s: "Le 1er message de quelqu'un pendant le live (ex. ton modo)" },
+    { k: "follow", e: "💜", t: "Un follow", s: "Quelqu'un suit ta chaîne (compte Twitch connecté)" },
+    { k: "points", e: "🪙", t: "Des points de chaîne", s: "Une récompense achetée avec les points (compte du streameur)" },
     { k: "yt", e: "▶️", t: "YouTube", s: "Super Chat, nouveau membre, abonnements offerts, arrivées" }];
   function ewItems() {  // ce que propose l'assistant pour le type choisi : [id, libellé, réaction, coché par défaut]
     const k = EW.k, T = (n) => n.toLocaleString("fr-FR");
@@ -2497,6 +2519,8 @@
     if (k === "raid") return [[1, "Tous les raids"], [10, "10 personnes et +"], [50, "50 personnes et +"], [100, "100 personnes et +"]].map(([n, t], j) => [`r${n}`, t, { event: "raid", min: n, label: n > 1 ? `Raid ${n}+` : "Raid" }, !j]);
     if (k === "subs") return [...SUBKIND.map(([s, t]) => [s, t, { event: "sub", subs: [s], label: t.slice(2) }, true]),
       ...[1, 5, 10, 20, 50].map((n, j) => [`g${n}`, n > 1 ? `🎁 ${n} subs offerts et +` : "🎁 Sub offert", { event: "gift", min: n, label: n > 1 ? `${n} subs offerts` : "Sub offert" }, !j])];
+    if (k === "follow") return [["f", "💜 Chaque nouveau follow", { event: "follow", label: "Follow" }, true]];
+    if (k === "points") return [["p", "🪙 Toutes les récompenses", { event: "points", label: "Points de chaîne" }, true]];
     if (k === "hello") return [["all", "Tout le monde", { event: "hello", label: "Arrivée" }, true], ["new", "Seulement les tout nouveaux", { event: "hello", nouveaux: true, label: "Nouveau venu" }, false],
       ["who", "Seulement certains pseudos (ex. ton modo)", { event: "hello", label: "Arrivée d'un proche", pause: 0 }, false]];
     return [...[1, 5, 20, 50, 100].map((n, j) => [`s${n}`, n > 1 ? `💰 Super Chat de ${n} et +` : "💰 Tous les Super Chat", { event: "yt_super", min: n, label: n > 1 ? `Super Chat ${n}+` : "Super Chat" }, !j]),
@@ -2582,8 +2606,10 @@
   }
   const ewSounds = () => { const all = [...(editInfo.sounds || []), ...(editInfo.soundsInc || [])]; const fav = all.filter((f) => /applau|fanfare|tada|victoire|cloche/i.test(f)); return [...new Set([...fav, ...all])]; };
 
+  let REWARDS = null;  // noms des récompenses de points de chaîne (compte du streameur), pour l'éditeur
   async function openEvent(i) {
     try { await refreshEditInfo(); } catch (e) { return toast(e.message); }
+    if (REWARDS === null && TW.logged) { REWARDS = []; api("/api/twitch/do", { method: "POST", body: JSON.stringify({ action: "rewards" }) }).then((r) => { REWARDS = r.rewards || []; }).catch(() => {}); }
     const src = i == null ? null : editInfo.events[i];
     if (i != null && !src) return toast("Réaction introuvable : recharge la page");
     const lamp = [...(editInfo.lsc?.lights || []), ...(editInfo.hue?.lights || [])].find((l) => l.color);
@@ -2592,6 +2618,70 @@
     ed = { p: 0, i, d, orig: d.action, armed: false, clean: () => "", was: "" };
     drawEditor();
     $("editor").classList.remove("hidden");
+  }
+
+  // ---- Objectifs à l'écran : barre « 12 / 20 subs » pour OBS (source navigateur, une par objectif) ----
+  const GOAL_KIND = { subs: "⭐ Subs (subs + subs offerts)", bits: "💎 Bits", follows: "💜 Follows", yt_super: "▶️ Super Chat YouTube (montant)", manual: "🔢 Compteur à moi (avec des boutons)" };
+  async function buildGoals(msg) {
+    const box = $("goalBox");
+    if (!box) return;
+    let G;
+    try { G = await api("/api/goals"); } catch (e) { box.innerHTML = `<p class="hint">⚠️ ${esc(e.message)}</p>`; return; }
+    if (!$("goalBox")) return;
+    setStat("stGoal", G.goals.some((g) => g.on) ? "on" : "", G.goals.filter((g) => g.on).length ? G.goals.filter((g) => g.on).length + " affiché" + (G.goals.filter((g) => g.on).length > 1 ? "s" : "") : "Aucun");
+    const op = async (body, ok) => {
+      try { const r = await api("/api/goals", { method: "POST", body: JSON.stringify(body) }); toast(r.info || ok, true); await buildGoals(); editInfo = null; }
+      catch (e) { toast(e.message); }
+    };
+    box.innerHTML = `<p class="hint">Une barre qui se remplit toute seule pendant le live (subs, bits, follows, Super Chat) ou avec tes boutons. Chaque objectif est une source « Navigateur » à placer où tu veux dans OBS.</p>
+      ${G.goals.map((g) => `<div class="step ev goalrow"><label class="chk"><input type="checkbox" data-gon="${g.id}"${g.on ? " checked" : ""}> <span><b>${esc(g.title)}</b><br><small>${esc(GOAL_KIND[g.kind] || g.kind)} · <b>${g.count.toLocaleString("fr-FR")} / ${g.target.toLocaleString("fr-FR")}</b></small>
+          <span class="gbar"><span style="width:${Math.min(100, g.count * 100 / g.target)}%;background:${esc(g.color)}"></span></span></span></label>
+        <button type="button" class="sb" data-gplus="${g.id}" title="+1">＋1</button><button type="button" class="sb" data-ged="${g.id}" aria-label="Modifier">✏️</button></div>
+        <div class="srow gacts">${G.obs ? `<button type="button" class="sb" data-gobs="${g.id}">🎬 Ajouter dans OBS</button>` : ""}<button type="button" class="sb" data-gcopy="${g.id}">📋 Copier l'adresse</button><button type="button" class="sb" data-gzero="${g.id}">↺ Remettre à zéro</button></div>`).join("")}
+      <div class="srow"><button type="button" class="sb primary" id="goalAdd">＋ Nouvel objectif</button></div>
+      <p class="hint">Pour Streamlabs ou à la main : source <b>Navigateur</b>, taille 900 × 170, avec l'adresse copiée. Les follows demandent ton compte Twitch connecté (⚙️ › Compte Twitch).</p>`;
+    box.querySelectorAll("[data-gon]").forEach((c) => c.onchange = () => op({ op: "toggle", id: c.dataset.gon, on: c.checked }, c.checked ? "Objectif affiché" : "Objectif masqué"));
+    box.querySelectorAll("[data-gplus]").forEach((b) => b.onclick = () => { const g = G.goals.find((x) => x.id === b.dataset.gplus); op({ op: "set", id: g.id, count: g.count + 1 }, "+1 ✓"); });
+    box.querySelectorAll("[data-gzero]").forEach((b) => b.onclick = () => { if (confirm("Remettre cet objectif à zéro ?")) op({ op: "reset", id: b.dataset.gzero }, "Remis à zéro ✓"); });
+    box.querySelectorAll("[data-gobs]").forEach((b) => b.onclick = () => op({ op: "obs", id: b.dataset.gobs }, "Ajouté dans OBS ✓"));
+    box.querySelectorAll("[data-gcopy]").forEach((b) => b.onclick = async () => {
+      const url = (onServerPc() ? G.local : G.url) + b.dataset.gcopy;
+      try { await navigator.clipboard.writeText(url); toast("Adresse copiée ✓", true); } catch { prompt("Adresse de l'objectif :", url); }
+    });
+    box.querySelectorAll("[data-ged]").forEach((b) => b.onclick = () => openGoal(G.goals.find((x) => x.id === b.dataset.ged)));
+    $("goalAdd").onclick = () => openGoal(null);
+  }
+  function openGoal(g) {
+    closeSettings();
+    const box = $("editor").firstElementChild, d = g ? { ...g } : { title: "Objectif subs", kind: "subs", target: 20, count: 0, color: "#9146ff", style: "barre" };
+    ed = null;
+    const draw = () => {
+      box.innerHTML = `<div class="edhead"><h2>🎯 ${g ? "Modifier l'objectif" : "Nouvel objectif"}</h2><button class="hbtn" id="goX" aria-label="Fermer">✕</button></div>
+        ${fld("Titre affiché", `<input id="goT" maxlength="60" value="${esc(d.title)}" placeholder="ex. Objectif subs">`)}
+        ${fld("Ce qui fait avancer la barre", `<select id="goK">${Object.entries(GOAL_KIND).map(([k, t]) => opt(k, t, d.kind === k)).join("")}</select>`)}
+        <div class="two">${fld("Objectif", `<input id="goN" type="number" min="1" max="10000000" value="${d.target}">`)}${fld("Déjà atteint", `<input id="goC" type="number" min="0" max="100000000" value="${d.count}">`)}</div>
+        <div class="two">${fld("Couleur", `<input type="color" id="goCol" value="${esc(d.color)}">`)}${fld("Style", `<select id="goS">${[["barre", "Barre épaisse"], ["fine", "Barre fine"], ["neon", "Néon"]].map(([k, t]) => opt(k, t, d.style === k)).join("")}</select>`)}</div>
+        <div class="goalprev" id="goP"></div>
+        <div class="edfoot">${g ? `<button class="sb danger" id="goDel">Supprimer</button>` : ""}<span class="grow"></span><button class="sb" id="goCancel">Annuler</button><button class="sb primary" id="goSave">Enregistrer</button></div>`;
+      const sync = () => { d.title = $("goT").value; d.kind = $("goK").value; d.target = +$("goN").value || 1; d.count = +$("goC").value || 0; d.color = $("goCol").value; d.style = $("goS").value; prev(); };
+      const prev = () => { const p = Math.min(100, d.count * 100 / (d.target || 1)); $("goP").innerHTML = `<div class="gprev ${d.style}" style="--c:${esc(d.color)}"><div><b>${esc(d.title)}</b><span>${d.count} / ${d.target}</span></div><i><em style="width:${p}%"></em></i></div>`; };
+      ["goT", "goK", "goN", "goC", "goCol", "goS"].forEach((id) => $(id).oninput = sync);
+      prev();
+      $("goX").onclick = $("goCancel").onclick = closeEditor;
+      if ($("goDel")) $("goDel").onclick = async () => {
+        if (!confirm("Supprimer cet objectif ? Pense à retirer sa source dans OBS.")) return;
+        try { await api("/api/goals", { method: "POST", body: JSON.stringify({ op: "delete", id: g.id }) }); closeEditor(); editInfo = null; openSettings("goalBox"); } catch (e) { toast(e.message); }
+      };
+      $("goSave").onclick = async () => {
+        sync();
+        try {
+          await api("/api/goals", { method: "POST", body: JSON.stringify(g ? { op: "update", id: g.id, goal: d } : { op: "add", goal: d }) });
+          toast("Objectif enregistré ✓", true); closeEditor(); editInfo = null; openSettings("goalBox");
+        } catch (e) { toast(e.message); }
+      };
+    };
+    draw();
+    $("editor").classList.remove("hidden"); box.scrollTop = 0;
   }
 
   // ---- Alertes à l'écran : page web pour OBS (source navigateur, fond transparent) ----
@@ -3919,12 +4009,15 @@
     ["Twitch (compte connecté dans ⚙️)", [["tw:marker", "📍 Marqueur dans la vidéo"], ["tw:commercial", "📺 Lancer une pub"],
       ["tw:clear", "🧹 Vider le chat"], ["tw:slow", "🐢 Mode lent : activer / désactiver"], ["tw:emote_only", "😀 Émotes seulement : on / off"],
       ["tw:sub_only", "⭐ Abonnés seulement : on / off"], ["tw:followers_only", "💜 Followers seulement : on / off"],
-      ["tw:raid", "🚀 Raid vers une chaîne"], ["tw:unraid", "↩️ Annuler le raid"], ["tw:say", "💬 Envoyer un message"], ["tw:announce", "📢 Annonce dans le chat"]]],
+      ["tw:raid", "🚀 Raid vers une chaîne"], ["tw:unraid", "↩️ Annuler le raid"], ["tw:say", "💬 Envoyer un message"], ["tw:announce", "📢 Annonce dans le chat"],
+      ["tw:clip", "🎬 Créer un clip"], ["tw:poll", "📊 Lancer un sondage"], ["tw:prediction", "🔮 Lancer une prédiction"]]],
     ["Lampes (Hue, LSC / Smart Life)", [["hue:toggle", "💡 Allumer / éteindre"], ["hue:on", "Allumer"], ["hue:off", "Éteindre"],
       ["hue:scene", "🌅 Scène Hue"], ["hue:color", "🎨 Couleur"], ["hue:white", "🤍 Blanc (chaud, neutre, froid)"], ["hue:bri", "🔆 Luminosité précise"],
       ["hue:seq", "✨ Séquence de couleurs, puis retour à la normale"], ["hue:blink", "🚨 Clignoter (alerte)"], ["hue:loop", "🌈 Arc-en-ciel (Hue) : activer / arrêter"]]],
     ["Soundboard (bêta)", [["sound:play", "🎵 Jouer un son"], ["sound:stop", "⏹️ Arrêter tous les sons"]]],
-    ["Alertes à l'écran (OBS)", [["alert", "🎞️ Afficher une alerte (GIF, texte, animation)"]]],
+    ["Alertes à l'écran (OBS)", [["alert", "🎞️ Afficher une alerte (GIF, texte, animation)"], ["goal:add", "🎯 Objectif : ajouter (ex. +1)"],
+      ["goal:set", "🎯 Objectif : mettre une valeur"], ["goal:reset", "🎯 Objectif : remettre à zéro"]]],
+    ["Voix", [["tts", "🗣️ Lire un texte à voix haute"]]],
     ["PC", [["hotkey", "⌨️ Raccourci clavier"], ["url", "🌐 Ouvrir un lien"], ["launch", "🚀 Lancer un programme"], ["cmd", "💻 Commande"]]],
   ];
   const ICONS = ["🔴", "⏺️", "✂️", "🎙️", "🔇", "🔊", "🎮", "💬", "☕", "🏁", "🎬", "🎵", "📷", "🎧", "⭐", "❤️", "🔥", "🎉", "👋", "🚀", "📢", "⏯️", "⏭️", "🌐", "💡", "🌈", "🧩", "🥁", "👏", "😂", "⏲️", "✋", "👁️", "🖼️"];
@@ -4082,6 +4175,77 @@
           ...ms.slice(0, 12).map((o) => ({ label: o.name.slice(0, 40), icon: "📡", color: "#3e63dd", action: { type: "multistream", do: "toggle", name: o.name }, state: "multistream:" + o.name }))] }] : []),
     ].map((t) => ({ ...t, need: t.need || (t.buttons.length ? "" : "rien à mettre dedans") }));
   }
+  // Sondage / prédiction de sa chaîne : suivi en direct, création, fin (fenêtre de l'éditeur)
+  let twPollTimer = null;
+  async function openPolls(kind) {
+    closeSettings(); closePop();
+    const poll = kind === "poll", box = $("editor").firstElementChild;
+    ed = null; clearInterval(twPollTimer);
+    const form = { title: "", items: poll ? "Oui\nNon" : "Victoire\nDéfaite", secs: 120 };
+    let cur = null, busy = false;
+    const pct = (n, t) => t ? Math.round(n * 100 / t) : 0;
+    const left = (x) => x == null ? "" : ` · ⏳ ${Math.floor(x / 60)}:${String(x % 60).padStart(2, "0")}`;
+    const STAT = { ACTIVE: "En cours", COMPLETED: "Terminé", TERMINATED: "Terminé", ARCHIVED: "Masqué", LOCKED: "Votes fermés", RESOLVED: "Résultat validé", CANCELED: "Annulée", MODERATED: "Supprimé", INVALID: "Invalide" };
+    const draw = () => {
+      if ($("editor").classList.contains("hidden")) return;
+      const live = cur && ["ACTIVE", "LOCKED"].includes(cur.status);
+      let h = `<div class="edhead"><h2>${poll ? "📊 Sondage" : "🔮 Prédiction"}</h2><button class="hbtn" id="plX" aria-label="Fermer">✕</button></div>`;
+      if (cur) {
+        const list = poll ? cur.choices : cur.outcomes, tot = list.reduce((a, o) => a + (poll ? o.votes : o.points), 0);
+        h += `<div class="pollcur"><b>${esc(cur.title)}</b><small>${STAT[cur.status] || cur.status}${left(cur.left)}</small>
+          ${list.map((o) => `<div class="pbar${cur.winner === o.id ? " win" : ""}"><span style="width:${pct(poll ? o.votes : o.points, tot)}%;${poll ? "" : `background:${o.color === "blue" ? "#387aff" : "#f5009b"}`}"></span>
+            <em>${cur.winner === o.id ? "🏆 " : ""}${esc(o.title)}</em><i>${poll ? `${o.votes} vote${o.votes > 1 ? "s" : ""}` : `${o.users} pers. · ${o.points.toLocaleString("fr-FR")} pts`} · ${pct(poll ? o.votes : o.points, tot)} %</i>
+            ${!poll && ["ACTIVE", "LOCKED"].includes(cur.status) ? `<button type="button" class="sb" data-win="${esc(o.id)}">🏆 Gagnant</button>` : ""}</div>`).join("")}
+          <div class="srow" style="flex-wrap:wrap;justify-content:flex-start;margin-top:8px">${poll && live ? `<button type="button" class="sb" data-pend="0">⏹️ Terminer (montrer le résultat)</button><button type="button" class="sb" data-pend="1">🙈 Terminer et masquer</button>` : ""}
+          ${!poll && cur.status === "ACTIVE" ? `<button type="button" class="sb" data-pact="prediction_lock">🔒 Fermer les votes</button>` : ""}
+          ${!poll && live ? `<button type="button" class="sb danger" data-pact="prediction_cancel">↩️ Annuler (rendre les points)</button>` : ""}</div></div>`;
+      }
+      if (!live) h += `<h3 style="margin:14px 0 6px">${cur ? "Nouveau" : "Lancer"} ${poll ? "un sondage" : "une prédiction"}</h3>` +
+        fld("Question", `<input id="plT" maxlength="${poll ? 60 : 45}" value="${esc(form.title)}" placeholder="${poll ? "ex. On joue à quoi ensuite ?" : "ex. On gagne cette partie ?"}">`) +
+        fld(poll ? "Choix (un par ligne, 2 à 5)" : "Réponses (une par ligne, 2 à 10)", `<textarea id="plI" rows="4">${esc(form.items)}</textarea>`) +
+        fld(poll ? "Durée" : "Temps pour voter", `<select id="plS">${[15, 30, 60, 120, 180, 300, 600, 900, 1800].filter((x) => poll || x >= 30).map((x) => opt(x, x < 60 ? x + " s" : x / 60 + " min", form.secs === x)).join("")}</select>`) +
+        `<p class="hint">Réservé aux chaînes Affiliées ou Partenaires, avec le compte du streameur connecté (⚙️ › Compte Twitch).</p>`;
+      h += `<div class="edfoot"><span class="grow"></span><button class="sb" id="plC">Fermer</button>${live ? "" : `<button class="sb primary" id="plGo">${poll ? "📊 Lancer le sondage" : "🔮 Lancer la prédiction"}</button>`}</div>`;
+      const keep = $("plT") && document.activeElement && document.activeElement.id;
+      if (keep && ["plT", "plI", "plS"].includes(keep)) return;  // on ne redessine pas pendant la saisie
+      box.innerHTML = h;
+      $("plX").onclick = $("plC").onclick = () => { clearInterval(twPollTimer); closeEditor(); };
+      const sync = () => { form.title = $("plT").value; form.items = $("plI").value; form.secs = +$("plS").value; };
+      if ($("plGo")) {
+        ["plT", "plI", "plS"].forEach((id) => $(id).oninput = sync);
+        $("plGo").onclick = async () => {
+          sync();
+          const items = form.items.split("\n").map((x) => x.trim()).filter(Boolean);
+          const r = await twDo(poll ? { action: "poll_create", title: form.title, choices: items, duration: form.secs }
+            : { action: "prediction_create", title: form.title, outcomes: items, window: form.secs });
+          if (r) { cur = r[kind]; draw(); }
+        };
+      }
+      box.querySelectorAll("[data-pend]").forEach((b) => b.onclick = async () => { const r = await twDo({ action: "poll_end", id: cur.id, hide: b.dataset.pend === "1" }); if (r) { cur = r.poll; draw(); } });
+      box.querySelectorAll("[data-pact]").forEach((b) => b.onclick = async () => {
+        if (b.dataset.pact === "prediction_cancel" && !confirm("Annuler la prédiction ? Les points misés seront rendus.")) return;
+        const r = await twDo({ action: b.dataset.pact, id: cur.id }); if (r) { cur = r.prediction; draw(); }
+      });
+      box.querySelectorAll("[data-win]").forEach((b) => b.onclick = async () => {
+        const o = cur.outcomes.find((x) => x.id === b.dataset.win);
+        if (!confirm(`Valider « ${o ? o.title : "?"} » comme bonne réponse ? Les points seront distribués.`)) return;
+        const r = await twDo({ action: "prediction_resolve", id: cur.id, outcome: b.dataset.win }); if (r) { cur = r.prediction; draw(); }
+      });
+    };
+    const refresh = async () => {
+      if (busy) return;
+      if ($("editor").classList.contains("hidden")) return clearInterval(twPollTimer);
+      busy = true;
+      try { const r = await api("/api/twitch/do", { method: "POST", body: JSON.stringify({ action: kind + "_get" }) }); cur = r[kind]; draw(); }
+      catch (e) { toast(e.message); clearInterval(twPollTimer); }
+      busy = false;
+    };
+    box.innerHTML = `<div class="edhead"><h2>${poll ? "📊 Sondage" : "🔮 Prédiction"}</h2></div><p class="hint">Chargement…</p>`;
+    $("editor").classList.remove("hidden"); box.scrollTop = 0;
+    await refresh();
+    twPollTimer = setInterval(refresh, 2500);
+  }
+
   async function openTemplates() {
     closeSettings();
     try { await refreshEditInfo(); } catch (e) { return toast(e.message); }
@@ -4196,7 +4360,7 @@
   }
 
   // --- Une action : valeur du menu, changement de type et champs à remplir (bouton simple ou étape d'un multi) ---
-  const actVal = (a) => ({ stream: "stream:", twitch: "tw:", hue: "hue:", sound: "sound:", multistream: "ms:", vertical: "vt:" }[a.type] ? ({ twitch: "tw", multistream: "ms", vertical: "vt" }[a.type] || a.type) + ":" + a.do : a.type);
+  const actVal = (a) => ({ stream: "stream:", twitch: "tw:", hue: "hue:", sound: "sound:", multistream: "ms:", vertical: "vt:", goal: "goal:" }[a.type] ? ({ twitch: "tw", multistream: "ms", vertical: "vt" }[a.type] || a.type) + ":" + a.do : a.type);
   function newAct(v, a, d) {
     if (v === "wait") return { type: "wait", ms: 1000 };
     if (v === "cancel") return { type: "cancel", id: "" };
@@ -4211,6 +4375,8 @@
     if (v.startsWith("tw:")) return { type: "twitch", do: v.slice(3) };
     if (v === "alert") return { ...ALERT_DEF, text: d.kind === "event" ? (AL_TXT[d.event] || "{pseudo} !") : d.label || "" };
     if (v.startsWith("ms:")) return { type: "multistream", do: v.slice(3), name: a.type === "multistream" ? a.name : "" };
+    if (v.startsWith("goal:")) return { type: "goal", do: v.slice(5), id: a.type === "goal" ? a.id : (editInfo.goals?.[0]?.id || ""), n: v === "goal:set" ? 0 : 1 };
+    if (v === "tts") return { type: "tts", message: d.kind === "event" ? (/^(bits|points|yt_super)$/.test(d.event) ? "{pseudo} dit : {message}" : (AL_TXT[d.event] || "Merci {pseudo} !")) : "", rate: 0, volume: 100, max: 200 };
     if (v.startsWith("vt:")) return { type: "vertical", do: v.slice(3), scene: a.type === "vertical" ? a.scene || "" : "" };
     return { type: v };
   }
@@ -4337,6 +4503,18 @@
     if (av === "later") return timerFields(a, path);
     if (av === "obshotkey") return hotkeyFields(a, path);
     if (av === "alert") return alertFields(a);
+    if (av.startsWith("goal:")) {
+      const gs = editInfo.goals || [];
+      if (!gs.length) return `<p class="hint">⚠️ Crée d'abord un objectif dans ⚙️ › 🎯 Objectifs à l'écran.</p>`;
+      return fld("Objectif", `<select data-k="id">${gs.some((g) => g.id === a.id) ? "" : opt("", "Choisis…", true)}${gs.map((g) => opt(g.id, g.title, g.id === a.id)).join("")}</select>`) +
+        (av === "goal:reset" ? "" : fld(av === "goal:set" ? "Nouvelle valeur" : "Ajouter (−1 pour enlever)", `<input data-k="n" type="number" min="${av === "goal:set" ? 0 : -1000000}" max="1000000" value="${a.n ?? 1}">`)) +
+        `<p class="hint">Les subs, bits, follows et Super Chat comptent tout seuls : ce bouton sert à corriger, ou pour un compteur à toi (ex. 🎯 Objectif dons).</p>`;
+    }
+    if (av === "tts") return fld("Texte à lire", `<textarea data-k="message" maxlength="300" rows="2" placeholder="ex. {pseudo} dit : {message}">${esc(a.message || "")}</textarea>`) +
+      `<p class="hint">Dans une réaction : <b>{pseudo}</b>, <b>{n}</b> et <b>{message}</b> (ce que la personne a écrit avec ses bits, ses points de chaîne ou son Super Chat). Les liens ne sont pas lus.</p>` +
+      `<div class="two">${fld("Vitesse", `<select data-k="rate">${[[-4, "Très lente"], [-2, "Lente"], [0, "Normale"], [2, "Rapide"], [4, "Très rapide"]].concat([-4, -2, 0, 2, 4].includes(+a.rate || 0) ? [] : [[+a.rate, "Personnalisée (" + a.rate + ")"]]).map(([v, t]) => opt(v, t, (+a.rate || 0) === v)).join("")}</select>`)}${fld("Longueur maximum", `<select data-k="max">${[[80, "Courte (80 lettres)"], [200, "Moyenne (200)"], [300, "Longue (300)"]].map(([v, t]) => opt(v, t, +(a.max || 200) === v)).join("")}</select>`)}</div>` +
+      fld("Volume", `<input data-k="volume" type="range" min="0" max="100" value="${a.volume ?? 100}">`) +
+      `<p class="hint">C'est la voix de Windows de ce PC (réglable dans Paramètres › Heure et langue › Voix). Elle sort comme les sons du soundboard : par ce PC ou par OBS (⚙️ › Sons).</p>`;
     if (av.startsWith("ms:")) {
       const outs = editInfo.plugins?.multistream;
       const sel = outs ? `<select data-k="name" data-redraw>${a.name ? "" : opt("", outs.length ? "Choisis…" : "Aucune plateforme réglée dans le plugin", true)}${opt("*", "📡 Toutes les plateformes du plugin", a.name === "*")}${a.name && a.name !== "*" && !outs.some((o) => o.name === a.name) ? opt(a.name, a.name + " (introuvable dans le plugin)", true) : ""}${outs.map((o) => opt(o.name, o.name + (o.vertical ? " (vertical)" : ""), o.name === a.name)).join("")}</select>`
@@ -4366,6 +4544,17 @@
     else if (av === "tw:say" || av === "tw:announce") extra = fld("Message", `<input data-k="message" maxlength="500" value="${esc(a.message || "")}" placeholder="ex. Merci pour le follow !">`);
     else if (av === "tw:raid") extra = fld("Chaîne à raid", `<input data-k="user" maxlength="25" value="${esc(a.user || "")}" placeholder="pseudo Twitch">`);
     else if (av === "tw:marker") extra = fld("Description (facultatif)", `<input data-k="description" maxlength="140" value="${esc(a.description || "")}">`);
+    else if (av === "tw:clip") extra = `<label class="chk"><input type="checkbox" data-k="share"${a.share ? " checked" : ""}> Envoyer le lien du clip dans le chat</label>` +
+      `<p class="hint">Le clip reprend les dernières secondes du live (ta chaîne doit être en live).</p>`;
+    else if (av === "tw:poll" || av === "tw:prediction") {
+      const poll = av === "tw:poll", many = poll ? "choices" : "outcomes", key = poll ? "duration" : "window";
+      if (!Array.isArray(a[many])) a[many] = poll ? ["Oui", "Non"] : ["Victoire", "Défaite"];
+      if (!a[key]) a[key] = poll ? 120 : 120;
+      extra = fld("Question", `<input data-k="title" maxlength="${poll ? 60 : 45}" value="${esc(a.title || "")}" placeholder="${poll ? "ex. On joue à quoi ensuite ?" : "ex. On gagne cette partie ?"}">`) +
+        fld(poll ? "Choix (un par ligne, 2 à 5)" : "Réponses (une par ligne, 2 à 10)", `<textarea data-k="${many}" data-lines="1" rows="${poll ? 4 : 3}" maxlength="300">${esc(a[many].join("\n"))}</textarea>`) +
+        fld(poll ? "Durée du sondage" : "Temps pour voter", `<select data-k="${key}">${(poll ? [15, 30, 60, 120, 180, 300, 600, 900, 1800] : [30, 60, 120, 180, 300, 600, 900, 1800]).map((x) => opt(x, x < 60 ? x + " secondes" : x / 60 + " minute" + (x >= 120 ? "s" : ""), +a[key] === x)).join("")}</select>`) +
+        `<p class="hint">${poll ? "Les résultats s'affichent sur Twitch." : "Pour fermer les votes et choisir la bonne réponse : bouton 🛡️ du chat › 🔮 Prédiction."} Réservé aux chaînes Affiliées ou Partenaires, avec le compte du streameur connecté.</p>`;
+    }
     else if (av === "tw:commercial") {
       if (!a.length) a.length = 30;
       extra = fld("Durée de la pub", `<select data-k="length">${[30, 60, 90, 120, 150, 180].map((x) => opt(x, x + " secondes", +a.length === x)).join("")}</select>`);
@@ -4412,11 +4601,14 @@
         <p class="hint">Rempli : la réaction ne se lance que pour eux, une fois par live (ex. faire clignoter les lampes quand ton modo arrive). Vide : pour tout le monde.</p>
         ${fld("Pseudos à ignorer (facultatif)", `<input data-k="ignore" maxlength="1500" value="${esc(d.ignore || "")}" placeholder="ex. monbot, unmodo">`)}
         <p class="hint">💬 Avec l'action « Twitch › Écrire dans le chat », <b>{pseudo}</b> est remplacé par son nom : « Bienvenue {pseudo} ! ».</p>` : ""}
+      ${d.event === "follow" ? `<p class="hint">Une seule fois par personne et par live (même si elle se désabonne puis se réabonne). Il faut ton compte Twitch connecté (⚙️ › Compte Twitch) : celui du streameur ou d'un modérateur de la chaîne.</p>` : ""}
+      ${d.event === "points" ? fld("Récompense (facultatif)", `<input data-k="reward" maxlength="60" list="dlRewards" value="${esc(d.reward || "")}" placeholder="nom exact, ex. Hydrate-toi !"><datalist id="dlRewards">${(REWARDS || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist>`) +
+        `<p class="hint">Vide = toutes les récompenses. Il faut connecter le compte Twitch <b>du streameur</b> (⚙️ › Compte Twitch). Le texte écrit par la personne est dans <b>{message}</b> (ex. avec « Lire à voix haute »).</p>` : ""}
       ${/^(sub|allsub)$/.test(d.event) ? fld("Quels subs ?", `<div class="ckl">${SUBKIND.map(([k, t]) => `<label><input type="checkbox" data-sub="${k}"${(d.subs || SUBKIND.map((x) => x[0])).includes(k) ? " checked" : ""}> ${t}</label>`).join("")}</div>`) + `<p class="hint">Sub Prime = nouvel abonnement avec Prime Gaming. Les subs offerts ont leur propre réaction (🎁).</p>` : ""}
       ${EV_UNIT[d.event] ? fld("À partir de (" + EV_UNIT[d.event] + ")", `<input data-k="min" type="number" min="1" max="1000000" value="${+d.min || 1}">`) + `<p class="hint">Tu peux créer plusieurs paliers : seul le plus haut atteint se lance.</p>` : ""}
       ${d.event.startsWith("yt_") ? "" : fld("💬 Écrire dans le chat (facultatif)", `<textarea data-k="chat" maxlength="500" rows="2" placeholder="${esc((EV_MSG[d.event] || [""])[0])}">${esc(d.chat || "")}</textarea>`) +
         `<div class="ckl">${(EV_MSG[d.event] || []).map((m, k) => `<button type="button" class="sb" data-chatpick="${k}">${esc(m)}</button>`).join("")}</div>
-        <p class="hint">Envoyé avec ton compte Twitch connecté (⚙️ › Compte Twitch). Remplacé tout seul : <b>{pseudo}</b>${EV_UNIT[d.event] ? `, <b>{n}</b> (${esc(EV_UNIT[d.event])})` : ""}${/sub/.test(d.event) ? ", <b>{mois}</b> (mois d'abonnement)" : ""}.</p>`}
+        <p class="hint">Envoyé avec ton compte Twitch connecté (⚙️ › Compte Twitch). Remplacé tout seul : <b>{pseudo}</b>${EV_UNIT[d.event] ? `, <b>{n}</b> (${esc(EV_UNIT[d.event])})` : ""}${/sub/.test(d.event) ? ", <b>{mois}</b> (mois d'abonnement)" : ""}${/^(bits|points)$/.test(d.event) ? ", <b>{message}</b> (son message)" : ""}.</p>`}
       ${fld("Faire aussi", `<select id="edAct">${opt("none", d.event.startsWith("yt_") ? "— Choisis une action" : "— Rien d'autre (juste le message du chat)", av === "none")}${acts}</select>`)}${extra}${detHint}
       ${fld("Nom (facultatif)", `<input data-k="label" maxlength="40" value="${esc(d.label || "")}" placeholder="ex. Fête des subs">`)}
       <div class="edfoot">${i == null ? "" : `<button class="sb danger" id="edDel">Supprimer</button>`}<button class="sb" id="edTry" title="Lance l'action tout de suite, sans enregistrer">▶ Essayer</button><span class="grow"></span><button class="sb" id="edCancel">Annuler</button><button class="sb primary" id="edSave">Enregistrer</button></div>` : `
@@ -4438,8 +4630,9 @@
     box.querySelectorAll("[data-k]").forEach((inp) => inp.addEventListener("input", () => {
       const k = inp.dataset.k;
       const stepEl = inp.closest("[data-path]");
-      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue", "w"].includes(k) || isEv && ["event", "min", "pause", "ignore", "pseudos", "nouveaux", "chat"].includes(k)) || (k === "source" && isSl) ? d : d.action;
+      const target = stepEl ? stepAt(stepEl.dataset.path) : (["label", "icon", "color", "hue", "w"].includes(k) || isEv && ["event", "min", "pause", "ignore", "pseudos", "nouveaux", "chat", "reward"].includes(k)) || (k === "source" && isSl) ? d : d.action;
       if (/^seq\d$/.test(k)) target.colors[+k.slice(3)] = inp.value;
+      else if (inp.dataset.lines) target[k] = inp.value.split("\n").map((x) => x.trim()).filter(Boolean);
       else if (k === "sec") target.ms = Math.round((parseFloat(inp.value.replace(",", ".")) || 0) * 1000);
       else if (k === "tlabel") target.label = inp.value;
       else if (k === "tmin" || k === "tsec") {

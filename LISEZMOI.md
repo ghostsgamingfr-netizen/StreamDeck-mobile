@@ -408,7 +408,7 @@ Si tu es en live sur YouTube en même temps que sur Twitch :
 
 ## ⚡ Réactions au live
 
-Un sub, des subs offerts, des bits, un raid, un Super Chat YouTube ou l'arrivée de quelqu'un dans le chat lancent une action tout seuls : séquence de couleurs sur tes lampes, son, scène…
+Un sub, des subs offerts, des bits, un raid, un **follow**, des **points de chaîne**, un Super Chat YouTube ou l'arrivée de quelqu'un dans le chat lancent une action tout seuls : séquence de couleurs sur tes lampes, son, scène…
 
 1. ⚙️ › **Réactions au live** › **＋ Ajouter une réaction**.
 2. Choisis à quoi réagir (bits, subs, raid, arrivée, YouTube), puis **coche** ce qui t'intéresse : paliers de 100, 500, 1 000,
@@ -428,7 +428,11 @@ YouTube : le Stream Deck lit le chat mais ne peut pas y écrire.
 - La chaîne écoutée est celle du chat (⚙️ › Personnalisation › Chat).
 - **Séquence de couleurs** : 1 à 8 couleurs, puis la lampe revient comme avant. Elle existe aussi pour les boutons normaux.
 - Plusieurs paliers (100 bits, 1000 bits…) : seul le plus haut atteint se lance. 10 subs offerts d'un coup = une seule réaction.
-- Les follows et les points de chaîne ne sont pas gérés : ils n'apparaissent pas dans le chat.
+- **💜 Follows et 🎁 points de chaîne** : demandent ton compte Twitch connecté (⚙️ › Compte Twitch). Les points de chaîne
+  demandent le compte **du streameur** (pas un compte modo) et une chaîne Affiliée ou Partenaire. Tu peux réagir à une seule
+  récompense (ex. « Lire mon message ») ou à toutes. Si tu étais déjà connecté avant cette version, **déconnecte-toi puis
+  reconnecte-toi** une fois pour donner les nouvelles autorisations.
+- `{message}` = ce que la personne a écrit avec ses bits, sa récompense de points de chaîne ou son Super Chat.
 - **👋 Arrivée dans le chat** (Twitch ou YouTube) : se lance au **premier message** de chaque personne pendant le live.
   Twitch et YouTube ne signalent pas les spectateurs qui ne parlent pas. Toi et les bots connus (Nightbot, StreamElements…)
   ne comptez pas, et tu peux ajouter des pseudos à ignorer. **Seulement ces pseudos** : la réaction ne se lance que pour
@@ -436,6 +440,33 @@ YouTube : le Stream Deck lit le chat mais ne peut pas y écrire.
   (leur tout premier message sur ta chaîne). Une **pause** (60 s par défaut) évite que la réaction tourne en boucle au
   début du live. Avec l'action « Twitch › Écrire dans le chat », `{pseudo}` est remplacé par son nom :
   « Bienvenue {pseudo} ! ». La liste des personnes déjà vues repart de zéro à chaque nouveau live.
+
+## 🗣️ Lire un texte à voix haute
+
+Action **🗣️ Lire un texte à voix haute** (boutons et réactions) : la voix de Windows lit ton texte, par exemple
+« {pseudo} dit : {message} » sur une récompense de points de chaîne, des bits ou un Super Chat.
+- Les liens ne sont pas lus, le texte est raccourci (80, 200 ou 300 lettres) et les répétitions (« aaaaaaa ») coupées.
+- Vitesse et volume réglables. La voix se change dans Windows (Paramètres › Heure et langue › Voix).
+- Le son sort comme le soundboard : par ce PC ou par OBS (⚙️ › Sons), pour choisir s'il va dans le live et la VOD.
+
+## 🎯 Objectifs à l'écran (barre dans OBS)
+
+Une barre « 12 / 20 subs » qui se remplit toute seule pendant le live.
+1. ⚙️ › **🎯 Objectifs à l'écran** › **＋ Nouvel objectif** : titre, ce qui compte (subs, bits, follows, Super Chat YouTube
+   ou un compteur à toi), objectif, couleur, style (barre épaisse, fine, néon).
+2. **🎬 Ajouter dans OBS** : la source « Objectif : … (Stream Deck) » arrive dans la scène affichée, place-la où tu veux.
+   (Streamlabs : source Navigateur 900 × 170 avec **📋 Copier l'adresse**.)
+3. Corrige à la main avec **＋1** ou ✏️, ou fais des boutons : **🎯 Objectif : ajouter / mettre une valeur / remettre à zéro**.
+Décocher un objectif le cache dans OBS sans le supprimer. Les follows demandent ton compte Twitch connecté.
+
+## 📊 Sondages, 🔮 prédictions et 🎬 clips Twitch
+
+Avec ton compte Twitch connecté (compte **du streameur**, chaîne Affiliée ou Partenaire pour les sondages et prédictions) :
+- Menu 🛡️ du chat › **📊 Sondage…** / **🔮 Prédiction…** : lancer, suivre les votes en direct, terminer, fermer les votes,
+  choisir la réponse gagnante ou annuler (les points sont rendus).
+- **🎬 Créer un clip** (menu du chat ou bouton) : clip des 30 dernières secondes du live ; le bouton peut aussi en
+  envoyer le lien dans le chat.
+- Boutons : action **Twitch › Créer un clip / Lancer un sondage / Lancer une prédiction** (question et réponses enregistrées).
 
 ## 🎞️ Alertes à l'écran (GIF dans OBS)
 
@@ -451,7 +482,7 @@ transparente, comme les alertes de StreamElements ou Streamlabs.
    - **Réactions au live** : coche « 🎞️ Alerte à l'écran » dans l'assistant (un texte et une animation adaptés à chaque palier).
    - **Boutons** : action **🎞️ Afficher une alerte** (ex. un GIF « GG » ou « Pause »).
 
-Réglages de chaque alerte : GIF, animation, texte (`{pseudo}` en couleur, `{n}`, `{mois}`), durée, taille, position, entrée
+Réglages de chaque alerte : GIF, animation, texte (`{pseudo}` en couleur, `{n}`, `{mois}`, `{message}`), durée, taille, position, entrée
 (zoom, glisse, rebond, fondu), couleurs, son. Le son est joué **par OBS** : règle son volume et ses pistes dans le mixeur d'OBS.
 Plusieurs alertes d'affilée passent l'une après l'autre. L'adresse de la page ne donne accès qu'aux alertes ; « 🔑 Nouvelle
 adresse » la change si elle a été vue par erreur.

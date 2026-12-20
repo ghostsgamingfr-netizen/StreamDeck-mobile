@@ -59,7 +59,7 @@
 
   function textHtml(a) {
     const who = a.who ? `<b style="color:${a.hl}">${esc(a.who)}</b>` : "";
-    return esc(a.text).replace(/\{pseudo\}/g, who).replace(/\{n\}/g, esc(a.n ?? "")).replace(/\{mois\}/g, esc(a.months ?? "")).replace(/^\s+/, "");
+    return esc(a.text).replace(/\{pseudo\}/g, who).replace(/\{n\}/g, esc(a.n ?? "")).replace(/\{mois\}/g, esc(a.months ?? "")).replace(/\{message\}/g, esc(a.said ?? "")).replace(/^\s+/, "");
   }
 
   async function play(a) {

@@ -117,7 +117,7 @@ class Alerts:
         with self.lock:
             self.last += 1
             self.items.append({**view(action), "id": self.last, "who": action.get("who"), "n": action.get("n"),
-                               "months": action.get("months")})
+                               "months": action.get("months"), "said": str(action.get("said") or "")[:300]})
             del self.items[:-KEEP]
             return self.last
 

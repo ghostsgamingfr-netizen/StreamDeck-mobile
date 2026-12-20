@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Objectif (Stream Deck)</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; color-scheme: normal; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: #fff; padding: 14px 18px; box-sizing: border-box; }
+  .goal { --c: #9146ff; opacity: 0; transition: opacity .4s; }
+  .goal.show { opacity: 1; }
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 8px;
+         text-shadow: 0 2px 4px rgba(0,0,0,.85), 0 0 12px rgba(0,0,0,.6); }
+  .title { font-size: 30px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .num { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .num small { font-size: 22px; opacity: .8; }
+  .track { position: relative; height: 46px; border-radius: 23px; background: rgba(10,10,16,.72); border: 3px solid rgba(255,255,255,.18); overflow: hidden; }
+  .fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 20px; transition: width 1.2s cubic-bezier(.2,.9,.3,1.2);
+          background: linear-gradient(90deg, color-mix(in srgb, var(--c) 70%, #000), var(--c), color-mix(in srgb, var(--c) 55%, #fff)); }
+  .fill::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%);
+                 background-size: 200% 100%; animation: shine 2.8s linear infinite; }
+  @keyframes shine { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+  .pct { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 22px; text-shadow: 0 1px 3px #000; }
+  .goal.fine .track { height: 16px; border-width: 2px; } .goal.fine .pct { display: none; }
+  .goal.neon .track { background: rgba(0,0,0,.55); border-color: var(--c); box-shadow: 0 0 14px var(--c), inset 0 0 10px color-mix(in srgb, var(--c) 40%, transparent); }
+  .goal.neon .fill { background: var(--c); box-shadow: 0 0 22px var(--c); }
+  .goal.neon .title, .goal.neon .num { text-shadow: 0 0 10px var(--c), 0 2px 4px #000; }
+  .goal.done .track { animation: pulse 1.2s ease-in-out 3; }
+  @keyframes pulse { 50% { box-shadow: 0 0 30px var(--c), 0 0 60px var(--c); transform: scale(1.02); } }
+  .bump { animation: bump .6s; } @keyframes bump { 40% { transform: scale(1.18); } }
+</style>
+</head>
+<body>
+<div class="goal" id="g"><div class="top"><span class="title" id="t"></span><span class="num" id="n"></span></div>
+  <div class="track"><div class="fill" id="f"></div><div class="pct" id="p"></div></div></div>
+<script>
+  const q = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+  const UNIT = { subs: "subs", bits: "bits", follows: "follows", yt_super: "", manual: "" };
+  let last = null;
+  async function poll() {
+    try {
+      const r = await fetch(`/objectif/poll?k=${encodeURIComponent(q.get("k") || "")}&id=${encodeURIComponent(q.get("id") || "")}`, { cache: "no-store" });
+      const d = await r.json();
+      const g = $("g");
+      if (!r.ok || !d.on) { g.classList.remove("show"); return; }
+      const pct = Math.min(100, Math.round(d.count * 100 / d.target)), done = d.count >= d.target;
+      g.className = `goal show ${d.style || "barre"}${done ? " done" : ""}`;
+      g.style.setProperty("--c", d.color);
+      $("t").textContent = (done ? "🎉 " : "") + d.title;
+      $("n").innerHTML = `${d.count.toLocaleString("fr-FR")} <small>/ ${d.target.toLocaleString("fr-FR")} ${UNIT[d.kind] || ""}</small>`;
+      $("f").style.width = Math.max(pct, d.count ? 4 : 0) + "%";
+      $("p").textContent = pct + " %";
+      if (last !== null && d.count > last) { $("n").classList.remove("bump"); void $("n").offsetWidth; $("n").classList.add("bump"); }
+      last = d.count;
+    } catch {}
+  }
+  poll(); setInterval(poll, 2000);
+</script>
+</body>
+</html>

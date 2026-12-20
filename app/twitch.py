@@ -7,6 +7,7 @@ Compte Twitch du Stream Deck : connexion, envoi de messages dans le chat et acti
   action (envoyer un message, bannir…) et c'est le serveur qui appelle l'API Helix de Twitch.
 - Bibliothèque standard uniquement (urllib).
 """
+import calendar
 import json
 import os
 import re
@@ -32,6 +33,11 @@ SCOPES = [
     "channel:manage:raids",              # lancer / annuler un raid
     "channel:manage:broadcast",          # marqueurs
     "channel:edit:commercial",           # lancer une pub
+    "clips:edit",                        # créer un clip
+    "channel:manage:polls",              # sondages
+    "channel:manage:predictions",        # prédictions
+    "channel:read:redemptions",          # réactions aux points de chaîne (EventSub)
+    "moderator:read:followers",          # réactions aux follows (EventSub)
 ]
 
 # Adresses de Twitch (remplaçables pour les tests avec un faux serveur)
@@ -57,6 +63,50 @@ def _text(v, limit, what="message"):
     if not v:
         raise TwitchError(f"{what} vide")
     return v[:limit]
+
+
+POLL_ACTIONS = ("poll_get", "poll_create", "poll_end", "prediction_get", "prediction_create", "prediction_lock",
+                "prediction_resolve", "prediction_cancel")
+
+
+def _id(v):
+    v = str(v or "")
+    if not re.match(r"^[A-Za-z0-9_-]{1,80}$", v):
+        raise TwitchError("identifiant invalide")
+    return v
+
+
+def _poll_view(d):
+    """Sondage pour l'interface (titre, choix et votes, temps restant)."""
+    if not isinstance(d, dict) or not d.get("id"):
+        return None
+    left = None
+    if d.get("status") == "ACTIVE":
+        try:
+            start = calendar.timegm(time.strptime(str(d.get("started_at"))[:19], "%Y-%m-%dT%H:%M:%S"))
+            left = max(0, int(start + int(d.get("duration") or 0) - time.time()))
+        except (ValueError, OverflowError):
+            left = None
+    return {"id": str(d["id"]), "title": str(d.get("title") or "")[:60], "status": str(d.get("status") or ""), "left": left,
+            "choices": [{"id": str(c.get("id")), "title": str(c.get("title") or "")[:25], "votes": int(c.get("votes") or 0)}
+                        for c in d.get("choices") or [] if isinstance(c, dict)]}
+
+
+def _pred_view(d):
+    if not isinstance(d, dict) or not d.get("id"):
+        return None
+    left = None
+    if d.get("status") == "ACTIVE":
+        try:
+            start = calendar.timegm(time.strptime(str(d.get("created_at"))[:19], "%Y-%m-%dT%H:%M:%S"))
+            left = max(0, int(start + int(d.get("prediction_window") or 0) - time.time()))
+        except (ValueError, OverflowError):
+            left = None
+    return {"id": str(d["id"]), "title": str(d.get("title") or "")[:45], "status": str(d.get("status") or ""), "left": left,
+            "winner": d.get("winning_outcome_id"),
+            "outcomes": [{"id": str(o.get("id")), "title": str(o.get("title") or "")[:25], "users": int(o.get("users") or 0),
+                          "points": int(o.get("channel_points") or 0), "color": "blue" if o.get("color") == "BLUE" else "pink"}
+                         for o in d.get("outcomes") or [] if isinstance(o, dict)]}
 
 
 class Twitch:
@@ -318,6 +368,60 @@ class Twitch:
         self.emote_cache[key] = (time.time(), out)
         return out
 
+    def _polls(self, act, req, me):
+        """Sondages (poll_*) et prédictions (prediction_*) de sa propre chaîne."""
+        try:
+            if act == "poll_get":
+                d = (self._helix("GET", "/polls", {"broadcaster_id": me, "first": 1}).get("data") or [None])[0]
+                return {"ok": True, "poll": _poll_view(d)}
+            if act == "poll_create":
+                title = _text(req.get("title"), 60, "question")
+                choices = [str(c).strip()[:25] for c in (req.get("choices") or []) if str(c).strip()][:5]
+                if len(choices) < 2:
+                    raise TwitchError("il faut au moins 2 choix")
+                dur = int(req.get("duration") or 120)
+                if not 15 <= dur <= 1800:
+                    raise TwitchError("durée du sondage invalide (15 s à 30 min)")
+                d = self._helix("POST", "/polls", body={"broadcaster_id": me, "title": title, "duration": dur,
+                                                        "choices": [{"title": c} for c in choices]})
+                return {"ok": True, "info": "Sondage lancé", "poll": _poll_view((d.get("data") or [None])[0])}
+            if act == "poll_end":
+                pid = _id(req.get("id"))
+                status = "ARCHIVED" if req.get("hide") else "TERMINATED"
+                d = self._helix("PATCH", "/polls", body={"broadcaster_id": me, "id": pid, "status": status})
+                return {"ok": True, "info": "Sondage terminé", "poll": _poll_view((d.get("data") or [None])[0])}
+            if act == "prediction_get":
+                d = (self._helix("GET", "/predictions", {"broadcaster_id": me, "first": 1}).get("data") or [None])[0]
+                return {"ok": True, "prediction": _pred_view(d)}
+            if act == "prediction_create":
+                title = _text(req.get("title"), 45, "question")
+                outs = [str(c).strip()[:25] for c in (req.get("outcomes") or []) if str(c).strip()][:10]
+                if len(outs) < 2:
+                    raise TwitchError("il faut au moins 2 réponses")
+                win = int(req.get("window") or 120)
+                if not 30 <= win <= 1800:
+                    raise TwitchError("durée des votes invalide (30 s à 30 min)")
+                d = self._helix("POST", "/predictions", body={"broadcaster_id": me, "title": title, "prediction_window": win,
+                                                              "outcomes": [{"title": c} for c in outs]})
+                return {"ok": True, "info": "Prédiction lancée", "prediction": _pred_view((d.get("data") or [None])[0])}
+            body = {"broadcaster_id": me, "id": _id(req.get("id"))}
+            if act == "prediction_lock":
+                body["status"], info = "LOCKED", "Votes fermés"
+            elif act == "prediction_cancel":
+                body["status"], info = "CANCELED", "Prédiction annulée (points rendus)"
+            else:  # prediction_resolve
+                body["status"], body["winning_outcome_id"], info = "RESOLVED", _id(req.get("outcome")), "Résultat validé"
+            d = self._helix("PATCH", "/predictions", body=body)
+            return {"ok": True, "info": info, "prediction": _pred_view((d.get("data") or [None])[0])}
+        except TwitchError as e:
+            low = str(e).lower()
+            if "affiliate" in low or "partner" in low or "pas le droit" in low:
+                raise TwitchError("sondages et prédictions : réservés aux chaînes Affiliées ou Partenaires, avec le compte "
+                                  "du streameur connecté (pas un compte modérateur)")
+            if "active" in low and ("already" in low or "exist" in low):
+                raise TwitchError("il y a déjà un sondage ou une prédiction en cours")
+            raise
+
     def do(self, req):
         """Exécute une action demandée par l'interface. Liste fermée : rien d'autre n'est possible."""
         if not isinstance(req, dict):
@@ -345,6 +449,14 @@ class Twitch:
                 raise TwitchError("durée de pub invalide")
             d = self._helix("POST", "/channels/commercial", body={"broadcaster_id": me, "length": length})
             return {"ok": True, "info": f"Pub de {length} s lancée"}
+
+        if act in POLL_ACTIONS:  # sondages et prédictions : seulement sur sa propre chaîne (compte du streameur)
+            return self._polls(act, req, me)
+
+        if act == "rewards":  # lecture seule : noms des récompenses de points de chaîne (éditeur des réactions)
+            d = self._helix("GET", "/channel_points/custom_rewards", {"broadcaster_id": me})
+            return {"ok": True, "rewards": sorted({str(r.get("title") or "")[:60] for r in d.get("data") or []
+                                                   if isinstance(r, dict) and r.get("title")})}
 
         if act == "emotes":  # lecture seule : émotes Twitch globales + celles de la chaîne (pour le sélecteur)
             out = self._emotes("/chat/emotes/global", None)
@@ -400,6 +512,20 @@ class Twitch:
             color = req.get("color") if req.get("color") in ANNOUNCE_COLORS else "primary"
             self._helix("POST", "/chat/announcements", mod, body={"message": _text(req.get("message"), 500), "color": color})
             return {"ok": True}
+        if act == "clip":
+            try:
+                d = self._helix("POST", "/clips", {"broadcaster_id": bid})
+            except TwitchError as e:
+                low = str(e).lower()
+                if "not live" in low or "offline" in low or "404" in low or "not found" in low:
+                    raise TwitchError("impossible de créer un clip : la chaîne n'est pas en live")
+                if "clip" in low and ("disabled" in low or "restricted" in low):
+                    raise TwitchError("les clips sont désactivés sur cette chaîne")
+                raise
+            cid = str((d.get("data") or [{}])[0].get("id") or "")
+            if not re.match(r"^[A-Za-z0-9_-]{1,120}$", cid):
+                raise TwitchError("Twitch n'a pas renvoyé de clip")
+            return {"ok": True, "info": "Clip créé (il sera visible dans quelques secondes)", "url": "https://clips.twitch.tv/" + cid}
         if act == "shoutout":
             to = self._target(req)
             self._helix("POST", "/chat/shoutouts", {"from_broadcaster_id": bid, "to_broadcaster_id": to, "moderator_id": me})

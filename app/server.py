@@ -59,6 +59,9 @@ from urllib.parse import parse_qs, unquote, urlparse  # noqa: E402
 import hue  # noqa: E402
 import tuya  # noqa: E402
 import evenements  # noqa: E402
+import eventsub  # noqa: E402
+import objectifs  # noqa: E402
+import voix  # noqa: E402
 import alertes  # noqa: E402
 import messages_auto  # noqa: E402
 import youtube  # noqa: E402
@@ -642,12 +645,16 @@ HUE = None
 LSC = None
 LICENCE = None  # code d'activation : sans lui, tout est bloqué
 EVENTS = None  # réactions au live (subs, bits, raids)
+ESUB = None  # follows et points de chaîne (EventSub, compte Twitch connecté)
 AUTO = None  # messages automatiques dans le chat Twitch
 YOUTUBE = None  # chat YouTube (lecture, réactions)
 SEQ = sequence.Sequences()
 HEALTH = sante.Health()
 SOUNDS = sons.Sounds(SOUNDS_DIR)
 ALERTS = alertes.Alerts(os.path.join(DATA_DIR, "alertes"), os.path.join(DATA_DIR, "alertes.json"))  # alertes à l'écran (OBS)
+GOALS = objectifs.Goals(os.path.join(DATA_DIR, "objectifs.json"))  # objectifs à l'écran (OBS)
+VOICE = voix.Voice(os.path.join(DATA_DIR, "voix"))  # lecture à voix haute (voix de Windows)
+SOUNDS.extra = VOICE.folder
 RESTORE = {}  # sauvegarde vérifiée, en attente de confirmation
 UPDATER = None
 ONLINE = None  # recherche de nouvelles versions sur GitHub
@@ -668,7 +675,7 @@ def read_notes():
 NOTES = read_notes()
 TWITCH_TOGGLES = {"slow": "slow_mode", "emote_only": "emote_mode", "sub_only": "subscriber_mode",
                   "followers_only": "follower_mode", "unique": "unique_chat_mode"}
-TWITCH_DO = ("marker", "commercial", "clear", "raid", "unraid", "say", "announce") + tuple(TWITCH_TOGGLES)
+TWITCH_DO = ("marker", "commercial", "clear", "raid", "unraid", "say", "announce", "clip", "poll", "prediction") + tuple(TWITCH_TOGGLES)
 
 
 def twitch_action(a, cfg):
@@ -684,9 +691,29 @@ def twitch_action(a, cfg):
         if do == "slow" and req[key]:
             req["slow_mode_wait_time"] = int(a.get("seconds") or 30)
         return TWITCH.do(req)
+    if do == "clip":
+        res = TWITCH.do({"action": "clip", "channel": ch})
+        if a.get("share") and res.get("url"):
+            TWITCH.do({"action": "say", "channel": ch, "message": "🎬 Clip : " + res["url"]})
+            res["info"] += " et lien envoyé dans le chat"
+        return res
+    if do == "poll":
+        return TWITCH.do({"action": "poll_create", "title": a.get("title"), "choices": a.get("choices"), "duration": a.get("duration")})
+    if do == "prediction":
+        return TWITCH.do({"action": "prediction_create", "title": a.get("title"), "outcomes": a.get("outcomes"),
+                          "window": a.get("window")})
     req = {k: v for k, v in a.items() if k not in ("type", "do")}
     req.update({"action": do, "channel": ch})
     return TWITCH.do(req)
+
+
+def esub_wanted(cfg):
+    """Ce qu'il faut recevoir de Twitch hors du chat : follows / points de chaîne (réactions, objectifs à l'écran)."""
+    return evenements.wants_eventsub(cfg) | GOALS_NEED()
+
+
+def GOALS_NEED():
+    return GOALS.need()[0]
 
 
 def obs_view_url():
@@ -863,6 +890,13 @@ def run_action(action, cfg):
         lamp_do(action)
     elif t == "alert":  # alerte à l'écran : la page d'OBS la récupère et l'affiche
         ALERTS.push(action)
+    elif t == "goal":  # objectif à l'écran : +1, valeur précise, remise à zéro
+        GOALS.act(action)
+    elif t == "tts":  # lecture à voix haute, jouée comme un son (PC ou OBS)
+        text = voix.clean_text(action.get("message"), action.get("max") or 200)
+        if text.strip():
+            sound_action({"type": "sound", "do": "play", "file": VOICE.make(text, action.get("rate") or 0),
+                          "volume": action.get("volume", 100)}, cfg)
     elif t == "sound":  # soundboard : joué par OBS ou par ce PC
         sound_action(action, cfg)
     elif t == "later":
@@ -1250,6 +1284,10 @@ def clean_action(a, local, old=None):
     t = a.get("type")
     if t == "alert":
         return ALERTS.clean(a, SOUNDS.path)
+    if t == "goal":
+        return objectifs.clean_action(a)
+    if t == "tts":
+        return voix.clean_action(a)
     if t == "multi":
         out = {"type": "multi", "steps": clean_steps(a.get("steps"), local, old)}
         if a.get("parallel"):
@@ -1330,6 +1368,19 @@ def clean_action(a, local, old=None):
                 raise ValueError("durée de pub invalide")
         if do == "marker" and _text(a.get("description"), 140):
             out["description"] = _text(a.get("description"), 140)
+        if do == "clip" and a.get("share"):
+            out["share"] = True
+        if do in ("poll", "prediction"):
+            many = "choices" if do == "poll" else "outcomes"
+            out["title"] = _required(a.get("title"), "la question", 60 if do == "poll" else 45)
+            items = [_text(c, 25) for c in (a.get(many) or []) if _text(c, 25)] if isinstance(a.get(many), list) else []
+            if not 2 <= len(items) <= (5 if do == "poll" else 10):
+                raise ValueError("il faut de 2 à 5 choix" if do == "poll" else "il faut de 2 à 10 réponses")
+            out[many] = items
+            key, lo, hi = ("duration", 15, 1800) if do == "poll" else ("window", 30, 1800)
+            out[key] = int(a.get(key) or 120)
+            if not lo <= out[key] <= hi:
+                raise ValueError("durée invalide")
         return out
     if t == "hue":
         return hue.clean(a)
@@ -1436,8 +1487,10 @@ def build_event(old, data, local):
         subs = [x for x in evenements.SUBS if x in (data.get("subs") or [])]
         if subs and len(subs) < len(evenements.SUBS):
             r["subs"] = subs
+    if r["event"] == "points" and _text(data.get("reward"), 60):
+        r["reward"] = _text(data.get("reward"), 60)
     chat = str(data.get("chat") or "").strip()[:500]
-    if chat and r["event"] in evenements.TWITCH:
+    if chat and r["event"] in evenements.TW_ALL:
         if chat.startswith(("/", ".")):
             raise ValueError("le message ne peut pas commencer par / ou . (ce serait une commande du chat)")
         r["chat"] = chat
@@ -1740,11 +1793,16 @@ def action_view(a, local, path=""):
     if t == "vertical" and a.get("do") in VERTICAL_DO:
         return {"type": "vertical", "do": a["do"], "scene": a.get("scene") or ""}
     if t == "twitch" and a.get("do") in TWITCH_DO:
-        return {k: a.get(k) for k in ("type", "do", "message", "user", "length", "description")}
+        return {k: a.get(k) for k in ("type", "do", "message", "user", "length", "description", "share", "title", "choices",
+                                      "duration", "outcomes", "window")}
     if t == "hue" and a.get("do") in hue.DO:
         return {k: a.get(k) for k in ("type", "do", "target", "scene", "color", "white", "bri", "colors", "ms", "secs")}
     if t == "alert":
         return alertes.view(a)
+    if t == "goal":
+        return {k: a.get(k) for k in ("type", "id", "do", "n")}
+    if t == "tts":
+        return {k: a.get(k) for k in ("type", "message", "rate", "volume", "max")}
     if t == "sound":
         return {"type": "sound", "do": "stop"} if a.get("do") == "stop" else {
             "type": "sound", "do": "play", "file": a.get("file"), "volume": a.get("volume", 100)}
@@ -1820,6 +1878,7 @@ def event_view(r, local):
     return {"event": r.get("event"), "min": r.get("min") or 1, "label": r.get("label") or "", "on": r.get("on", True) is not False,
             "pause": r.get("pause", evenements.PAUSE), "nouveaux": bool(r.get("nouveaux")), "ignore": r.get("ignore") or "",
             "pseudos": r.get("pseudos") or "", "chat": r.get("chat") or "", "subs": r.get("subs") or list(evenements.SUBS),
+            "reward": r.get("reward") or "",
             "action": action_view(r["action"], local) if isinstance(r.get("action"), dict) else {"type": "none"}}
 
 
@@ -1952,6 +2011,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(body)
         if path == "/alertes" or path.startswith("/alertes/"):  # page d'alertes pour OBS : clé des alertes, pas le code d'accès
             return self._alerts_page(path)
+        if path in ("/objectif", "/objectif/poll"):  # objectif à l'écran pour OBS : même clé que les alertes
+            if not ALERTS.check(parse_qs(urlparse(self.path).query).get("k", [""])[0]):
+                return self._json({"error": "adresse périmée : recopie-la depuis ⚙️ › Objectifs à l'écran"}, 403)
+            if path == "/objectif":
+                return self._static("objectif.html")
+            v = GOALS.view(parse_qs(urlparse(self.path).query).get("id", [""])[0])
+            return self._json(v or {"error": "objectif supprimé"}, 200 if v else 404)
         if path == "/pair":
             if not self._is_local():
                 return self._json({"error": "page disponible uniquement sur le PC"}, 403)
@@ -1983,6 +2049,7 @@ class Handler(BaseHTTPRequestHandler):
                 info["items"] = items_by_scene(cfg)
                 info["soundsInc"] = SOUNDS.included()
                 info["alertFiles"] = ALERTS.list()
+                info["goals"] = [{"id": g["id"], "title": g["title"]} for g in GOALS.list()]
                 info["hotkeys"] = obs_hotkeys(cfg)
                 info["plugins"] = plugins_info(cfg) if current_app(cfg) == "obs" else {}
                 return self._json(info)
@@ -2021,7 +2088,9 @@ class Handler(BaseHTTPRequestHandler):
                     since = 0
                 return self._json(YOUTUBE.messages(since))
             if path == "/api/events":  # réactions au live : connexion au chat et derniers événements
-                return self._json(EVENTS.status())
+                return self._json({**EVENTS.status(), "eventsub": ESUB.status() if ESUB else None})
+            if path == "/api/goals":  # objectifs à l'écran
+                return self._json(self._goals_info(cfg))
             if path == "/api/alerts":  # alertes à l'écran : adresse, fichiers, page ouverte dans OBS ?
                 return self._json(self._alerts_info(cfg))
             if path == "/api/automsg":  # messages automatiques : période, prochain envoi
@@ -2120,6 +2189,31 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         return self._send(body)
+
+    def _goals_info(self, cfg):
+        base = lambda b: f"{b}/objectif?k={ALERTS.key()}&id="  # noqa: E731
+        return {"goals": GOALS.list(), "url": base(obs_view_url()), "local": base(f"http://localhost:{cfg.get('port', 8765)}"),
+                "obs": current_app(cfg) == "obs", "kinds": objectifs.KINDS}
+
+    def _goals(self, cfg):
+        """Objectifs : ajouter, modifier, supprimer, remettre à zéro, ajouter dans OBS."""
+        try:
+            req = self._body(4000)
+            info = ""
+            if req.get("op") == "obs":
+                g = GOALS.get(req.get("id"))
+                if not g:
+                    raise ValueError("objectif introuvable")
+                if current_app(cfg) != "obs":
+                    raise ValueError("avec Streamlabs, ajoute une source « Navigateur » avec l'adresse de l'objectif")
+                scene, existed = objectifs.obs_add(lambda t, d=None: OBS.request(t, d), g["title"],
+                                                   f"{obs_view_url()}/objectif?k={ALERTS.key()}&id={g['id']}")
+                info = "Objectif mis à jour dans OBS" if existed else f"Objectif ajouté dans la scène « {scene} » : place-le où tu veux"
+            else:
+                GOALS.edit(req)
+            return self._json({"ok": True, "info": info, **self._goals_info(cfg)})
+        except (ValueError, StreamError) as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
 
     def _alerts_info(self, cfg):
         out = {"url": alerts_url(), "local": alerts_url(f"http://localhost:{cfg.get('port', 8765)}"),
@@ -2351,11 +2445,11 @@ class Handler(BaseHTTPRequestHandler):
             if chat:  # réaction Twitch : le message du chat d'abord, comme pour de vrai
                 if chat.startswith(("/", ".")):
                     raise ValueError("le message ne peut pas commencer par / ou .")
-                chat_say(evenements.words(chat, "Testeur", 100, 3))
+                chat_say(evenements.words(chat, "Testeur", 100, 3, "Ceci est un message de test"))
             a = req.get("action")
             if not (chat and isinstance(a, dict) and a.get("type") == "none"):
                 action = clean_action(a, self._is_same_pc(), old)
-                run_action(evenements.fill(action, "Testeur", 100, 3) if ev else action, cfg)
+                run_action(evenements.fill(action, "Testeur", 100, 3, "Ceci est un message de test") if ev else action, cfg)
             return self._json({"ok": True})
         except Exception as e:
             return self._json({"ok": False, "error": str(e)}, 400)
@@ -2368,10 +2462,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(i, int) or not isinstance(lst, list) or not 0 <= i < len(lst) or not isinstance(lst[i], dict):
                 raise ValueError("réaction introuvable, recharge la page")
             r = lst[i]
-            if r.get("chat") and r.get("event") in evenements.TWITCH:
-                chat_say(evenements.words(r["chat"], "Testeur", 100, 3))
+            if r.get("chat") and r.get("event") in evenements.TW_ALL:
+                chat_say(evenements.words(r["chat"], "Testeur", 100, 3, "Ceci est un message de test"))
             if isinstance(r.get("action"), dict):
-                run_action(evenements.fill(r["action"], "Testeur", 100, 3), cfg)
+                run_action(evenements.fill(r["action"], "Testeur", 100, 3, "Ceci est un message de test"), cfg)
             elif not r.get("chat"):
                 raise ValueError("cette réaction n'a rien à faire")
             return self._json({"ok": True})
@@ -2382,7 +2476,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = CONFIG.get()
         path = urlparse(self.path).path
         if path not in ("/api/press", "/api/volume", "/api/color", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
-                        "/api/shortcut", "/api/events/test", "/api/try", "/api/automsg/test", "/api/licence", "/api/youtube") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/", "/api/alerts/")):
+                        "/api/shortcut", "/api/events/test", "/api/try", "/api/automsg/test", "/api/licence", "/api/youtube", "/api/goals") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/", "/api/alerts/")):
             return self._json({"error": "introuvable"}, 404)
         if not self._authorized(cfg):
             return self._json({"error": "code d'accès invalide"}, 401)
@@ -2437,6 +2531,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._sound(path[len("/api/sound/"):])
         if path.startswith("/api/alerts/"):
             return self._alerts(path[len("/api/alerts/"):])
+        if path == "/api/goals":
+            return self._goals(cfg)
         if path.startswith("/api/backup/"):
             return self._backup(path[len("/api/backup/"):])
         if path.startswith("/api/update/"):
@@ -2646,7 +2742,7 @@ def open_server(port):
 
 
 def main():
-    global CONFIG, TWITCH, HUE, LSC, EVENTS, AUTO, YOUTUBE, LICENCE, UPDATER, ONLINE, RESTART
+    global CONFIG, TWITCH, HUE, LSC, EVENTS, ESUB, AUTO, YOUTUBE, LICENCE, UPDATER, ONLINE, RESTART
     if "--verifier" in sys.argv:  # démarrage à blanc demandé par maj.py : les modules se chargent, c'est tout
         if IS_WIN:
             import raccourci  # noqa: F401
@@ -2662,9 +2758,12 @@ def main():
     TWITCH = new_twitch()
     HUE = hue.Hue(HUE_PATH, lan_ip)
     LSC = tuya.Lamps(TUYA_PATH)
-    YOUTUBE = youtube.YouTube(lambda: CONFIG.get().get("youtube"), lambda: evenements.wants_youtube(CONFIG.get()),
+    YOUTUBE = youtube.YouTube(lambda: CONFIG.get().get("youtube"), lambda: evenements.wants_youtube(CONFIG.get()) or GOALS.need()[2],
                               lambda ev: EVENTS.handle(ev))
     EVENTS = evenements.Events(CONFIG.get, lambda: live_channel(CONFIG.get()), lambda a: run_action(a, CONFIG.get()), lambda: SEQ.wait(90))
+    EVENTS.on_event = GOALS.count
+    EVENTS.extra = lambda: GOALS.need()[1]
+    ESUB = eventsub.EventSub(TWITCH, lambda: (live_channel(CONFIG.get()), esub_wanted(CONFIG.get())), lambda ev: EVENTS.handle(ev))
     AUTO = messages_auto.AutoMessages(CONFIG.get, lambda: is_live(CONFIG.get()), chat_say, chat_ready)
     UPDATER = maj.Updater(DATA_DIR)
     ONLINE = maj.Online(VERSION, lambda: CONFIG.get().get("maj_auto", True) is not False)
@@ -2688,6 +2787,7 @@ def main():
         sys.exit(1)
 
     YOUTUBE.start()
+    ESUB.start()
     EVENTS.start()  # après l'ouverture du port : un 2e lancement ne doit pas réagir aussi
     AUTO.start()
     if not use_tray:

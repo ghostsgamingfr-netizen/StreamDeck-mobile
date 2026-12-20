@@ -63,6 +63,7 @@ class Sounds:
         self.folder = folder
         self.q = queue.Queue()
         self.playing = {}      # nom du fichier -> alias MCI (lu par /api/state)
+        self.extra = None      # dossier des fichiers « voix-… » (lecture à voix haute, voix.py)
         self.thread = None
         self.lock = threading.Lock()
 
@@ -79,7 +80,7 @@ class Sounds:
         return [n for n in self.list(BASE) if n.lower() not in mine]
 
     def path(self, name):
-        for d in (self.folder, BASE):
+        for d in (self.folder, BASE) + ((self.extra,) if self.extra and str(name).startswith("voix-") else ()):
             if valid_name(name) and os.path.isfile(os.path.join(d, name)):
                 return os.path.join(d, name)
         raise ValueError(f"son introuvable : {name}")

@@ -1,2 +1,6 @@
-🎨 Réactions et boutons : les couleurs de la « Séquence de couleurs » s'affichent de nouveau correctement (elles étaient écrasées depuis la V1.9.4)
-🛠️ Préparation du futur installateur Windows (.exe), sans changement pour toi
+💜 Réactions aux follows et aux points de chaîne (ex. lire à voix haute le message d'une récompense)
+🗣️ Nouvelle action « Lire un texte à voix haute » (voix de Windows, par le PC ou par OBS) : {message} = ce qu'ont écrit les bits, points ou Super Chat
+🎯 Objectifs à l'écran dans OBS : barre « 12 / 20 subs » qui se remplit toute seule (subs, bits, follows, Super Chat) ou avec tes boutons
+📊 Sondages et 🔮 prédictions Twitch depuis le menu 🛡️ du chat (votes en direct, gagnant, annulation) ou en boutons
+🎬 Créer un clip en un bouton, avec le lien envoyé dans le chat si tu veux
+⚠️ Compte Twitch : déconnecte-toi puis reconnecte-toi une fois pour autoriser ces nouveautés

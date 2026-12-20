@@ -52,6 +52,11 @@ def secrets_to_check():
             found.append(f.read().split("clé :")[-1].strip())
     except OSError:
         pass
+    try:  # adresse secrète du webhook Discord des annonces (dev/annonce_discord.py), hors du dépôt
+        with open(os.path.join(os.path.dirname(ROOT), "cles-codes", "discord-webhook.txt"), encoding="utf-8") as f:
+            found.append(f.read().strip().rsplit("/", 1)[-1])
+    except OSError:
+        pass
     try:  # Access ID / Secret Tuya mémorisés (chiffrés dans data/tuya-compte.json)
         sys.path.insert(0, os.path.join(ROOT, "app"))
         import tuya

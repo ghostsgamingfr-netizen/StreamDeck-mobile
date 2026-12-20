@@ -12,9 +12,11 @@ import socket
 import threading
 import time
 
-TWITCH = ("allsub", "sub", "gift", "bits", "raid", "hello")  # allsub = sub, réabonnement ou sub offert
+TWITCH = ("allsub", "sub", "gift", "bits", "raid", "hello")  # allsub = sub, réabonnement ou sub offert (lus dans le chat)
+EVENTSUB = ("follow", "points")  # follows et points de chaîne : compte Twitch connecté (eventsub.py)
+TW_ALL = TWITCH + EVENTSUB  # réactions Twitch (message possible dans le chat)
 YOUTUBE = ("yt_super", "yt_member", "yt_gift", "yt_hello")  # Super Chat (montant), nouveau membre, abonnements offerts (youtube.py)
-TYPES = TWITCH + YOUTUBE
+TYPES = TWITCH + EVENTSUB + YOUTUBE
 COUNTED = ("gift", "bits", "raid", "yt_super", "yt_gift")  # ceux qui ont une quantité (réglage « à partir de »)
 HELLO = ("hello", "yt_hello")  # 1er message d'une personne pendant le live (ni Twitch ni YouTube ne signalent les simples spectateurs)
 PAUSE = 60          # secondes entre deux lancements d'une même réaction d'arrivée (réglable : "pause")
@@ -64,7 +66,11 @@ class Reader:
                 return {"event": "hello", "n": 1, "who": who, "id": tags.get("user-id") or login, "login": login,
                         "first": tags.get("first-msg") == "1"}
             n = _int(tags.get("bits"))
-            return {"event": "bits", "n": n, "who": who} if n else None
+            if not n:
+                return None
+            said = line.split(" PRIVMSG ", 1)[-1].partition(" :")[2]
+            said = " ".join(w for w in said.split() if not re.match(r"^[A-Za-z]+\d+$", w))
+            return {"event": "bits", "n": n, "who": who, "message": said[:500]}
         if cmd != "USERNOTICE" or hello:
             return None
         kind = tags.get("msg-id")
@@ -91,7 +97,11 @@ def rules(cfg):
 def active(cfg):
     """Réactions activées : une action, et/ou un message dans le chat (Twitch seulement)."""
     return [r for r in rules(cfg) if r.get("on", True) and r.get("event") in TYPES
-            and (isinstance(r.get("action"), dict) or r.get("chat") and r["event"] in TWITCH)]
+            and (isinstance(r.get("action"), dict) or r.get("chat") and r["event"] in TW_ALL)]
+
+
+def wants_eventsub(cfg):
+    return {r["event"] for r in active(cfg) if r["event"] in EVENTSUB}
 
 
 def wants_youtube(cfg):
@@ -120,7 +130,9 @@ def matching(cfg, ev):
         if kind == ev["event"] or kind == "allsub" and ev["event"] in ("sub", "gift"):
             ok = [(_int(r.get("min")) if kind in COUNTED else 0, r) for r in active(cfg) if r["event"] == kind
                   and (kind not in HELLO or _welcome(r, ev))
-                  and not (ev["event"] == "sub" and r.get("subs") and ev.get("sub", "new") not in r["subs"])]
+                  and not (ev["event"] == "sub" and r.get("subs") and ev.get("sub", "new") not in r["subs"])
+                  and not (kind == "points" and r.get("reward") and str(r["reward"]).strip().casefold()
+                           != str(ev.get("reward") or "").strip().casefold())]
             ok = [(m, r) for m, r in ok if m <= ev["n"]]
             out += [r for m, r in ok if m == max(x for x, _ in ok)]
     return out
@@ -136,6 +148,8 @@ def text(ev):
             "yt_member": f"{ev['who']} est devenu(e) membre (YouTube)",
             "yt_gift": f"{ev['who']} a offert {n} abonnement{'s' if n > 1 else ''} (YouTube)",
             "hello": f"{ev['who']} arrive dans le chat" + (" (1er message sur la chaîne)" if ev.get("first") else ""),
+            "follow": f"{ev['who']} suit la chaîne",
+            "points": f"{ev['who']} : « {ev.get('reward') or '?'} » ({n} points)",
             "yt_hello": f"{ev['who']} arrive dans le chat YouTube"}[ev["event"]]
 
 
@@ -143,24 +157,26 @@ def rule_key(r):
     return repr((r.get("event"), r.get("label"), r.get("ignore"), r.get("pseudos"), r.get("action")))
 
 
-def words(message, who, n=None, months=None):
-    """{pseudo}, {n} (bits, subs offerts, personnes du raid…) et {mois} (réabonnement) dans un message du chat."""
+def words(message, who, n=None, months=None, text=None):
+    """{pseudo}, {n} (bits, subs offerts, personnes du raid…), {mois} (réabonnement) et {message} (texte de la personne :
+    bits, points de chaîne, Super Chat) dans un message du chat."""
     name = str(who or "").strip().lstrip("/.!@ ")[:40] or "?"
     out = str(message).replace("{pseudo}", name).replace("{n}", str(n if n is not None else 1)).replace("{mois}", str(months or 1))
+    out = out.replace("{message}", " ".join(str(text or "").split())[:300])
     return out.lstrip("/.")[:500]  # jamais une commande du chat (/ban…) fabriquée avec un pseudo
 
 
-def fill(action, who, n=None, months=None):
-    """« {pseudo} », « {n} », « {mois} » dans un message Twitch (say, announce)."""
+def fill(action, who, n=None, months=None, text=None):
+    """« {pseudo} », « {n} », « {mois} », « {message} » dans un message Twitch (say, announce) et la voix (tts)."""
     if isinstance(action, dict):
-        if action.get("type") == "twitch" and isinstance(action.get("message"), str):
-            return {**action, "message": words(action["message"], who, n, months)}
-        if action.get("type") == "alert":  # la page d'alertes remplace {pseudo} {n} {mois} elle-même (pseudo en couleur)
+        if action.get("type") in ("twitch", "tts") and isinstance(action.get("message"), str):
+            return {**action, "message": words(action["message"], who, n, months, text)}
+        if action.get("type") == "alert":  # la page d'alertes remplace {pseudo} {n} {mois} {message} elle-même (pseudo en couleur)
             return {**action, "who": str(who or "").strip().lstrip("/.!@ ")[:40] or "?", "n": n if n is not None else 1,
-                    "months": months or 1}
-        return {k: fill(v, who, n, months) if isinstance(v, (dict, list)) else v for k, v in action.items()}
+                    "months": months or 1, "said": " ".join(str(text or "").split())[:300]}
+        return {k: fill(v, who, n, months, text) if isinstance(v, (dict, list)) else v for k, v in action.items()}
     if isinstance(action, list):
-        return [fill(x, who, n, months) for x in action]
+        return [fill(x, who, n, months, text) for x in action]
     return action
 
 
@@ -174,6 +190,8 @@ class Events:
         self.seen, self.seen_t, self.cool = {}, 0, {}  # arrivées : personnes déjà vues pendant ce live, pauses
         self.lock = threading.Lock()
         self.host = os.environ.get("STREAMDECK_TWITCH_IRC")  # tests : "127.0.0.1:PORT", sans chiffrement
+        self.on_event = None  # appelé pour chaque événement (objectifs à l'écran)
+        self.extra = lambda: False  # True = lire le chat même sans réaction (ex. un objectif de subs ou de bits)
 
     def start(self):
         for fn in (self._listen, self._work):
@@ -186,7 +204,7 @@ class Events:
     # ---- Lecture du chat ----
     def _wanted(self, force=False):
         """Chaîne à suivre, "" si aucune réaction n'est activée."""
-        if not force and not any(r["event"] in TWITCH for r in active(self.config())):
+        if not force and not self.extra() and not any(r["event"] in TWITCH for r in active(self.config())):
             return ""
         ch = str(self.channel_fn() or "").strip().lstrip("#@").lower()
         return ch if CHANNEL_RE.match(ch) else ""
@@ -283,6 +301,13 @@ class Events:
             return not ev.get("old")
 
     def handle(self, ev):
+        if ev["event"] == "follow" and not self._arrived(ev):
+            return  # follow, unfollow, refollow : une seule fois par live
+        if self.on_event:
+            try:
+                self.on_event(ev)  # objectifs à l'écran
+            except Exception as e:  # noqa: BLE001
+                print(f"[objectifs] erreur : {e}")
         if ev["event"] in HELLO:
             if not ev.get("id") and not ev.get("who") or not any(r["event"] == ev["event"] for r in active(self.config())):
                 return
@@ -310,10 +335,10 @@ class Events:
 
     def launch(self, rule, ev=None):
         if ev and ev.get("who"):
-            n, months = ev.get("n"), ev.get("months")
-            rule = {**rule, "action": fill(rule.get("action"), ev["who"], n, months)}
+            n, months, said = ev.get("n"), ev.get("months"), ev.get("message")
+            rule = {**rule, "action": fill(rule.get("action"), ev["who"], n, months, said)}
             if rule.get("chat"):
-                rule["chat"] = words(rule["chat"], ev["who"], n, months)
+                rule["chat"] = words(rule["chat"], ev["who"], n, months, said)
         try:
             self.todo.put_nowait(rule)
         except queue.Full:
@@ -327,7 +352,7 @@ class Events:
             rule = self.todo.get()
             name = rule.get("label") or rule.get("event")
             try:
-                if rule.get("chat") and rule.get("event") in TWITCH:  # remerciement dans le chat, avant les lampes / sons
+                if rule.get("chat") and rule.get("event") in TW_ALL:  # remerciement dans le chat, avant les lampes / sons
                     self.run({"type": "twitch", "do": "say", "message": rule["chat"], "channel": self.channel or self.channel_fn()})
                 if isinstance(rule.get("action"), dict):
                     self.run(rule["action"])

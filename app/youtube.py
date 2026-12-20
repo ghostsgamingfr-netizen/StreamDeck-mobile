@@ -171,7 +171,7 @@ def parse_item(item):
         m.update(kind="super", amount=amount, color=_color(r.get("bodyBackgroundColor") or r.get("backgroundColor")))
         if kind == "liveChatPaidStickerRenderer":
             m["sticker"] = True
-        ev = {"event": "yt_super", "n": _amount(amount), "who": m["who"], "amount": amount}
+        ev = {"event": "yt_super", "n": _amount(amount), "who": m["who"], "amount": amount, "message": _txt(r.get("message"))[:500]}
     elif kind == "liveChatMembershipItemRenderer":
         head = _txt(r.get("headerPrimaryText")) or _txt(r.get("headerSubtext"))
         m.update(kind="member", text=head[:200] or "Nouveau membre")
