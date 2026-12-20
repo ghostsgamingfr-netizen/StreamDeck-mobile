@@ -48,6 +48,11 @@ def _fix_ssl_dlls():
 
 _fix_ssl_dlls()
 
+# Python « embarqué » (installateur) : le dossier du script n'est pas ajouté tout seul à sys.path
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
 from urllib.parse import parse_qs, unquote, urlparse  # noqa: E402
 
