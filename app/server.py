@@ -49,11 +49,12 @@ def _fix_ssl_dlls():
 _fix_ssl_dlls()
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
-from urllib.parse import parse_qs, urlparse  # noqa: E402
+from urllib.parse import parse_qs, unquote, urlparse  # noqa: E402
 
 import hue  # noqa: E402
 import tuya  # noqa: E402
 import evenements  # noqa: E402
+import alertes  # noqa: E402
 import messages_auto  # noqa: E402
 import youtube  # noqa: E402
 import licence  # noqa: E402
@@ -641,6 +642,7 @@ YOUTUBE = None  # chat YouTube (lecture, réactions)
 SEQ = sequence.Sequences()
 HEALTH = sante.Health()
 SOUNDS = sons.Sounds(SOUNDS_DIR)
+ALERTS = alertes.Alerts(os.path.join(DATA_DIR, "alertes"), os.path.join(DATA_DIR, "alertes.json"))  # alertes à l'écran (OBS)
 RESTORE = {}  # sauvegarde vérifiée, en attente de confirmation
 UPDATER = None
 ONLINE = None  # recherche de nouvelles versions sur GitHub
@@ -692,6 +694,12 @@ def obs_view_url():
 
 
 OBS_SOUNDS = sons_obs.ObsSounds(lambda t, d=None: OBS.request(t, d), obs_view_url)
+OBS_ALERTS = alertes.ObsAlerts(lambda t, d=None: OBS.request(t, d))
+
+
+def alerts_url(base=None):
+    """Adresse de la page d'alertes (sans le code d'accès du Stream Deck : seulement la clé des alertes)."""
+    return f"{base or obs_view_url()}/alertes?k={ALERTS.key()}"
 
 
 def stop_sounds():
@@ -848,6 +856,8 @@ def run_action(action, cfg):
         return twitch_action(action, cfg)
     elif t == "hue":  # lampes Philips Hue (pont associé dans ⚙️)
         lamp_do(action)
+    elif t == "alert":  # alerte à l'écran : la page d'OBS la récupère et l'affiche
+        ALERTS.push(action)
     elif t == "sound":  # soundboard : joué par OBS ou par ce PC
         sound_action(action, cfg)
     elif t == "later":
@@ -1233,6 +1243,8 @@ def clean_action(a, local, old=None):
     if not isinstance(a, dict):
         raise ValueError("action invalide")
     t = a.get("type")
+    if t == "alert":
+        return ALERTS.clean(a, SOUNDS.path)
     if t == "multi":
         out = {"type": "multi", "steps": clean_steps(a.get("steps"), local, old)}
         if a.get("parallel"):
@@ -1726,6 +1738,8 @@ def action_view(a, local, path=""):
         return {k: a.get(k) for k in ("type", "do", "message", "user", "length", "description")}
     if t == "hue" and a.get("do") in hue.DO:
         return {k: a.get(k) for k in ("type", "do", "target", "scene", "color", "white", "bri", "colors", "ms", "secs")}
+    if t == "alert":
+        return alertes.view(a)
     if t == "sound":
         return {"type": "sound", "do": "stop"} if a.get("do") == "stop" else {
             "type": "sound", "do": "play", "file": a.get("file"), "volume": a.get("volume", 100)}
@@ -1931,6 +1945,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             return self._send(body)
+        if path == "/alertes" or path.startswith("/alertes/"):  # page d'alertes pour OBS : clé des alertes, pas le code d'accès
+            return self._alerts_page(path)
         if path == "/pair":
             if not self._is_local():
                 return self._json({"error": "page disponible uniquement sur le PC"}, 403)
@@ -1961,6 +1977,7 @@ class Handler(BaseHTTPRequestHandler):
                 info["sounds"] = SOUNDS.list()
                 info["items"] = items_by_scene(cfg)
                 info["soundsInc"] = SOUNDS.included()
+                info["alertFiles"] = ALERTS.list()
                 info["hotkeys"] = obs_hotkeys(cfg)
                 info["plugins"] = plugins_info(cfg) if current_app(cfg) == "obs" else {}
                 return self._json(info)
@@ -2000,6 +2017,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(YOUTUBE.messages(since))
             if path == "/api/events":  # réactions au live : connexion au chat et derniers événements
                 return self._json(EVENTS.status())
+            if path == "/api/alerts":  # alertes à l'écran : adresse, fichiers, page ouverte dans OBS ?
+                return self._json(self._alerts_info(cfg))
             if path == "/api/automsg":  # messages automatiques : période, prochain envoi
                 return self._json({"ok": True, "items": AUTO.status(), "ready": chat_ready(), "now": time.time()})
             if path == "/api/sounds":
@@ -2064,6 +2083,90 @@ class Handler(BaseHTTPRequestHandler):
         if not 0 < length <= limit:
             raise ValueError("fichier vide ou trop gros")
         return self.rfile.read(length)
+
+    def _alerts_page(self, path):
+        q = parse_qs(urlparse(self.path).query)
+        if not ALERTS.check(q.get("k", [""])[0]):
+            return self._json({"error": "adresse d'alertes périmée : recopie-la depuis ⚙️ › Alertes à l'écran"}, 403)
+        if path == "/alertes":
+            return self._static("alertes.html")
+        if path == "/alertes/poll":
+            try:
+                since = int(q.get("since", ["-1"])[0])
+            except ValueError:
+                since = -1
+            return self._json(ALERTS.since(since, q.get("p", [""])[0] != "1"))
+        kind, _, name = path[len("/alertes/"):].partition("/")
+        name = unquote(name)
+        try:
+            if kind == "f":
+                p, mime = ALERTS.path(name), alertes.MIME[os.path.splitext(name)[1].lower()]
+            elif kind == "son":
+                p, mime = SOUNDS.path(name), "audio/wav" if name.lower().endswith(".wav") else "audio/mpeg"
+            else:
+                raise ValueError("introuvable")
+            with open(p, "rb") as f:
+                body = f.read()
+        except (ValueError, OSError, KeyError):
+            return self._json({"error": "introuvable"}, 404)
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Cache-Control", "max-age=3600")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        return self._send(body)
+
+    def _alerts_info(self, cfg):
+        out = {"url": alerts_url(), "local": alerts_url(f"http://localhost:{cfg.get('port', 8765)}"),
+               "files": ALERTS.files(), "connected": ALERTS.connected(), "obs": None, "error": None}
+        if current_app(cfg) != "obs":
+            out["error"] = "les alertes s'ajoutent à la main dans Streamlabs : source « Navigateur » avec l'adresse ci-dessous"
+        else:
+            try:
+                out["obs"] = OBS_ALERTS.installed()
+            except StreamError as e:
+                out["error"] = str(e)
+        return out
+
+    def _alerts(self, op):
+        """Alertes à l'écran : fichiers, source dans OBS, essai, nouvelle adresse."""
+        cfg = CONFIG.get()
+        try:
+            if op == "upload":
+                name = parse_qs(urlparse(self.path).query).get("name", [""])[0]
+                name = ALERTS.add(name, self._raw(alertes.MAX_FILE))
+                self.log_message("image d'alerte ajoutée : %s", name)
+                return self._json({"ok": True, "name": name, **self._alerts_info(cfg)})
+            req = self._body(2000)
+            if op == "delete":
+                ALERTS.delete(req.get("name"))
+            elif op == "obs":
+                if current_app(cfg) != "obs":
+                    raise ValueError("ajout automatique seulement avec OBS")
+                if req.get("do") == "remove":
+                    OBS_ALERTS.uninstall()
+                else:
+                    OBS_ALERTS.install(alerts_url())
+            elif op == "test":
+                if not LICENCE.ok():
+                    raise ValueError(LOCKED)
+                gifs = [n for n in ALERTS.list() if not n.lower().endswith((".mp4", ".webm"))]
+                ALERTS.push({"type": "alert", "gif": gifs[0] if gifs else "", "fx": "confettis", "text": "{pseudo} vient de s'abonner !", "who": "Testeur",
+                             "n": 1, "months": 1, "sound": "Fanfare.wav" if os.path.isfile(os.path.join(sons.BASE, "Fanfare.wav")) else ""})
+            elif op == "newkey":
+                ALERTS.new_key()
+                if current_app(cfg) == "obs":
+                    try:
+                        OBS_ALERTS.update_url(alerts_url())
+                    except StreamError:
+                        pass
+            else:
+                return self._json({"error": "introuvable"}, 404)
+            return self._json({"ok": True, **self._alerts_info(cfg)})
+        except (ValueError, StreamError) as e:
+            return self._json({"ok": False, "error": str(e)}, 400)
+        except OSError as e:
+            return self._json({"ok": False, "error": f"fichier inaccessible : {e}"}, 500)
 
     def _sound(self, op):
         """Sons du soundboard : ajouter, supprimer, choisir où ils sortent. Pour en jouer un : un bouton."""
@@ -2274,7 +2377,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = CONFIG.get()
         path = urlparse(self.path).path
         if path not in ("/api/press", "/api/volume", "/api/color", "/api/edit", "/api/ui", "/api/connection", "/api/setup",
-                        "/api/shortcut", "/api/events/test", "/api/try", "/api/automsg/test", "/api/licence", "/api/youtube") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/")):
+                        "/api/shortcut", "/api/events/test", "/api/try", "/api/automsg/test", "/api/licence", "/api/youtube") and not path.startswith(("/api/twitch/", "/api/hue/", "/api/lsc/", "/api/update/", "/api/sound/", "/api/backup/", "/api/alerts/")):
             return self._json({"error": "introuvable"}, 404)
         if not self._authorized(cfg):
             return self._json({"error": "code d'accès invalide"}, 401)
@@ -2327,6 +2430,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._twitch(path[len("/api/twitch/"):])
         if path.startswith("/api/sound/"):
             return self._sound(path[len("/api/sound/"):])
+        if path.startswith("/api/alerts/"):
+            return self._alerts(path[len("/api/alerts/"):])
         if path.startswith("/api/backup/"):
             return self._backup(path[len("/api/backup/"):])
         if path.startswith("/api/update/"):

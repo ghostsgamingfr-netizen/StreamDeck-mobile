@@ -358,7 +358,7 @@ Il faut un **pont Hue** branché sur la même box que le PC du serveur. Tout res
 3. Crée tes boutons avec **✏️ → ＋ Ajouter**, en choisissant une lampe, une pièce ou toutes les lampes :
    - **Allumer / éteindre** (le bouton reste allumé tant que la lampe l'est), allumer, éteindre ;
    - **Scène Hue** (celles créées dans l'appli Hue), **couleur**, **blanc** chaud / neutre / froid, **luminosité** précise ;
-   - **Clignoter 15 s** (alerte) et **arc-en-ciel** ;
+   - **Clignoter** (alerte, durée au choix de 1 à 60 s ; 15 s par défaut) et **arc-en-ciel** ;
    - **Curseur de lampe** : fais glisser pour la luminosité (0 = éteint), touche l'icône pour allumer / éteindre,
      et la petite **roue colorée** pour ouvrir le cercle chromatique (couleur, luminosité, blancs ; lampes couleur).
 
@@ -436,6 +436,25 @@ YouTube : le Stream Deck lit le chat mais ne peut pas y écrire.
   (leur tout premier message sur ta chaîne). Une **pause** (60 s par défaut) évite que la réaction tourne en boucle au
   début du live. Avec l'action « Twitch › Écrire dans le chat », `{pseudo}` est remplacé par son nom :
   « Bienvenue {pseudo} ! ». La liste des personnes déjà vues repart de zéro à chaque nouveau live.
+
+## 🎞️ Alertes à l'écran (GIF dans OBS)
+
+Un GIF, un texte (« **Pseudo** vient de s'abonner ! ») et une animation (confettis, cœurs, étoiles, diamants, fusées, feu,
+pluie de pièces) s'affichent sur ton stream, avec un son si tu veux. **Pas de fond vert** : c'est une source navigateur
+transparente, comme les alertes de StreamElements ou Streamlabs.
+
+1. ⚙️ › **🎞️ Alertes à l'écran** › **➕ Ajouter dans OBS** : la source « Alertes (Stream Deck) » est mise en haut de chaque scène.
+   (Streamlabs ou autre logiciel : ajoute une source « Navigateur » 1920 × 1080 avec l'adresse donnée, et ne la montre pas en live.)
+2. **🎉 Tester une alerte** : elle apparaît dans OBS et dans l'aperçu.
+3. Ajoute tes GIF, images ou petites vidéos (GIF, PNG, WEBP, JPG, MP4, WEBM, 20 Mo maximum), ou colle un lien Giphy / Tenor.
+4. Utilise-les :
+   - **Réactions au live** : coche « 🎞️ Alerte à l'écran » dans l'assistant (un texte et une animation adaptés à chaque palier).
+   - **Boutons** : action **🎞️ Afficher une alerte** (ex. un GIF « GG » ou « Pause »).
+
+Réglages de chaque alerte : GIF, animation, texte (`{pseudo}` en couleur, `{n}`, `{mois}`), durée, taille, position, entrée
+(zoom, glisse, rebond, fondu), couleurs, son. Le son est joué **par OBS** : règle son volume et ses pistes dans le mixeur d'OBS.
+Plusieurs alertes d'affilée passent l'une après l'autre. L'adresse de la page ne donne accès qu'aux alertes ; « 🔑 Nouvelle
+adresse » la change si elle a été vue par erreur.
 
 ## 📅 Messages automatiques dans le chat
 

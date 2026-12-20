@@ -155,6 +155,9 @@ def fill(action, who, n=None, months=None):
     if isinstance(action, dict):
         if action.get("type") == "twitch" and isinstance(action.get("message"), str):
             return {**action, "message": words(action["message"], who, n, months)}
+        if action.get("type") == "alert":  # la page d'alertes remplace {pseudo} {n} {mois} elle-même (pseudo en couleur)
+            return {**action, "who": str(who or "").strip().lstrip("/.!@ ")[:40] or "?", "n": n if n is not None else 1,
+                    "months": months or 1}
         return {k: fill(v, who, n, months) if isinstance(v, (dict, list)) else v for k, v in action.items()}
     if isinstance(action, list):
         return [fill(x, who, n, months) for x in action]

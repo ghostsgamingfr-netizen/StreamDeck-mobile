@@ -15,6 +15,7 @@ import threading
 import time
 
 DO = ("toggle", "on", "off", "bri", "color", "white", "scene", "blink", "loop", "seq")
+BLINK_SECS = 15  # durée du clignotement du pont Hue (« lselect ») quand rien n'est choisi
 TARGET_RE = re.compile(r"^((light|group):\d{1,6}|lsc:[A-Za-z0-9]{3,40}(-tige|-base)?)$")  # lsc: = lampes Tuya (tuya.py)
 SCENE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -146,6 +147,7 @@ class Hue:
         self.slides = {}         # cible -> n° du dernier mouvement de curseur
         self.slide_t = 0
         self.gen = 0             # change à chaque commande : une lecture commencée avant est ignorée
+        self.blinks = {}         # cible -> n° du clignotement en cours (durée choisie)
         self.busy = False
         self.moved_t = 0
         self._reset()
@@ -348,6 +350,8 @@ class Hue:
             self.t = 0  # la scène décide de l'état de chaque lampe : on relit tout de suite
             return
         target = a["target"]
+        if do != "blink" and self.blinks.pop(target, None) is not None:
+            self._put(target, {"alert": "none"})  # une autre commande arrête le clignotement en cours
         if do in ("toggle", "loop"):
             self._fresh()
         if do == "toggle":
@@ -355,7 +359,13 @@ class Hue:
         elif do == "off":
             body = {"on": False}
         elif do == "blink":
-            body = {"alert": "lselect"}
+            secs = a.get("secs") or BLINK_SECS
+            with self.lock:
+                n = self.blinks[target] = self.blinks.get(target, 0) + 1
+            self._put(target, {"alert": "lselect" if secs > 1 else "select"})
+            if secs > 1 and secs != BLINK_SECS:
+                threading.Thread(target=self._blink_until, args=(target, n, secs), daemon=True).start()
+            return
         elif do == "loop":
             running = any((self.lights.get(i) or {}).get("state", {}).get("effect") == "colorloop" for i in self.members(target))
             body = {"effect": "none"} if running else {"on": True, "effect": "colorloop"}
@@ -372,6 +382,26 @@ class Hue:
                 if any((self.lights.get(i) or {}).get("state", {}).get("effect") == "colorloop" for i in self.members(target)):
                     self._put(target, {"effect": "none"})
         self._put(target, body)
+
+    def _blink_until(self, target, n, secs):
+        """Le pont fait clignoter 15 s : on arrête plus tôt, ou on relance toutes les 14 s pour durer plus longtemps."""
+        start = last = time.time()
+        while True:
+            left = secs - (time.time() - start)
+            time.sleep(max(0.05, min(left, 14 - (time.time() - last))))
+            if self.blinks.get(target) != n:
+                return  # autre commande ou nouveau clignotement
+            if time.time() - start >= secs - 0.05:
+                break
+            if time.time() - last >= 13.9:
+                self._put(target, {"alert": "lselect"})
+                last = time.time()
+        if self.blinks.get(target) == n:
+            self.blinks.pop(target, None)
+            try:
+                self._put(target, {"alert": "none"})
+            except HueError:
+                pass
 
     def slide(self, target, pct):
         """Curseur de luminosité. Le pont accepte ~10 ordres/s pour une lampe et bien moins pour un groupe :
@@ -475,6 +505,13 @@ def clean(a):
                 out[k] = 0
             if not low <= out[k] <= high:
                 raise ValueError(what)
+    if do == "blink" and a.get("secs") not in (None, ""):  # durée choisie (sinon : 15 s Hue, 8 s LSC, comme avant)
+        try:
+            out["secs"] = int(float(a.get("secs")))
+        except (TypeError, ValueError, OverflowError):
+            out["secs"] = 0
+        if not 1 <= out["secs"] <= 60:
+            raise ValueError("le clignotement doit durer entre 1 et 60 secondes")
     if do == "white":
         out["white"] = a.get("white") or "chaud"
         if out["white"] not in WHITES:

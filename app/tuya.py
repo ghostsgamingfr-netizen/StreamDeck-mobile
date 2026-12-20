@@ -600,6 +600,7 @@ class Lamps:
         self.account_path = os.path.join(os.path.dirname(path), "tuya-compte.json")  # Access ID / Secret chiffrés
         self.lock = threading.Lock()
         self.slides, self.slide_lock = {}, threading.Lock()
+        self.blinks = {}  # cible -> n° du clignotement en cours
         self.search_t = 0
         self.lamps = {}
         try:
@@ -828,18 +829,25 @@ class Lamps:
             on = any((lamp_level(x.dps, part) or {}).get("on") for x in lamps if not x.error)
             a = {"do": "off" if on else "on"}
         if a["do"] == "blink":
-            threading.Thread(target=self._blink, args=(lamps, part), daemon=True).start()
+            with self.lock:
+                n = self.blinks[a["target"]] = self.blinks.get(a["target"], 0) + 1
+            threading.Thread(target=self._blink, args=(lamps, part, a.get("secs") or 8, a["target"], n), daemon=True).start()
             return
+        self.blinks.pop(a["target"], None)  # une autre commande arrête le clignotement en cours
         self._each(lamps, lambda dps: lamp_build(dps, a, part))
 
-    def _blink(self, lamps, part=None):
-        """Clignote ~8 s puis remet chaque lampe dans son état de départ."""
+    def _blink(self, lamps, part=None, secs=8, target=None, n=None):
+        """Clignote `secs` secondes (0,8 s allumée / éteinte) puis remet chaque lampe dans son état de départ."""
+        steps = max(2, 2 * round(secs / 1.6))  # nombre pair : on finit sur l'état de départ
+
         def one(x):
             try:
                 x.read()
                 start = {k: v for k, v in x.dps.items() if k in ("20", "1", "101", "102") and isinstance(v, bool)}
                 on = (lamp_level(x.dps, part) or {}).get("on")
-                for i in range(10):
+                for i in range(steps):
+                    if target and self.blinks.get(target) != n and i % 2 == 0:
+                        return  # arrêté par une autre commande (on est sur l'état de départ)
                     x.act(lambda dps, a={"do": "on" if (i % 2 == 0) != bool(on) else "off"}: start if i % 2 else lamp_build(dps, a, part))
                     time.sleep(0.8)
             except TuyaError:

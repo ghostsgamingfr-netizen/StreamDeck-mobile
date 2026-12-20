@@ -1,5 +1,5 @@
-- ⚡ Plusieurs actions EN MÊME TEMPS : dans un bouton à plusieurs actions, choisis « À la suite » ou « En même temps » (son + lampes + scène d'un coup)
-- 💬 Réactions Twitch : remercie automatiquement dans le chat, avec {pseudo}, {n} (bits, subs offerts, raiders) et {mois} (mois d'abonnement)
-- ⭐ Subs : réagis seulement aux nouveaux abonnements, aux réabonnements ou aux subs Prime
-- ✨ Nouvel assistant des réactions : coche tes paliers (100 / 500 / 1000 bits…, subs, subs offerts, raids, arrivées) et tout est créé d'un coup avec un message de remerciement prêt
-- 📅 Messages automatiques dans le chat : réseaux, follow, ou partenariat sur une soirée précise. Pendant le live, à une date, ou chaque semaine, avec fréquence et délai
+- 🎞️ Alertes à l'écran dans OBS, comme StreamElements / Streamlabs : un GIF, un texte (« Pseudo vient de s'abonner ! ») et une animation (confettis, cœurs, étoiles, diamants, fusées…), avec un son. Pas de fond vert : source navigateur transparente
+- ⚙️ › Alertes à l'écran : ajout dans OBS en un clic, aperçu, bouton Tester, tes GIF / images / vidéos ou un lien Giphy
+- ⚡ Réactions : l'assistant propose « Alerte à l'écran » avec un texte et une animation adaptés (bits, subs, raids…)
+- 🎛️ Boutons : nouvelle action « Afficher une alerte » (ex. un GIF « GG » ou « Pause »)
+- 🚨 Lampes : choisis la durée du clignotement (1 flash à 60 s), Hue et LSC
