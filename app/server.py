@@ -991,6 +991,8 @@ def run_action(action, cfg):
         lamp_do(action)
     elif t == "alert":  # alerte à l'écran : la page d'OBS la récupère et l'affiche
         ALERTS.push(action)
+    elif t == "alert_replay":  # rejoue la dernière alerte (OBS l'a ratée, source rechargée…)
+        ALERTS.replay()
     elif t == "goal":  # objectif à l'écran : +1, valeur précise, remise à zéro
         GOALS.act(action)
     elif t == "tts":  # lecture à voix haute, jouée comme un son (PC ou OBS)
@@ -1385,6 +1387,8 @@ def clean_action(a, local, old=None):
     t = a.get("type")
     if t == "alert":
         return ALERTS.clean(a, SOUNDS.path)
+    if t == "alert_replay":
+        return {"type": "alert_replay"}
     if t == "goal":
         return objectifs.clean_action(a)
     if t == "tts":
@@ -1921,6 +1925,8 @@ def action_view(a, local, path=""):
         return {k: a.get(k) for k in ("type", "do", "target", "scene", "color", "white", "bri", "colors", "ms", "secs")}
     if t == "alert":
         return alertes.view(a)
+    if t == "alert_replay":
+        return {"type": "alert_replay"}
     if t == "goal":
         return {k: a.get(k) for k in ("type", "id", "do", "n")}
     if t == "tts":
@@ -2429,6 +2435,10 @@ class Handler(BaseHTTPRequestHandler):
                     OBS_ALERTS.uninstall()
                 else:
                     OBS_ALERTS.install(alerts_url())
+            elif op == "replay":
+                if not LICENCE.ok():
+                    raise ValueError(LOCKED)
+                ALERTS.replay()
             elif op == "test":
                 if not LICENCE.ok():
                     raise ValueError(LOCKED)

@@ -6,6 +6,7 @@ animations (confettis, cœurs…) et joue un son quand une réaction se déclenc
 - La page demande les nouvelles alertes toutes les 0,7 s (/alertes/poll) et les joue l'une après l'autre.
 - Les GIF / images / vidéos de la personne sont dans data/alertes/. Les sons sont ceux du soundboard.
 - Action : {"type":"alert", gif, fx, text, ms, pos, anim, size, tcolor, hl, sound, volume}.
+- Action {"type":"alert_replay"} : rejoue la dernière alerte (si OBS l'a ratée), avec le même pseudo.
 """
 import json
 import os
@@ -118,6 +119,16 @@ class Alerts:
             self.last += 1
             self.items.append({**view(action), "id": self.last, "who": action.get("who"), "n": action.get("n"),
                                "months": action.get("months"), "said": str(action.get("said") or "")[:300]})
+            del self.items[:-KEEP]
+            return self.last
+
+    def replay(self):
+        """Rejoue la dernière alerte (nouveau numéro : la page d'OBS la joue même si elle l'a déjà vue)."""
+        with self.lock:
+            if not self.items:
+                raise ValueError("aucune alerte à rejouer depuis le lancement du Stream Deck")
+            self.last += 1
+            self.items.append({**self.items[-1], "id": self.last})
             del self.items[:-KEEP]
             return self.last
 

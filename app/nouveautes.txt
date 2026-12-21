@@ -1,5 +1,1 @@
-🤖 Commandes du chat (!discord, !reseaux, !so…) : le Stream Deck répond tout seul, avec {cible} et {jeu} (catégorie Twitch)
-💬 Chat à l'écran pour OBS : Twitch, YouTube ou les deux, entièrement réglable
-📊 Résumé de fin de live (durée, pic de viewers, subs, bits, raids…), envoyé sur Discord si tu veux
-🚀 Raid : shoutout automatique et {jeu} = la catégorie de la personne qui te raid
-📱 Aitum Stream Suite : les boutons Vertical marchent (scène verticale, enregistrement, backtrack)
+Nouveau : bouton « 🔁 Rejouer la dernière alerte » (action de bouton, carte dans l'assistant et bouton dans ⚙️ › Alertes à l'écran) : remontre dans OBS la dernière alerte, avec le même pseudo et le même son, si OBS l'a ratée.

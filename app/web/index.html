@@ -2830,7 +2830,7 @@
       ${r.error ? `<p class="hint">⚠️ ${esc(r.error)}</p>` : ""}
       <div class="srow">${r.obs !== null && r.obs !== undefined ? (r.obs ? `<button type="button" class="sb" data-ovobs="add">🔄 Mettre à jour dans OBS</button><button type="button" class="sb" data-ovobs="remove">Retirer d'OBS</button>`
         : `<button type="button" class="sb primary" data-ovobs="add">➕ Ajouter dans OBS</button>`) : ""}
-        <button type="button" class="sb${r.obs === false ? "" : " primary"}" id="ovTest">🎉 Tester une alerte</button></div>
+        <button type="button" class="sb${r.obs === false ? "" : " primary"}" id="ovTest">🎉 Tester une alerte</button><button type="button" class="sb" id="ovReplay">🔁 Rejouer la dernière</button></div>
       <div class="ovprev" id="ovPrev"><iframe title="Aperçu des alertes" src="${esc(r.local.replace(/^http:\/\/localhost:\d+/, ""))}&p=1"></iframe></div>
       <p class="hint">Aperçu ci-dessus (le damier = transparent dans OBS).</p>
       <details><summary class="hint" style="cursor:pointer">Ajouter la page à la main (Streamlabs, autre logiciel)</summary>
@@ -2841,7 +2841,7 @@
       <h4 style="margin:14px 0 4px">Mes GIF et images</h4>
       <div class="ovfiles">${r.files.map((f) => `<div class="f">${alThumb(f.name)}<small>${esc(f.name)}</small><button type="button" class="sb danger" data-ovdel="${esc(f.name)}" aria-label="Supprimer">✕</button></div>`).join("") || `<p class="hint">Aucun pour l'instant. Les animations (confettis, cœurs, étoiles…) marchent sans fichier.</p>`}</div>
       <div class="srow"><button type="button" class="sb" id="ovAdd">＋ Ajouter un GIF / une image / une vidéo</button></div>
-      <p class="hint">Pour t'en servir : une <b>réaction au live</b> (⚡ ci-dessus, « Alerte à l'écran ») ou un bouton avec l'action <b>🎞️ Afficher une alerte</b>.</p>`;
+      <p class="hint">Pour t'en servir : une <b>réaction au live</b> (⚡ ci-dessus, « Alerte à l'écran ») ou un bouton avec l'action <b>🎞️ Afficher une alerte</b>. Un bouton <b>🔁 Rejouer la dernière alerte</b> la remontre si OBS l'a ratée.</p>`;
     const fit = () => { const p = $("ovPrev"); if (p) p.firstElementChild.style.transform = `scale(${p.clientWidth / 1920})`; };
     fit(); new ResizeObserver(fit).observe($("ovPrev"));
     setStat("stOv", r.connected ? "on" : r.obs ? "warn" : "", r.connected ? "Dans OBS" : r.obs ? "OBS fermé ?" : "À installer");
@@ -2855,6 +2855,10 @@
     }; });
     $("ovTest").onclick = async () => {  // sans tout redessiner : l'aperçu doit rester ouvert pour la montrer
       try { await api("/api/alerts/test", { method: "POST", body: "{}" }); toast("Alerte envoyée ✓", true); }
+      catch (e) { showErr("Alertes à l'écran", e.message, fixesFor(e.message)); }
+    };
+    $("ovReplay").onclick = async () => {
+      try { await api("/api/alerts/replay", { method: "POST", body: "{}" }); toast("Alerte rejouée ✓", true); }
       catch (e) { showErr("Alertes à l'écran", e.message, fixesFor(e.message)); }
     };
     $("ovUrl").onclick = () => $("ovUrl").classList.add("show");
@@ -4148,7 +4152,7 @@
       ["hue:scene", "🌅 Scène Hue"], ["hue:color", "🎨 Couleur"], ["hue:white", "🤍 Blanc (chaud, neutre, froid)"], ["hue:bri", "🔆 Luminosité précise"],
       ["hue:seq", "✨ Séquence de couleurs, puis retour à la normale"], ["hue:blink", "🚨 Clignoter (alerte)"], ["hue:loop", "🌈 Arc-en-ciel (Hue) : activer / arrêter"]]],
     ["Soundboard (bêta)", [["sound:play", "🎵 Jouer un son"], ["sound:stop", "⏹️ Arrêter tous les sons"]]],
-    ["Alertes à l'écran (OBS)", [["alert", "🎞️ Afficher une alerte (GIF, texte, animation)"], ["goal:add", "🎯 Objectif : ajouter (ex. +1)"],
+    ["Alertes à l'écran (OBS)", [["alert", "🎞️ Afficher une alerte (GIF, texte, animation)"], ["alert_replay", "🔁 Rejouer la dernière alerte"], ["goal:add", "🎯 Objectif : ajouter (ex. +1)"],
       ["goal:set", "🎯 Objectif : mettre une valeur"], ["goal:reset", "🎯 Objectif : remettre à zéro"]]],
     ["Voix", [["tts", "🗣️ Lire un texte à voix haute"]]],
     ["PC", [["hotkey", "⌨️ Raccourci clavier"], ["url", "🌐 Ouvrir un lien"], ["launch", "🚀 Lancer un programme"], ["cmd", "💻 Commande"]]],
@@ -4204,7 +4208,7 @@
       ["slider", "🎚️", "Curseur de volume", "Règle le volume d'une source"], ["source", "👁️", "Afficher / masquer", "Une image, une caméra, une alerte…"]]],
     ["Ambiance", [["sound", "🎵", "Jouer un son", "Soundboard : applaudissements, buzzer…"], ["lamp", "💡", "Lampes", "Allumer, couleur, clignoter…"],
       ["twitch", "💜", "Twitch", "Marqueur, pub, message, raid…"], ["lslider", "🔆", "Curseur de lampe", "Luminosité + couleur"],
-      ["alert", "🎞️", "Alerte à l'écran", "Un GIF + un texte dans OBS"]]],
+      ["alert", "🎞️", "Alerte à l'écran", "Un GIF + un texte dans OBS"], ["replay", "🔁", "Rejouer la dernière alerte", "Si OBS l'a ratée"]]],
     ["Pour aller plus loin", [["multi", "🧩", "Plusieurs actions", "Ex. : scène + micro coupé + son"], ["timer", "⏲️", "Faire plus tard", "Ex. : couper le live dans 2 min"],
       ["pc", "🖥️", "Sur le PC", "Lien, programme, raccourci clavier"]]],
   ];
@@ -4270,6 +4274,8 @@
       case "twitch": return go({ label: "Marqueur", icon: "📍", color: "#8e4ec6", action: { type: "twitch", do: "marker" } }, `Choisis l'action Twitch dans « Action » (marqueur, pub, message, mode lent, raid…). Il faut connecter ton compte dans ⚙️ › Compte Twitch. ${done}`);
       case "alert": return go({ label: "GG", icon: "🎞️", color: "#8e4ec6", action: { ...ALERT_DEF, text: "GG !" } },
         `Choisis un <b>GIF</b> (ou ajoute le tien), un texte et une animation, puis <b>▶ Essayer</b> pour le voir dans OBS. La page d'alertes doit être dans OBS : ⚙️ › Alertes à l'écran. ${done}`);
+      case "replay": return go({ label: "Rejouer l'alerte", icon: "🔁", color: "#8e4ec6", action: { type: "alert_replay" } },
+        `Rien à régler : un appui rejoue dans OBS la dernière alerte affichée (sub, bits, raid…), avec le même pseudo. ${done}`);
       case "multi": return go({ label: "", icon: "🧩", color: "#3e63dd", action: { type: "multi", steps: [st("scene", { scene: "" })] } }, `Règle l'action <b>1</b>, puis <b>＋ Ajouter une action</b> pour la suivante. Elles s'enchaînent de haut en bas (ajoute « ⏳ Attendre » entre deux si besoin). ${done}`);
       case "timer": return go({ label: "Plus tard", icon: "⏲️", color: "#f76b15", action: newAct("later", st("scene", { scene: "" }), {}) }, `Règle la <b>durée</b>, puis ce qui se passera à la fin. Un badge montre le compte à rebours ; « Annuler un minuteur » l'arrête. ${done}`);
       case "pc": return go({ label: "Lien", icon: "🌐", color: "#0090ff", action: { type: "url", url: "" } }, `Ouvre un <b>lien</b> sur le PC. Dans « Action », tu peux aussi choisir un raccourci clavier${editInfo.local ? " ou lancer un programme" : " (lancer un programme : depuis le PC uniquement)"}. ${done}`);
@@ -4636,6 +4642,7 @@
     if (av === "later") return timerFields(a, path);
     if (av === "obshotkey") return hotkeyFields(a, path);
     if (av === "alert") return alertFields(a);
+    if (av === "alert_replay") return `<p class="hint">Rejoue dans OBS la dernière alerte affichée (sub, bits, raid…), avec le même pseudo et le même son. Pratique si OBS l'a ratée. Les alertes sont oubliées quand le Stream Deck redémarre.</p>`;
     if (av.startsWith("goal:")) {
       const gs = editInfo.goals || [];
       if (!gs.length) return `<p class="hint">⚠️ Crée d'abord un objectif dans ⚙️ › 🎯 Objectifs à l'écran.</p>`;
@@ -4807,7 +4814,7 @@
         if (d.icon === "⭐") d.icon = "🧩";
       } else {
         d.action = newAct(v, a, d);
-        if (d.icon === "⭐") d.icon = v.startsWith("hue:") ? "💡" : v.startsWith("sound:") ? "🎵" : v === "alert" ? "🎞️" : v === "later" ? "⏲️" : v === "cancel" ? "✋" : /_source$/.test(v) ? "👁️" : d.icon;
+        if (d.icon === "⭐") d.icon = v.startsWith("hue:") ? "💡" : v.startsWith("sound:") ? "🎵" : v === "alert" ? "🎞️" : v === "alert_replay" ? "🔁" : v === "later" ? "⏲️" : v === "cancel" ? "✋" : /_source$/.test(v) ? "👁️" : d.icon;
       }
       drawEditor();
     };

@@ -508,6 +508,8 @@ transparente, comme les alertes de StreamElements ou Streamlabs.
 4. Utilise-les :
    - **Réactions au live** : coche « 🎞️ Alerte à l'écran » dans l'assistant (un texte et une animation adaptés à chaque palier).
    - **Boutons** : action **🎞️ Afficher une alerte** (ex. un GIF « GG » ou « Pause »).
+   - **🔁 Rejouer la dernière alerte** (action de bouton, ou bouton dans ⚙️ › Alertes à l'écran) : remontre la dernière
+     alerte avec le même pseudo et le même son, si OBS l'a ratée. Les alertes sont oubliées quand le Stream Deck redémarre.
 
 Réglages de chaque alerte : GIF, animation, texte (`{pseudo}` en couleur, `{n}`, `{mois}`, `{message}`), durée, taille, position, entrée
 (zoom, glisse, rebond, fondu), couleurs, son. Le son est joué **par OBS** : règle son volume et ses pistes dans le mixeur d'OBS.
